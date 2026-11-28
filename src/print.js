@@ -8,6 +8,7 @@ import { ic, toast } from './views2_head.js';
 import { catSort, cohortLabel, short, titleBar } from './views2_main.js';
 import { SECTIONS, sessionOn, subStatus, planName } from './qudurat.js';
 import { closeModal, modal } from './views2_programs.js';
+import { printReady } from './moments.js';
 
 /* =====================================================================
    مركز التقارير والطباعة — نماذج رسمية بهوية المركز (A4)
@@ -135,6 +136,7 @@ export function printDocs(docs, title){
     <p class="pwarn">إن لم تفتح نافذة الطباعة في نسخة العرض داخل Claude، فهي تعمل بعد رفع النظام على استضافة المركز.</p>
     <div class="ppages">${docs.join('')}</div>`;
   root.classList.add('on'); document.body.classList.add('printing'); root.scrollTop=0;
+  printReady($('#pbGo'), $('.ppages',root), `${ic('form')} طباعة`);   // حلقة التجهيز حتى تكتمل صور المستند وخطوطه
   $('#pbBack').onclick=closePrint;
   $('#pbGo').onclick=()=>{ try{ window.print(); }catch(e){ toast('الطباعة غير متاحة في هذا العرض'); } };
 }

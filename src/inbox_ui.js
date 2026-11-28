@@ -5,6 +5,7 @@ import { $, esc, fmtShort, t12 } from './utils.js';
 import { ic } from './views2_head.js';
 import { Store } from './data2.js';
 import { KIND_TONE } from './inbox_logic.js';
+import { ringBell } from './moments.js';
 
 const POLL_MS = 20000;
 let st = null;   // { role, who, timer, items, seen, onOpen, onNew, flash, title }
@@ -90,7 +91,7 @@ async function tick(){
   if($('#inboxPanel')){ const p = $('#inboxPanel'); p.innerHTML = panelHtml(); bindPanel(p); }
   const fresh = st.items.filter(x => !x.read && !st.seen.has(x.id));
   if(st.first) st.first = false;   // أول تحميل في هذا الجهاز: لا صوت لما سبق
-  else if(fresh.length){ chime(); toastItem(fresh[0], fresh.length - 1); flashTitle(r.unread); st.onNew?.(fresh);
+  else if(fresh.length){ chime(); ringBell($('#bellBtn')); toastItem(fresh[0], fresh.length - 1); flashTitle(r.unread); st.onNew?.(fresh);
     if(document.hidden) deviceNotify(fresh[0].title, String(fresh[0].text).slice(0, 160) + (fresh.length > 1 ? ` (+${fresh.length - 1})` : ''), 'sama-' + fresh[0].id); }
   st.items.forEach(x => st.seen.add(x.id)); saveSeen();
 }

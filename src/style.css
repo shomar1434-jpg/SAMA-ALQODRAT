@@ -1737,3 +1737,54 @@ body.sim-on{overflow:hidden}
 @media(prefers-reduced-motion:reduce){.pc-photo img{transition:none}.checkin .head.ph .lg-photo{animation:none}}
 @media(max-width:640px){.checkin .head.ph{padding-top:130px}}
 .login:has(.head.ph){border-radius:26px;border:1px solid var(--border);box-shadow:0 1px 0 rgba(255,255,255,.6) inset,0 30px 60px -30px rgba(15,38,40,.5),0 10px 20px -14px rgba(15,38,40,.25)}
+
+/* ===== لحظات الواجهة (الخطوة UM، UI Moments رخصة MIT، بهوية سِجِل) — المنطق في src/moments.js ===== */
+:root{--ease-spring:cubic-bezier(.3,1.45,.5,1)}
+@keyframes ck-draw{to{stroke-dashoffset:0}}
+@keyframes cp-in{from{opacity:0;transform:translateY(60%)}}
+/* 1) بطاقات الباقات في نموذج التسجيل؛ القائمة الأصلية باقية للقيمة ومخفية بصريًا */
+.en-sel-off{position:absolute!important;opacity:0!important;pointer-events:none;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;border:0!important;overflow:hidden}
+.en-plans{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin-top:2px}
+.en-plans[hidden]{display:none}
+.en-plan{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 10px;border:1.5px solid var(--border);border-radius:16px;background:var(--surface-card);text-align:center;cursor:pointer;transition:translate 250ms var(--ease-spring),border-color 250ms}
+.en-plan input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.en-plan:has(input:focus-visible){outline:2px solid var(--focus-ring);outline-offset:2px}
+.en-plan:hover:not(:has(input:checked)){translate:0 -2px;border-color:var(--brand)}
+.en-plan .tier{font-weight:600;font-size:14px}.en-plan .tier i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px;background:var(--tc)}
+.en-plan b{font-size:21px;line-height:1.35;color:var(--brand-strong)}.en-plan small{font-size:12.5px;line-height:18px;color:var(--ink-muted)}
+.en-plan.t-basic{--tc:#2F8F86}.en-plan.t-silver{--tc:#8C99A3}.en-plan.t-gold{--tc:#C9971C}.en-plan.t-diamond{--tc:#3D6FB6}.en-plan.t-custom{--tc:#8A5CC0}
+.en-ring{position:absolute;top:0;left:0;border:2px solid var(--brand);border-radius:16px;pointer-events:none;z-index:1;box-shadow:var(--shadow-sm);transition:transform 520ms var(--ease-spring),width 520ms var(--ease-spring),height 520ms var(--ease-spring)}
+.en-ring::after{content:"";position:absolute;top:-10px;inset-inline-end:-10px;width:22px;height:22px;border-radius:50%;background:var(--po1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23135A53' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5 7 11l5-6'/%3E%3C/svg%3E") center/14px no-repeat;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+/* 2) الحذف بالضغط المطوّل */
+.btn.hold{position:relative;overflow:hidden;isolation:isolate;user-select:none;-webkit-user-select:none;touch-action:none}
+.hold-fill{position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,#000 24%,var(--danger));transform-origin:right;transform:scaleX(0);transition:transform 250ms var(--ease-exit)}
+.btn.hold[data-holding] .hold-fill{transform:scaleX(1);transition:transform var(--hold,1200ms) linear}
+.hold-lbl{display:inline-grid;overflow:hidden}.hold-lbl>span{grid-area:1/1;transition:transform 400ms var(--ease-spring),opacity 250ms}
+.hold-lbl>span+span{transform:translateY(110%);opacity:0}
+.btn.hold[data-holding] .hold-lbl>span:first-child{transform:translateY(-110%);opacity:0}.btn.hold[data-holding] .hold-lbl>span+span{transform:none;opacity:1}
+/* 3) النسخ والإرسال: علامة صح تُرسم وكلمة التأكيد */
+.cp-ok{display:inline-flex;align-items:center;gap:6px;animation:cp-in 400ms var(--ease-spring) both}
+.cp-chk path{stroke-dasharray:24;stroke-dashoffset:24;animation:ck-draw 360ms 120ms var(--ease) forwards}
+[data-copied]{border-color:var(--success)!important;box-shadow:var(--shadow-success)}[data-copied] .cp-ok{color:var(--success-ink)}
+.btn[data-sent]{background-image:none;background-color:var(--surface-card);color:var(--brand);border-color:var(--brand);box-shadow:var(--shadow-sm)}
+/* 4) الجرس يتأرجح من أعلاه */
+.bell .ic{transform-origin:50% 12%}
+/* 5) العدّاد الدوّار (مؤشر الأداء العام ونسبة الإنجاز) */
+.odo-r{display:inline-flex;align-items:flex-start;--lh:1.15em}
+.odo-c{display:inline-block;height:var(--lh);overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent)}
+.odo-s{display:block;line-height:var(--lh);text-align:center;transform:translateY(calc(var(--d) * -1 * var(--lh)));animation:odo-roll 1100ms var(--ease-spring) both}
+.odo-x{line-height:var(--lh)}
+.odo-s{width:.6em}
+.gauge-val .odo span{font-size:inherit;color:inherit}
+@keyframes odo-roll{from{transform:translateY(0)}}
+.live-redraw .odo-s,.live-redraw .bigcheck .ic path{animation:none!important;stroke-dashoffset:0}
+/* 6) تجهيز الطباعة: حلقة تمتلئ ثم علامة اكتمال */
+.dl-ring .trk{stroke:color-mix(in srgb,currentColor 28%,transparent)}
+.dl-ring .bar{stroke-dasharray:100;stroke-dashoffset:100;transform:rotate(-90deg);transform-origin:12px 12px;transition:stroke-dashoffset 250ms var(--ease)}
+#pbGo[data-state=done]{background-image:none;background-color:var(--success);border-color:var(--success)}
+/* 7) مؤقت الاختبار: مستوى ينحسر مع الوقت، ويحمرّ في الدقيقة الأخيرة */
+.qz-timer{overflow:hidden;isolation:isolate}
+.qz-water{position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--brand) 16%,transparent);transform-origin:left;transform:scaleX(var(--left,1));transition:transform 1s linear,background-color 250ms}
+.hw-quiz.low .qz-water{background:color-mix(in srgb,var(--danger) 16%,transparent)}
+/* 8) علامة النجاح تُرسم (تأكيد الحضور وما يشبهه) */
+.bigcheck:not(.bad):not(.warn) .ic path{stroke-dasharray:24;stroke-dashoffset:24;animation:ck-draw 420ms 380ms var(--ease) forwards}

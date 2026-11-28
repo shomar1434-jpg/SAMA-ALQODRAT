@@ -8,6 +8,7 @@ import { Store } from './data2.js';
 import { titleBar } from './views2_main.js';
 import { modal, closeModal, confirmBox } from './views2_programs.js';
 import { setBusy } from './features.js';
+import { copyFeedback } from './moments.js';
 import { exportCSV, fmtHijri } from './print.js';
 import { adminBase } from './config.js';
 import { ADMIN_ROLES, ROLE_HINT, adminRules, isOwner, isFull, AUDIT_SECTIONS, AUDIT_OPS, auditSection, auditOp, auditChanges } from './admin_logic.js';
@@ -22,7 +23,7 @@ function inviteResult(r, email){
       <div class="field" style="margin-top:12px"><span class="lbl">كلمة المرور المؤقتة</span><code id="tmpP" dir="ltr" style="font-size:20px;letter-spacing:2px;display:block;padding:10px;border:1px solid var(--border);border-radius:10px;text-align:center">${esc(r.temp_password)}</code></div>
       <p class="hint">يدخل من صفحة دخول الإدارة ببريده (${esc(email)}) وهذه الكلمة.</p>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="tmpC">${ic('copy')} نسخ</button><button class="btn pri" id="tmpX">تم التسليم</button></div>`);
-    $('#tmpC').onclick = async () => { try { await navigator.clipboard.writeText(r.temp_password); toast('نُسخت'); } catch(e){ toast('انسخها يدويًا'); } };
+    $('#tmpC').onclick = async e => { if(!(await copyFeedback(e.currentTarget, r.temp_password, 'نُسخت كلمة المرور'))) toast('انسخها يدويًا'); };
     $('#tmpX').onclick = () => { closeModal(); pageAdmins(); };
     return;
   }
