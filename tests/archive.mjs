@@ -43,7 +43,9 @@ await admin('admin-trainees'); await p.fill('#tq', 'نايف سعيد'); await p
 await p.click(`[data-del="${t.id}"]`); await p.waitForSelector('#dt-n');
 ok(await p.isDisabled('#dtS'), 'زر الحذف معطّل قبل كتابة الاسم');
 await p.fill('#dt-n', 'نايف'); ok(await p.isDisabled('#dtS'), 'الاسم الناقص لا يكفي');
-await p.fill('#dt-n', 'نايف سعيد علي الزهراني'); await p.click('#dtS');
+await p.fill('#dt-n', 'نايف سعيد علي الزهراني'); await p.click('#dtS'); await p.waitForTimeout(400);
+ok(!!(await p.$('#dtF')), 'الضغطة العابرة لا تحذف (الضغط المطوّل مطلوب)');
+await p.hover('#dtS'); await p.mouse.down(); await p.waitForTimeout(1500); await p.mouse.up();
 await p.waitForSelector('#ra-p'); ok(true, 'يطلب إعادة إدخال كلمة المرور');
 await p.fill('#ra-p', '1234'); await p.click('#raS'); await p.waitForTimeout(900);
 D = await data();

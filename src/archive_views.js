@@ -6,6 +6,7 @@ import { setBusy } from './features.js';
 import { modal, closeModal } from './views2_programs.js';
 import { reauth } from './admins_views.js';
 import { ARCHIVE_STATE, ARCHIVE_DAYS, confirmNameOk } from './archive_logic.js';
+import { holdToConfirm } from './moments.js';
 
 const daysTo = d => d ? Math.round((new Date(d + 'T12:00:00Z') - new Date(riyadhNow().date + 'T12:00:00Z')) / 864e5) : null;
 
@@ -17,12 +18,14 @@ export function deleteTraineeModal(t, after){
       <div class="field"><label for="dt-r">سبب الحذف</label><select class="inp" id="dt-r"><option>انسحب ولا يرغب بالاستمرار</option><option>انقطع عن البرنامج</option><option>انتهت خدماته</option><option>حساب مكرر أو خاطئ</option><option>أخرى</option></select></div>
       <div class="field"><label for="dt-n">للتأكيد اكتب اسم المتدرب كما هو</label><input class="inp" id="dt-n" autocomplete="off" placeholder="${esc(t.full_name)}"></div>
       <div class="errtxt" id="dtE" role="alert"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn" id="dtC">إلغاء</button><button class="btn danger" id="dtS" disabled>${ic('trash')} حذف نهائي</button></div></form>`);
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn" id="dtC">إلغاء</button><button type="button" class="btn danger hold" id="dtS" disabled aria-describedby="dtH"><span class="hold-fill" aria-hidden="true"></span>${ic('trash')}<span class="hold-lbl"><span>اضغط مطولًا للحذف</span><span aria-hidden="true">استمر بالضغط…</span></span></button></div>
+      <p class="hint" id="dtH" style="margin:0;text-align:end">للحذف اضغط الزر مطولًا حتى يمتلئ؛ الإفلات قبل ذلك يلغيه.</p></form>`);
   const inp = $('#dt-n'), btn = $('#dtS');
   inp.oninput = () => { btn.disabled = !confirmNameOk(inp.value, t.full_name); };
-  $('#dtC').onclick = closeModal;
+  $('#dtC').onclick = closeModal; let armed = false;
+  holdToConfirm(btn, () => { armed = true; $('#dtF').requestSubmit(); armed = false; });
   const go = async () => { await Store.deleteTrainee(t.id, inp.value, $('#dt-r').value); closeModal(); toast('حُذف المتدرب وكل بياناته'); await after?.(); };
-  $('#dtF').onsubmit = async e => { e.preventDefault(); if(btn.disabled) return; setBusy(btn, true, 'جارٍ الحذف'); $('#dtE').textContent = '';
+  $('#dtF').onsubmit = async e => { e.preventDefault(); if(btn.disabled || !armed) return; setBusy(btn, true, 'جارٍ الحذف'); $('#dtE').textContent = '';
     try { await go(); }
     catch(x){ setBusy(btn, false);
       if(/أعد إدخال كلمة المرور/.test(x.message)){ const keep = { n: inp.value, r: $('#dt-r').value };

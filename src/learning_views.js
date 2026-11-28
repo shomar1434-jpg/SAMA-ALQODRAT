@@ -12,7 +12,8 @@ import { simCard, bindSimCard, simResult } from './sim_views.js';
 import { analysisHtml, bindAnalysis } from './analysis_views.js';
 import { CATEGORIES } from './sim_logic.js';
 import { bankAttr } from './bank_media.js';
-import { assignmentsFor, SUB_TXT, RATE_ITEMS, canRate, threadFor, period, MIN_ATTEND_TO_RATE, assetUrl, KEY_ST, HW_TYPES, REVEAL, quizOpen, attemptsLeft, attemptsOf, MAX_ATTEMPTS, LETTERS } from './learning_logic.js';
+import { assignmentsFor, SUB_TXT, RATE_ITEMS, canRate, threadFor, period, MIN_ATTEND_TO_RATE, assetUrl, KEY_ST, HW_TYPES, REVEAL, quizOpen, attemptsLeft, attemptsOf, MAX_ATTEMPTS, LETTERS, QUIZ_MIN_PER_Q } from './learning_logic.js';
+import { flyOut, sentFlash } from './moments.js';
 
 const STATE_TXT = { new:'جديد', draft:'قيد الحل', submitted:'مُرسل', needs_revision:'يحتاج تعديلًا', graded:'مصحح', late:'متأخر' };
 const STATE_TONE = { new:'info', draft:'o', submitted:'ok', needs_revision:'warn', graded:'ok', late:'bad' };
@@ -92,7 +93,7 @@ export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
     if($('[data-qexp]')) setTimeout(async () => { for(const el of $$('[data-qexp]')){ try { await Store.submitAssignment({ trainee_id:tr.id, assignment_id:el.dataset.qexp, answers:{} }); } catch(_){} } reload(); }, 600);
     const forms = $$('[data-qz]'); forms.forEach(f => $$('input[type=radio]', f).forEach(r => r.onchange = () => Store.saveQuizAnswer({ trainee_id:tr.id, assignment_id:f.dataset.qz, question_id:r.dataset.q, value:+r.value }).catch(() => {})));
     if(forms.length){ const tick = () => { for(const f of forms){ if(!f.isConnected){ clearInterval(QZ_TICK); return; } const left = Math.max(0, Math.round((Date.parse(f.dataset.deadline) - Date.now()) / 1000)), el = $('[data-qt]', f);
-          el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`; f.classList.toggle('low', left <= 60);
+          el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`; f.classList.toggle('low', left <= 60); if(+f.dataset.total) f.style.setProperty('--left', Math.min(1, left / +f.dataset.total).toFixed(4));
           if(left <= 0 && !f.dataset.auto){ f.dataset.auto = '1'; f.dataset.warned = '1'; clearInterval(QZ_TICK); toast('انتهى الوقت؛ يُسلَّم الاختبار الآن'); f.requestSubmit(); } } };
       tick(); QZ_TICK = setInterval(tick, 1000); }
     $$('[data-qz]').forEach(f => f.onsubmit = async e => { e.preventDefault(); const a = list.find(x => x.id === f.dataset.qz), ans = {};
@@ -109,7 +110,7 @@ export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
 
 /* واجب اختبار من بنك المدرب: قبل التسليم أسئلة بلا إجابات، وبعده مراجعة بالإجابة الصحيحة والتفسير */
 /* تجهيز واجب علاجي من مجموعة ذكية: يفتح نموذج الواجب بقائمة مستهدفين جاهزة، والنشر بيد المدرب */
-let HW_PRESET = null, QZ_TICK = null, RESULT_FOR = null;
+let HW_PRESET = null, QZ_TICK = null, RESULT_FOR = null, MSG_SENT = 0;
 function confirmStart(fn, again){ modal(`<h3>${again ? 'محاولة جديدة' : 'بدء الاختبار'}</h3><p>${again ? 'تبدأ محاولة جديدة بوقت جديد، وتُحتسب أعلى درجة بين محاولاتك. يبدأ الوقت الآن ولا يتوقف. هل أنت مستعد؟' : 'يُفتح الاختبار مرة واحدة ويبدأ الوقت الآن ولا يتوقف. هل أنت مستعد؟'}</p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" id="qsNo">ليس الآن</button><button class="btn pri" id="qsGo">${ic('timer')} ابدأ</button></div>`);
   $('#qsNo').onclick = closeModal; $('#qsGo').onclick = async e => { setBusy(e.currentTarget, true, 'جارٍ البدء'); closeModal(); await fn(); }; }
 export const setHwPreset = p => { HW_PRESET = p; };
@@ -137,7 +138,7 @@ function quizCore(a){
       <p class="hint" style="margin:4px 0 10px">يُفتح مرة واحدة فقط: يبدأ الوقت عند الضغط ولا يتوقف إن أغلقت الصفحة، وعند انتهائه يُسلَّم ما أجبت عنه تلقائيًا ولا تُعاد المحاولة.</p>
       <button type="button" class="btn pri sm" data-qs="${a.id}">${ic('timer')} ابدأ الآن</button></div>`;
   if(!quizOpen(sb) || !a.quiz) return `<p class="alert t-info" data-qexp="${a.id}" style="margin:8px 0 0"><span class="aic">${ic('timer')}</span><span>انتهى وقت الاختبار، وجارٍ تصحيح ما أجبت عنه…</span></p>`;
-  return `<form class="hw-quiz" data-qz="${a.id}" data-deadline="${esc(sb.deadline)}"><p class="qz-timer" role="timer" aria-live="off">الوقت المتبقي <b data-qt>—</b></p><p class="hint" style="margin:0 0 6px">${fmtNum(a.quiz.length)} أسئلة من بنك المدرب · تُحفظ إجاباتك أولًا بأول · يُصحَّح فورًا عند التسليم</p>
+  return `<form class="hw-quiz" data-qz="${a.id}" data-deadline="${esc(sb.deadline)}" data-total="${a.quiz.length * QUIZ_MIN_PER_Q * 60}"><p class="qz-timer" role="timer" aria-live="off"><span class="qz-water" aria-hidden="true"></span>الوقت المتبقي <b data-qt>—</b></p><p class="hint" style="margin:0 0 6px">${fmtNum(a.quiz.length)} أسئلة من بنك المدرب · تُحفظ إجاباتك أولًا بأول · يُصحَّح فورًا عند التسليم</p>
     ${a.quiz.map((q, i) => `<fieldset class="q ${q.image ? 'qi' : ''}"><legend><b>${fmtNum(i + 1)}.</b> ${q.image ? '' : esc(q.text)}</legend>${q.image ? qStem(q) : ''}${q.options.map((o, j) => `<label class="opt"><input type="radio" name="${a.id}-${i}" value="${j}" data-q="${q.id}" ${sb.answers?.[q.id] === j ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</fieldset>`).join('')}
     <div class="errtxt qz-w" aria-live="polite"></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn pri sm">${ic('check')} تسليم الاختبار</button></div></form>`;
 }
@@ -188,11 +189,12 @@ export function threadUi(D, threads, role, reload){
   bind(){ if(!threads.length) return; const open = i => { const th = threads[i]; $$('.msg-th').forEach((b, j) => b.classList.toggle('on', j === i));
       const ms = threadFor(D, th.trainee_id, th.teacher_id);
       $('#msgPane').innerHTML = `<div class="msgs" id="msgs" aria-live="polite">${ms.length ? ms.map(m => `<div class="msg ${m.from === role ? 'me' : ''}"><p>${esc(m.text)}</p><span>${fmtShort(m.at.slice(0, 10))} ${new Date(m.at).toLocaleTimeString('ar-SA', { timeZone:'Asia/Riyadh', hour:'numeric', minute:'2-digit' })}${m.from === role && m.read_at ? ' · قُرئت' : ''}</span></div>`).join('') : '<p class="hint">ابدأ المحادثة.</p>'}</div>
-        <form id="msgF" class="msg-f"><label class="sr-only" for="msgT">رسالتك</label><textarea class="inp" id="msgT" rows="2" maxlength="1000" placeholder="اكتب رسالتك"></textarea><button class="btn pri">${ic('next')} إرسال</button></form>`;
-      const box = $('#msgs'); box.scrollTop = box.scrollHeight;
+        <form id="msgF" class="msg-f"><label class="sr-only" for="msgT">رسالتك</label><textarea class="inp" id="msgT" rows="2" maxlength="1000" placeholder="اكتب رسالتك"></textarea><button class="btn pri msg-send">${ic('send')} إرسال</button></form>`;
+      const box = $('#msgs'); box.scrollTop = box.scrollHeight; if(Date.now() - MSG_SENT < 4000){ MSG_SENT = 0; sentFlash($('#msgF button')); }
       if(ms.some(m => m.from !== role && !m.read_at)) Store.markThreadRead(th, role);
-      $('#msgF').onsubmit = async e => { e.preventDefault(); const b = $('#msgF button'); setBusy(b, true, '');
-        try { await Store.sendMessage({ trainee_id:th.trainee_id, teacher_id:th.teacher_id, text:$('#msgT').value }, role); try { sessionStorage.setItem('sama_th', String(i)); } catch(_){} await reload(); } catch(x){ setBusy(b, false); toast(x.message); } }; };
+      $('#msgF').onsubmit = async e => { e.preventDefault(); const b = $('#msgF button'); if(b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true'); flyOut(b);
+        try { await Store.sendMessage({ trainee_id:th.trainee_id, teacher_id:th.teacher_id, text:$('#msgT').value }, role); try { sessionStorage.setItem('sama_th', String(i)); } catch(_){} MSG_SENT = Date.now(); await reload(); }
+        catch(x){ b.disabled = false; b.removeAttribute('aria-busy'); b.querySelector('.ic')?.getAnimations?.().forEach(a => a.cancel()); toast(x.message); } }; };
     $$('[data-th]').forEach(b => b.onclick = () => open(+b.dataset.th)); open(Math.min(threads.length - 1, +(sessionStorage.getItem('sama_th') || 0)) || 0); } };
 }
 

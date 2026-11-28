@@ -6,6 +6,7 @@ import { $, $$, esc, fmtNum, fmtShort, riyadhNow } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { Store } from './data2.js';
 import { setBusy, toLatin } from './features.js';
+import { copyFeedback } from './moments.js';
 import { waLink, WA_LOGO } from './landing.js';
 import { AP_TXT, AP_TONE, PAY_TXT, PAY_TONE, orderReady, waTransferText, installmentsOf, instText } from './order_logic.js';
 
@@ -35,7 +36,7 @@ export function orderPanelHtml(o, name, plan){
 /* key: {national_id} من صفحة التأكيد، أو {} من البوابة (الجلسة) */
 export function bindOrderPanel(root, o, key, onChange){
   const box = root?.querySelector?.(`[data-ord="${o?.id}"]`); if(!box) return;
-  $$('[data-copy]', box).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('نُسخ'); } catch(_){ toast(b.dataset.copy); } });
+  $$('[data-copy]', box).forEach(b => b.onclick = async () => { if(!(await copyFeedback(b, b.dataset.copy))) toast(b.dataset.copy); });
   const f = $('.ord-f', box); if(!f) return;
   f.amount.addEventListener('input', () => { f.amount.value = toLatin(f.amount.value).replace(/[^\d.]/g, ''); });
   f.onsubmit = async e => { e.preventDefault(); const b = $('button', f), E = $('.errtxt', f); E.textContent = ''; setBusy(b, true, 'جارٍ الإرسال');

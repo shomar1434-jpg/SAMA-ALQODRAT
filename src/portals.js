@@ -1,4 +1,5 @@
 import { startLiveRefresh } from './live_refresh.js';
+import { odoHtml } from './moments.js';
 import { initBankMedia } from './bank_media.js';
 import { mountAssistant } from './assistant_chat.js';
 /* =====================================================================
@@ -203,7 +204,7 @@ export function achievementHtml(it){
   const a = it.achievement, row = (lbl, v, txt) => `<li data-zone="${v == null ? '' : v < GAUGE_RED ? 'red' : v < it.threshold ? 'yellow' : 'green'}"><span class="ga-l">${lbl}</span>
     <span class="ga-bar" role="img" aria-label="${lbl}: ${v == null ? 'غير متاح بعد' : v + '٪'}"><i style="width:${v ?? 0}%"></i></span><b class="num">${v == null ? '—' : fmtNum(v) + '٪'}</b><span class="hint">${txt}</span></li>`;
   return `<div class="card pad ach-card rv"><div class="ach-head"><div class="ind-h">${ic('flag')}<b>نسبة الإنجاز</b><span class="ind-sub">من مدة الباقة كاملة حتى نهايتها</span></div>
-      <div class="ach-big num">${a.overall == null ? '—' : fmtNum(a.overall) + '٪'}</div></div>
+      <div class="ach-big num">${a.overall == null ? '—' : odoHtml(fmtNum(a.overall) + '٪')}</div></div>
     <ul class="gauge-axes">
       ${row('الحضور', a.attendance, a.total ? `أيام الحضور: ${fmtNum(a.attended)} من أصل ${fmtNum(a.total)} مقررة في الباقة` : 'يبدأ من أول يوم حضور')}
       ${row('الواجبات', a.homework, a.sent ? `الواجبات المحلولة: ${fmtNum(a.solved)} من أصل ${fmtNum(a.sent)} مرسلة` : 'لم يُرسل واجب بعد')}
@@ -213,7 +214,7 @@ export function achievementHtml(it){
 export function gaugeHtml(it){
   const g = progressGauge(it), zt = { red:'danger', yellow:'gy', green:'success' };
   return `<div class="card pad gauge-card rv" data-zone="${g.zone || 'none'}"><div class="ind-h">${ic('activity')}<b>مؤشر الأداء العام</b><span class="ind-sub">أداؤك حتى اليوم في الجلسات التي انعقدت</span></div>
-    <div class="gauge-body"><div class="gauge-dial">${gaugeSvg(g)}<div class="gauge-val">${g.score == null ? '<span class="hint">—</span>' : `<b class="num">${fmtNum(g.score)}</b><span>من ١٠٠</span>`}</div>
+    <div class="gauge-body"><div class="gauge-dial">${gaugeSvg(g)}<div class="gauge-val">${g.score == null ? '<span class="hint">—</span>' : `<b class="num odo">${odoHtml(fmtNum(g.score))}</b><span>من ١٠٠</span>`}</div>
       <span class="pill gauge-lbl ${g.zone ? zt[g.zone] : ''}">${g.label}</span></div>
       <ul class="gauge-axes">${g.axes.map(x => { const z = x.value == null ? '' : x.value < GAUGE_RED ? 'red' : x.value < g.thr ? 'yellow' : 'green';
         return `<li data-zone="${z}"><span class="ga-l">${x.label}</span><span class="ga-bar" role="img" aria-label="${x.label}: ${x.value == null ? 'غير متاح بعد' : x.value + '٪'}"><i style="width:${x.value ?? 0}%"></i></span><b class="num">${x.value == null ? '—' : fmtNum(x.value) + '٪'}</b><span class="hint">${esc(x.detail)}</span></li>`; }).join('')}</ul></div>

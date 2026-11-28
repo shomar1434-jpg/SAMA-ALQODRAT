@@ -244,7 +244,7 @@ export function pageFollowup(){
   countUp(m);
   $('#fuP').onchange=e=>{ fuP=e.target.value; pageFollowup(); };
   $$('[data-fl]').forEach(b=>b.onclick=()=>{ fuL=b.dataset.fl; pageFollowup(); });
-  $$('[data-cpm]').forEach(b=>b.onclick=()=>copyText(b.dataset.cpm,'نُسخت الرسالة'));
+  $$('[data-cpm]').forEach(b=>b.onclick=()=>copyText(b.dataset.cpm,'نُسخت الرسالة',b));
   $('#fuX').onclick=()=>exportCSV('قائمة-المتابعة',[['الاسم','الجوال','البرنامج','الدفعة','حضر','من','النسبة','غياب متتال','آخر حضور','المستوى','السبب'],...all.map(x=>[x.t.full_name,x.t.phone,progName(x.c.program_id),x.c.number,x.s.attended,x.s.held,(x.s.rate??0)+'%',x.s.consec,x.s.lastAtt||'',x.level==='bad'?'حرج':'تنبيه',x.why])]);
 }
 

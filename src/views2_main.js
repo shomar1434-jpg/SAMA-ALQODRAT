@@ -13,7 +13,8 @@ import { viewAdmin } from './views2_admin.js';
 import { countUp, emptyBox, ic, quiet, skeleton, toast } from './views2_head.js';
 import { closeModal } from './views2_programs.js';
 import { viewPlanPage } from './qudurat_views.js';
-import { planOpen, sessionOn, SECTIONS, subStatus } from './qudurat.js';
+import { planOpen, sessionOn, SECTIONS, subStatus, DURATION_TXT, planTotal } from './qudurat.js';
+import { placeRing, copyFeedback } from './moments.js';
 import { ageOn, isMinor, isChild, MIN_AGE, isKidsProgram, CONSENT_TEXT } from './identity_logic.js';
 import { waLink, WA_LOGO, viewContact, viewManarGuide } from './landing.js';
 import { orderPanelHtml, bindOrderPanel } from './order_panel.js';
@@ -35,7 +36,7 @@ export const kpiCard = (i, icon, tone, label, val, suf, sub) => `<div class="kpi
 export const short = s => s.length>24 ? s.slice(0,23)+'…' : s;
 export const cohortLabel = c => c.number==null ? (c.section ? `قسم ${c.section}` : 'اشتراك باقة') : `الدفعة ${fmtNum(c.number)}`;
 export function makeQR(el, text, size=300){ try{ el.innerHTML=''; new QRCode(el,{text, width:size, height:size, colorDark:'#0D2F33', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M}); }catch(e){ el.innerHTML=`<div class="hint" style="max-width:260px;word-break:break-all;color:#0F2628">${esc(text)}</div>`; } }
-export async function copyText(t, msg){ try{ await navigator.clipboard.writeText(t); toast(msg||'نُسخ'); }catch(e){ toast('تعذّر النسخ في هذا المتصفح'); } }
+export async function copyText(t, msg, btn){ if(btn) return copyFeedback(btn, t, msg||'نُسخ'); try{ await navigator.clipboard.writeText(t); toast(msg||'نُسخ'); }catch(e){ toast('تعذّر النسخ في هذا المتصفح'); } }
 export function centerFooter(){
   return `<footer class="cfoot rv"><div class="cf-brand"><img src="${LOGO}" alt=""><div><b>${CENTER.name}</b><span class="hint">سجل تجاري ${CENTER.cr} · برامج معتمدة من ${CENTER.accreditor}</span></div></div>
     <div class="cf-items"><span>${ic('pin')}${CENTER.address} · ص.ب ${CENTER.pobox}</span><span dir="ltr">${ic('phone')}${CENTER.phones.join('  ·  ')}</span><span dir="ltr">${ic('mail')}${CENTER.email}</span></div></footer>`;
@@ -195,6 +196,7 @@ export async function viewEnroll(pre=''){
       <label class="en-opt"><input type="radio" name="en_kind" id="en-kind-program" value="program" ${kind==='program'?'checked':''}><span>${ic('book')}<b>برنامج تدريبي</b><small>${fmtNum(progs.length)} برنامجًا متاحًا</small></span></label>
       <label class="en-opt"><input type="radio" name="en_kind" id="en-kind-plan" value="plan" ${kind==='plan'?'checked':''}><span>${ic('award')}<b>باقات القدرات والتحصيلي</b><small>${fmtNum(plans.length)} باقات حضورية</small></span></label></fieldset>
     <div class="field" style="grid-column:1/-1"><label for="en-item" id="en-lbl">${kind==='program'?'البرنامج التدريبي':'الباقة'} <i>*</i></label><select class="inp" id="en-item" name="en_item">${opts()}</select>
+      <div class="en-plans" id="en-plans" role="radiogroup" aria-labelledby="en-lbl" hidden></div>
       <span class="hint" id="en-info"></span><div class="errtxt" data-e="en_item"></div></div>`;
   app.innerHTML=`<div class="wrap" style="max-width:920px">${regFormHtml('التسجيل في مركز سما القدرات','نموذج واحد للبرامج التدريبية وباقات القدرات والتحصيلي', chooser)}
     <p class="hint" style="text-align:center;margin-top:12px">تريد التفاصيل أولًا؟ <a href="#register" style="color:var(--brand);font-weight:500">دليل البرامج</a> · <a href="#home" style="color:var(--brand);font-weight:500">الباقات</a></p></div>${siteFooter()}`;
@@ -202,9 +204,18 @@ export async function viewEnroll(pre=''){
     $('#en-info').innerHTML = !x ? (kind==='program'&&!progs.length ? 'لا توجد برامج متاحة الآن.' : kind==='plan'&&!plans.length ? 'لا توجد باقات متاحة الآن.' : '')
       : kind==='program' && !isOpen(x) ? `لا توجد دفعة مفتوحة الآن: سجّل مبدئيًا ويتواصل معك المركز عند فتح الدفعة، ولا يُطلب منك سداد قبل ذلك · ${priceTxt(x.price)} · <a href="#${x.code}" style="color:var(--brand)">صفحة البرنامج</a>`
       : kind==='program' ? `${fmtShort(x.cohort.start_date)} – ${fmtShort(x.cohort.end_date)} · ${t12(x.cohort.start_time)} · ${priceTxt(x.price)} · <a href="#${x.code}" style="color:var(--brand)">صفحة البرنامج</a>`
-      : `يبدأ اشتراكك من أول يوم تحضر فيه · <a href="#plan-${x.id}" style="color:var(--brand)">صفحة الباقة</a>`; };
-  $$('[name=en_kind]').forEach(r=>r.onchange=()=>{ kind=r.value; item=''; sel.innerHTML=opts(); $('#en-lbl').innerHTML=`${kind==='program'?'البرنامج التدريبي':'الباقة'} <i>*</i>`; info(); $('#rf').applyMode?.(); });
-  sel.onchange=()=>{ item=sel.value; $('[data-e=en_item]').textContent=''; info(); $('#rf').applyMode?.(); }; info();
+      : `<b>${esc(x.name)}</b> · ${DURATION_TXT(x)}${x.hours?` · ${fmtNum(x.hours)} ساعة`:''} · الإجمالي ${fmtNum(planTotal(x))} ريال · يبدأ اشتراكك من أول يوم تحضر فيه · <a href="#plan-${x.id}" style="color:var(--brand)">صفحة الباقة</a>`; };
+  /* الباقات بطاقات (الخطوة UM): المدة والإجمالي، وإطار بعلامة صح ينتقل للمختارة؛ القائمة #en-item باقية مصدرًا للقيمة ومخفية بصريًا */
+  const box=$('#en-plans'), cards=()=>{ const on=kind==='plan'&&plans.length; box.hidden=!on; sel.classList.toggle('en-sel-off',!!on);
+    if(on){ sel.setAttribute('aria-hidden','true'); sel.tabIndex=-1; } else { sel.removeAttribute('aria-hidden'); sel.removeAttribute('tabindex'); }
+    $('#en-lbl').htmlFor = on ? '' : 'en-item';
+    box.innerHTML = !on ? '' : `<span class="en-ring" aria-hidden="true" hidden></span>`+plans.map((p,i)=>`<label class="en-plan t-${esc(p.tier||'basic')}"><input type="radio" name="en_plan" id="en-p-${i}" value="${p.id}" ${item===p.id?'checked':''}>
+      <span class="tier"><i></i>${esc(p.name)}</span><b class="num">${fmtNum(planTotal(p))}</b><small>ريال · ${DURATION_TXT(p)}</small></label>`).join('');
+    $$('input',box).forEach(r=>r.onchange=()=>{ sel.value=r.value; sel.onchange(); });
+    requestAnimationFrame(()=>placeRing(box,false)); };
+  $$('[name=en_kind]').forEach(r=>r.onchange=()=>{ kind=r.value; item=''; sel.innerHTML=opts(); $('#en-lbl').innerHTML=`${kind==='program'?'البرنامج التدريبي':'الباقة'} <i>*</i>`; cards(); info(); $('#rf').applyMode?.(); });
+  sel.onchange=()=>{ item=sel.value; $('[data-e=en_item]').textContent=''; const r=box.querySelector(`input[value="${item}"]`); if(r&&!r.checked) r.checked=true; if(!box.hidden) placeRing(box); info(); $('#rf').applyMode?.(); }; cards(); info();
+  if(typeof ResizeObserver!=='undefined') new ResizeObserver(()=>{ if(box.isConnected&&!box.hidden) placeRing(box,false); }).observe(box);
   bindRegForm(()=> !item ? null : kind==='program' ? {program_id:item, _mode:isKidsProgram(progs.find(x=>x.id===item))?'kids':'program'} : {plan_id:item}, ()=>{ const p=progs.find(x=>x.id===item); return p&&isOpen(p)?[p.cohort]:[]; });
 }
 
@@ -312,7 +323,7 @@ export function bindRegForm(target, cohortsFn){
     if(consentNeeded() && !F.guardian_consent){ ok=false; errs.push({id:'rf-guardian_consent',label:'موافقة ولي الأمر',msg:'يلزم إقرار موافقة ولي الأمر للمتابعة.'}); $('#rfE').textContent='يلزم إقرار موافقة ولي الأمر للمتابعة.'; }
     if(consentNeeded() && F.guardian_consent) F.guardian_consent = true; else delete F.guardian_consent;
     let tg = tgOf(); if(tg){ tg={...tg}; delete tg._mode; }
-    if(!tg){ ok=false; const el=$('#en-item',f)||$('#en-kind-program',f); errs.push({id:el?.id||'rf-full_name',label:'البرنامج أو الباقة',msg:'اختر ما تريد التسجيل فيه.'}); const e2=$('[data-e=en_item]',f); if(e2) e2.textContent='اختر ما تريد التسجيل فيه.'; }
+    if(!tg){ ok=false; const el=(!$('#en-plans',f)?.hidden&&$('#en-plans input',f))||$('#en-item',f)||$('#en-kind-program',f); errs.push({id:el?.id||'rf-full_name',label:'البرنامج أو الباقة',msg:'اختر ما تريد التسجيل فيه.'}); const e2=$('[data-e=en_item]',f); if(e2) e2.textContent='اختر ما تريد التسجيل فيه.'; }
     if($('#rf-pol',f) && !F.policies){ ok=false; errs.push({id:'rf-pol',label:'السياسات',msg:'اقرأ السياسات ووافق عليها للمتابعة.'}); $('#rfE').textContent='اقرأ السياسات ووافق عليها للمتابعة.'; }
     if(!F.agree){ ok=false; errs.push({id:'rf-agree',label:'الإقرار',msg:'أكّد صحة البيانات للمتابعة.'}); $('#rfE').textContent='أكّد صحة البيانات للمتابعة.'; }
     showErrorSummary($('#rfSum'), errs);
@@ -321,7 +332,7 @@ export function bindRegForm(target, cohortsFn){
     delete F.agree; F.full_name=F.full_name.trim().replace(/\s+/g,' ');
     setBusy(b,true,'جارٍ حفظ التسجيل');
     try{
-      delete F.en_kind; delete F.en_item;
+      delete F.en_kind; delete F.en_item; delete F.en_plan;
       const waBtn = (ref, what) => `<p style="margin:14px 0 0"><a class="btn sm" target="_blank" rel="noopener" href="${waLink(`السلام عليكم، سجّلت في ${what} عبر المنصة.\nرقم المرجع: ${ref}\nالاسم: ${F.full_name}`)}">${WA_LOGO} تواصل مع المركز عبر واتساب</a></p>`;
       const manarNote = `<p class="hint" style="max-width:480px;margin:10px auto 0">${ic('award')} شهادتك المعتمدة تصدر عبر <a href="${CENTER.manar}" target="_blank" rel="noopener" style="color:var(--brand);font-weight:500">منصة منار</a> التابعة للمؤسسة العامة للتدريب التقني والمهني. أنشئ حسابك فيها بنفس بياناتك.</p>`;
       const gNote = F.guardian_phone ? `<p class="hint" style="max-width:480px;margin:10px auto 0">${ic('users')} لمتابعة ولي الأمر: يدخل «بوابة ولي الأمر» بجواله ${esc(F.guardian_phone)}، ثم يكتب رقم سجلك المدني مرة واحدة.</p>` : '';
@@ -500,7 +511,7 @@ export async function viewQRCheckin(){
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn sm" href="#admin-qudurat">${ic('prev')} القدرات والتحصيلي</a><button class="btn sm" id="cp">${ic('copy')} نسخ الرابط</button><button class="btn sm" id="pr">${ic('form')} طباعة</button></div>
       <div class="hint" style="text-align:center;word-break:break-all" dir="ltr">${esc(url)}</div></div></div>`;
   makeQR($('#qr'), url, 320);
-  $('#cp').onclick=()=>copyText(url,'نُسخ رابط التحضير'); $('#pr').onclick=()=>window.print();
+  $('#cp').onclick=e=>copyText(url,'نُسخ رابط التحضير',e.currentTarget); $('#pr').onclick=()=>window.print();
   const tick=()=>{ const el=$('#dClock'); if(el) el.textContent=t12(riyadhNow().hm).replace(' ص',' AM').replace(' م',' PM'); }; tick(); timers.push(setInterval(tick,1000));
   const feed=async()=>{ const d=await Store.adminData(), td=riyadhNow().date;
     const rows=[...(d.sub_attendance||[]).filter(a=>a.att_date===td).map(a=>({t:a.time, who:a.trainee_id, st:a.status})), ...d.attendance.filter(a=>a.att_date===td).map(a=>({t:a.time, who:a.trainee_id, st:a.status}))].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,8);
@@ -530,7 +541,7 @@ export async function viewQR(code){
       <div class="hint" style="text-align:center;word-break:break-all" dir="ltr">${esc(url)}</div>
     </div></div>`;
   makeQR($('#qr'), url, 320); countUp(app);
-  $('#cp').onclick=()=>copyText(url,'نُسخ رابط البرنامج');
+  $('#cp').onclick=e=>copyText(url,'نُسخ رابط البرنامج',e.currentTarget);
   $('#fs').onclick=()=>{ (document.documentElement.requestFullscreen?.()||Promise.reject()).catch(()=>toast('ملء الشاشة غير متاح في هذا العرض')); };
   const tick=()=>{ const el=$('#dClock'); if(el) el.textContent=t12(riyadhNow().hm).replace(' ص',' AM').replace(' م',' PM'); }; tick(); timers.push(setInterval(tick,1000));
   if(st.require_code) Store.todayCode().then(x=>{ if($('#dCode')) $('#dCode').textContent=x; }).catch(()=>{});
@@ -573,7 +584,7 @@ export async function viewDisplay(){
         <span class="pill dot ok" style="align-self:flex-start">${fmtNum(x.present)} من ${fmtNum(x.expected)} حاضر</span>
         <div style="display:grid;gap:6px;margin-top:auto"><button class="btn pri sm" data-sheet="${x.kind}:${x.key}">${ic('form')} كشف حضور اليوم وطباعته</button>
         ${live||done?`<button class="btn sm" data-abs="${x.kind}:${x.key}:${done?1:0}">${ic('send')} الغائبون وإبلاغ أولياء الأمور</button>`:''}</div></div>`; }).join('') || `<div style="grid-column:1/-1">${emptyBox('لا توجد جلسات اليوم','تظهر هنا جلسات باقات القدرات والتحصيلي حسب جدول كل قسم، ودفعات البرامج في أيام محاضراتها.')}</div>`}</div><div id="brkRoot"></div></div>`;
-  makeQR($('#uQR'), url, 200); $('#uCp').onclick=()=>copyText(url,'نُسخ رابط التحضير');
+  makeQR($('#uQR'), url, 200); $('#uCp').onclick=e=>copyText(url,'نُسخ رابط التحضير',e.currentTarget);
   import('./break_views.js').then(m=>m.mountBreaks($('#brkRoot'), ()=>viewDisplay()));   // إلغاء جلسات لفترة مع تعويض تلقائي (الخطوة BR)
   // كشف حضور الجلسة لليوم: معاينة A4 ثم طباعة أو حفظ PDF للاحتفاظ به مرجعًا للمعهد
   $$('[data-abs]').forEach(b=>b.onclick=async()=>{ const [k,id,e]=b.dataset.abs.split(':'); const {absenceModal}=await import('./absence_notify.js'); absenceModal(D, k, id, today, e==='1'); });

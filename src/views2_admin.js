@@ -319,7 +319,7 @@ export function cohortSummary(c){ const today=riyadhNow().date, es=enrollsOf(AD,
   return {n:es.length, rate, per, done75:per.filter(x=>x.of&&x.r>=75).length, days:ds}; }
 export function bindCohortActions(back){
   $$('[data-cv]').forEach(b=>b.onclick=()=>{ cohortView=b.dataset.cv; pageCohorts(); window.scrollTo(0,0); });
-  $$('[data-cp]').forEach(b=>b.onclick=()=>{ const p=AD.programs.find(x=>progCode(x)===b.dataset.cp); copyText(programUrl(p,AD.settings),'نُسخ رابط نموذج التسجيل'); });
+  $$('[data-cp]').forEach(b=>b.onclick=()=>{ const p=AD.programs.find(x=>progCode(x)===b.dataset.cp); copyText(programUrl(p,AD.settings),'نُسخ رابط نموذج التسجيل',b); });
   bindRequests(AD, async()=>{ await reloadAD(); pageCohorts(); });
   $$('[data-ro]').forEach(x=>x.onchange=async()=>{ const c=AD.cohorts.find(y=>y.id===x.dataset.ro); await Store.saveCohort({...c, reg_open:x.checked}); await reloadAD(); toast(x.checked?'فُتح التسجيل في الدفعة':'أُغلق التسجيل في الدفعة'); back(); });
   $$('[data-ec]').forEach(b=>b.onclick=()=>{ const c=AD.cohorts.find(y=>y.id===b.dataset.ec); cohortModal(progOf(c.program_id), c, back); });
@@ -406,7 +406,7 @@ export function cohortOpened(p){
     <div class="hint" dir="ltr" style="word-break:break-all;margin-bottom:14px">${esc(url)}</div>
     <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="mcp">${ic('copy')} نسخ رابط التسجيل</button><a class="btn" href="#qr-${progCode(p)}">${ic('expand')} عرض الباركود</a><button class="btn pri" id="mok">${ic('form')} كشف الدفعة</button></div></div>`);
   makeQR($('#qrM'), url, 200);
-  $('#mcp').onclick=()=>copyText(url,'نُسخ رابط التسجيل');
+  $('#mcp').onclick=e=>copyText(url,'نُسخ رابط التسجيل',e.currentTarget);
   $('#mok').onclick=()=>{ closeModal(); cohortView=c.id; if(location.hash==='#admin-cohorts') pageCohorts(); else location.hash='#admin-cohorts'; };
 }
 
