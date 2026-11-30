@@ -18,6 +18,18 @@ let D = await data();
 const sub = D.subscriptions.find(s => ['pending', 'active'].includes(s.status) && D.trainees.filter(t => t.phone === D.trainees.find(x => x.id === s.trainee_id).phone).length === 1);
 const st = D.trainees.find(t => t.id === sub.trainee_id);
 ok(/الحسابات/.test(await text('#acBody')) && /لم يُفعَّل/.test(await text('#acBody')) && (await p.$$('[data-ai]')).length > 0, 'الإدارة ترى الحالة: لم يُفعَّل');
+// القسم (البنون/البنات): مرشّح بعد خانة الاسم وجدول أعداد لكل قسم
+{ const opts = await p.$$eval('#ac-s option', o => o.map(x => x.textContent));
+  ok(opts.join('|') === 'كل الأقسام|البنون|البنات' && await p.evaluate(() => document.querySelector('#ac-q').nextElementSibling?.nextElementSibling?.id === 'ac-s'), 'مرشّح القسم بعد خانة الاسم: كل الأقسام/البنون/البنات');
+  ok((await p.$$('#acSec [data-secrow]')).length === 2, 'جدول الأعداد لكل قسم');
+  const allN = (await p.$$('#acList tbody tr')).length;
+  await p.selectOption('#ac-s', 'girls'); await p.waitForTimeout(300);
+  const g = await p.$$eval('#acList tbody tr', r => r.map(x => [...x.querySelectorAll('[data-sec]')].map(s => s.dataset.sec)));
+  ok(g.length > 0 && g.length < allN && g.every(x => x.includes('girls')), 'تصفية البنات تعرض البنات فقط');
+  await p.selectOption('#ac-s', 'boys'); await p.waitForTimeout(300);
+  const bo = await p.$$eval('#acList tbody tr', r => r.map(x => [...x.querySelectorAll('[data-sec]')].map(s => s.dataset.sec)));
+  ok(bo.length > 0 && bo.every(x => x.includes('boys')), 'تصفية البنين تعرض البنين فقط');
+  await p.selectOption('#ac-s', 'all'); await p.waitForTimeout(300); }
 await p.fill('#ac-q', st.phone); await p.waitForTimeout(600);
 await p.click(`[data-ai="${st.phone}"]`); await p.waitForTimeout(600);
 const row = await text('#acList tbody tr');
