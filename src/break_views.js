@@ -6,7 +6,7 @@ import { $, $$, esc, fmtNum, fmtShort, fmtDate, riyadhNow } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { Store } from './data2.js';
 import { SECTIONS } from './qudurat.js';
-import { BREAK_REASONS, breakReasonText, checkBreak } from './break_logic.js';
+import { BREAK_REASONS, breakReasonText, checkBreak, canRevokeBreak, BREAK_BACK_DAYS } from './break_logic.js';
 import { setBusy } from './features.js';
 import { confirmBox } from './views2_programs.js';
 
@@ -43,7 +43,7 @@ export async function mountBreaks(root, onDone){
     ${list.length ? `<div class="tblwrap"><table class="tb" id="bkList"><thead><tr><th>الفترة</th><th>القسم</th><th>السبب</th><th>الجلسات</th><th>المشتركون</th><th>الحالة</th><th></th></tr></thead><tbody>
       ${list.map(b => `<tr class="${b.revoked_at ? 'muted' : ''}"><td>${fmtShort(b.from_date)}${b.to_date !== b.from_date ? ` – ${fmtShort(b.to_date)}` : ''}</td><td>${secTxt(b.sections)}</td><td>${esc(breakReasonText(b.reason, b.note))}</td>
         <td class="num">${fmtNum((b.sessions || []).length)}</td><td class="num">${fmtNum(b.affected)}</td><td><span class="pill ${b.revoked_at ? 'g' : 'bad'}">${b.revoked_at ? 'تم التراجع' : 'ملغاة ومعوَّضة'}</span></td>
-        <td>${can && !b.revoked_at ? `<button class="btn sm" data-bkr="${b.id}">${ic('prev')} تراجع</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+        <td>${can && canRevokeBreak(b, today) ? `<button class="btn sm" data-bkr="${b.id}">${ic('prev')} تراجع</button>` : (!b.revoked_at ? `<span class="hint" data-bklock title="لا يمكن التراجع عن إجازة مضى عليها أكثر من ${BREAK_BACK_DAYS} أيام">${ic('lock')} مقفلة</span>` : '')}</td></tr>`).join('')}</tbody></table></div>`
       : `<p class="hint">لا توجد إلغاءات.</p>`}</div>`;
   if(!can) return;
   const form = () => { const s = $('#bkSec').value; return { from:$('#bkFrom').value, to:$('#bkTo').value, sections: s === 'both' ? ['boys', 'girls'] : [s], reason:$('#bkReason').value, note:$('#bkNote').value }; };

@@ -8,6 +8,9 @@ import { sessionOn, subEnd, SECTIONS } from './qudurat.js';
 
 export const BREAK_REASONS = { official:'إجازة رسمية', center:'عدم جاهزية المركز', eid:'إجازة العيد', other:'أخرى' };
 export const BREAK_MAX_DAYS = 60, BREAK_BACK_DAYS = 7;
+/* الخطوة BY (قرار المالك 30 نوفمبر): لا تراجع عن إجازة بدأت قبل أكثر من 7 أيام ↔ admin_revoke_session_break */
+export const REVOKE_LOCK_MSG = `لا يمكن التراجع عن إجازة مضى عليها أكثر من ${BREAK_BACK_DAYS} أيام`;
+export const canRevokeBreak = (b, today) => !!b && !b.revoked_at && b.from_date >= addDays(today, -BREAK_BACK_DAYS);
 export const breakReasonText = (reason, note) => reason === 'other' ? String(note || '').trim() : (BREAK_REASONS[reason] || '');
 const span = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 
