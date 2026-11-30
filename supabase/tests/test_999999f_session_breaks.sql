@@ -63,6 +63,10 @@ begin
   assert (select revoked_at from session_breaks where id = b1) is not null, 'الإلغاء يبقى مؤرشفًا';
   ok := false; begin perform admin_revoke_session_break(b1); exception when others then ok := true; end;
   assert ok, 'لا تراجع مرتين';
+  -- الخطوة BY: لا تراجع عن إجازة بدأت قبل أكثر من 7 أيام
+  insert into session_breaks(from_date, to_date, sections, reason) values (d - 9, d - 8, array['boys'], 'official') returning id into b2;
+  ok := false; begin perform admin_revoke_session_break(b2); exception when others then ok := sqlerrm like '%أكثر من 7 أيام%'; end;
+  assert ok and (select revoked_at from session_breaks where id = b2) is null, 'لا تراجع عن إجازة مضى عليها أكثر من 7 أيام';
   assert has_function_privilege('anon', 'admin_cancel_sessions(jsonb)', 'execute') = false, 'ليست للزائر';
 
   perform set_config('app.uid', '', true);

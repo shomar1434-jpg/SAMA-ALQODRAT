@@ -20,7 +20,7 @@ import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlock
 import { checkRole, auditFilter, auditRedact } from './admin_logic.js';
 import { checkBirthGuardian, isKidsProgram, selfLinkLogic, LINK_FAIL, LINK_LOCKED, checkMinorConsent } from './identity_logic.js';
 import { weeklyNotes } from './weekly_logic.js';
-import { checkBreak, planBreak, breakNoteText } from './break_logic.js';
+import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG } from './break_logic.js';
 import { PL_KINDS, PL_GRACE_SEC, plSet, plMinutes, plAvailable, plBuild, plPublicQ, plGrade, plCheckSettings, plLink, plFresh } from './placement_logic.js';
 import { catOk, simOpen, simExpired, simsToday, SIM_DAILY_MAX, sortSubjects, buildSim, cleanAnswers, CATEGORIES } from './sim_logic.js';
 import { SUBJECTS, validateAssignment, validateQuestion, buildAttempt, attemptPublic, gradeAttempt, canRate, ratingSummary, validateMessage, teacherCovers, teacherTeaches, studentHasScope, bankFor, period, demoLearning, backfillCategories, bankUnitsOf, buildQuiz, quizPublic, gradeQuiz, teacherBank, normalizeBundle, LETTERS, isTargeted, assignmentPublic, submissionPublic, checkTargets, checkExamKeys, quizDeadline, quizOpen , attemptsLeft, attemptsOf, snapOf, liveSubsOf } from './learning_logic.js';
@@ -566,6 +566,7 @@ export const LocalStore = {
     this.audit('session_breaks.insert', id, {after:{from:g.from, to:g.to, sections, reason:g.reason, affected:P.affected}}); this.save(); return out; },
   async revokeSessionBreak(id){ const me=await this.adminMe(); if(!['owner','full'].includes(me?.role)) throw new Error('إلغاء الجلسات للمالك ومدير النظام');
     const D=this.data, b=(D.session_breaks||[]).find(x=>x.id===id); if(!b) throw new Error('الإلغاء غير موجود'); if(b.revoked_at) throw new Error('سبق التراجع عن هذا الإلغاء');
+    if(!canRevokeBreak(b, riyadhNow().date)) throw new Error(REVOKE_LOCK_MSG);
     const C=(D.break_compensations||[]), mine=C.filter(c=>c.break_id===id), subs=new Set(mine.map(c=>c.subscription_id));
     if(C.some(c=>subs.has(c.subscription_id)&&D.session_breaks.some(o=>o.id===c.break_id&&!o.revoked_at&&o.seq>b.seq))) throw new Error('تراجع أولًا عن الإلغاء الأحدث الذي مدّد الاشتراكات نفسها');
     let restored=0, conflicts=0;

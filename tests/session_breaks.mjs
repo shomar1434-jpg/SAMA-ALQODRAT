@@ -56,6 +56,15 @@ await p.goto(U + 'admin/#display'); await p.waitForSelector('[data-bkr]'); await
 D = await data();
 ok(D.subscriptions.every(s => s.end_date === before[s.id]) && !D.schedule_exceptions.some(x => x.break_id) && D.session_breaks[0].revoked_at, 'التراجع يعيد النهايات والجدول');
 ok(/تم التراجع/.test(await text('#bkList')), 'الحالة «تم التراجع»');
+
+// الخطوة BY: لا تراجع عن إجازة بدأت قبل أكثر من 7 أيام (زر مقفل، والمخزن يرفض)
+await p.evaluate(t => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); const x = new Date(t + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - 9); const f = x.toISOString().slice(0, 10);
+  D.session_breaks.push({ id:'old-brk', seq:99, from_date:f, to_date:f, sections:['boys'], reason:'official', note:'', sessions:[], affected:0, created_at:new Date().toISOString(), revoked_at:null });
+  localStorage.setItem('sama_qudrat_v4', JSON.stringify(D)); }, today);
+await p.reload(); await p.waitForSelector('#bkList');
+ok(!(await p.$('[data-bkr="old-brk"]')) && (await p.$('[data-bklock]')), 'إجازة مضى عليها أكثر من 7 أيام: لا زر تراجع، وتظهر «مقفلة»');
+const lockErr = await p.evaluate(async () => { try { await window.__SAMA__.LocalStore.revokeSessionBreak('old-brk'); return 'ok'; } catch (e) { return e.message; } });
+ok(/أكثر من 7 أيام/.test(lockErr), 'المخزن يرفض التراجع عنها');
 ok(!errs.length, 'لا أخطاء' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close();
 if (failed()) process.exit(1);
