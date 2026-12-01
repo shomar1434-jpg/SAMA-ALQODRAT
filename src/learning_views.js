@@ -236,7 +236,8 @@ export function teacherHomework(D, reload){ setBankAssets(D.bank_assets);
         <input type="hidden" name="reveal" value="after_submit"><p class="hint" data-qk hidden style="grid-column:1/-1;margin:0">تظهر للمتدرب الإجابة الصحيحة مع إجابته بعد التسليم للمراجعة (وبعد آخر محاولة إن سمحت بأكثر من محاولة).</p>
         <div class="field" data-qk hidden><label for="hf-at">عدد المحاولات المسموحة</label><select class="inp" id="hf-at" name="max_attempts">${Array.from({ length:MAX_ATTEMPTS }, (_, i) => `<option value="${i + 1}">${i === 0 ? 'محاولة واحدة' : i === 1 ? 'محاولتان' : fmtNum(i + 1) + ' محاولات'}</option>`).join('')}</select></div>
         <div class="qb" data-qk hidden style="grid-column:1/-1">
-          <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:500;font-size:13.5px;margin-bottom:6px">الأقسام والنماذج (اختر قسمًا أو أكثر ليكون الاختبار شاملًا)</legend><div class="qb-units" id="hfUnits"></div></fieldset>
+          <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:500;font-size:13.5px;margin-bottom:6px">الأقسام والنماذج (اختر قسمًا أو أكثر ليكون الاختبار شاملًا)</legend>
+            <div class="qb-row" style="margin:0 0 8px"><button type="button" class="btn sm" id="hfUAll">${ic('check')} تحديد كل الأقسام</button><button type="button" class="btn sm ghost" id="hfUNone">إلغاء التحديد</button><span class="hint" id="hfUInfo" aria-live="polite"></span></div><div class="qb-units" id="hfUnits"></div></fieldset>
           <div class="qb-row"><div class="field" style="margin:0"><label for="hf-n">عدد الأسئلة</label><input class="inp num" id="hf-n" name="count" type="number" min="1" max="100" value="10" inputmode="numeric"></div>
             <button type="button" class="btn" id="hfDraw">${ic('refresh')} سحب عشوائي من الأقسام المحددة</button></div>
           <details class="qb-man"><summary>أو انتقِ الأسئلة بنفسك</summary>
@@ -274,7 +275,13 @@ export function teacherHomework(D, reload){ setBankAssets(D.bank_assets);
       const pool = () => subPool().filter(q => !units.size || units.has(q.unit || ''));
       const drawUnits = () => { const us = {}; subPool().forEach(q => us[q.unit || ''] = (us[q.unit || ''] || 0) + 1); [...units].forEach(u => { if(!(u in us)) units.delete(u); });
         $('#hfUnits').innerHTML = Object.keys(us).length ? Object.entries(us).map(([u, n]) => `<label class="chk qb-u"><input type="checkbox" value="${esc(u)}" ${units.has(u) ? 'checked' : ''}> ${esc(u || 'بلا وحدة')} <span class="hint">(${fmtNum(n)})</span></label>`).join('') : '<p class="hint">لا توجد أسئلة منشورة في بنكك لهذا المقرر.</p>';
-        $$('#hfUnits input').forEach(c => c.onchange = () => { c.checked ? units.add(c.value) : units.delete(c.value); skills(); }); skills(); };
+        $$('#hfUnits input').forEach(c => c.onchange = () => { c.checked ? units.add(c.value) : units.delete(c.value); uInfo(); skills(); }); uInfo(); skills(); };
+      /* تحديد كل الأقسام (طلب المالك 2 ديسمبر): الواجب من جميع النماذج، والسحب العشوائي موزّع عليها بالتساوي */
+      const uInfo = () => { const all = Object.keys(subPool().reduce((m, q) => (m[q.unit || ''] = 1, m), {})).length, n = pool().length;
+        $('#hfUInfo').textContent = all ? (!units.size || units.size === all ? `السحب من كل الأقسام (${fmtNum(all)}) · ${fmtNum(n)} سؤالًا` : `السحب من ${fmtNum(units.size)} من ${fmtNum(all)} أقسام · ${fmtNum(n)} سؤالًا`) : '';
+        $('#hfUNone').disabled = !units.size; $('#hfUAll').disabled = !all || units.size === all; };
+      $('#hfUAll').onclick = () => { $$('#hfUnits input').forEach(c => { c.checked = true; units.add(c.value); }); uInfo(); skills(); };
+      $('#hfUNone').onclick = () => { $$('#hfUnits input').forEach(c => { c.checked = false; }); units.clear(); uInfo(); skills(); };
       const skills = () => { const ks = [...new Set(pool().map(q => q.skill || '').filter(Boolean))], cur = $('#hf-k').value; $('#hf-k').innerHTML = `<option value="">كل المهارات</option>` + ks.map(k => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join(''); drawPick(); };
       const drawPick = () => { const k = $('#hf-k').value, qq = $('#hf-q').value, list = pool().filter(q => (!k || (q.skill || '') === k) && (!qq.trim() || matchQ(qq, q.code, q.text, q.unit, q.skill))).slice(0, 150);
         $('#hfPick').innerHTML = list.length ? list.map(q => `<label class="qp"><input type="checkbox" value="${q.id}" ${chosen.includes(q.id) ? 'checked' : ''}><span>${q.code ? `<b dir="ltr">${esc(q.code)}</b>` : ''}<b>${esc(q.unit || '')}${q.skill ? ' · ' + esc(q.skill) : ''}</b>${qStem(q, true)}</span></label>`).join('') : '<p class="hint">لا أسئلة مطابقة.</p>';
