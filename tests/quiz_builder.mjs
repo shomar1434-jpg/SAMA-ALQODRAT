@@ -23,7 +23,12 @@ await p.click('#hwAdd'); await p.waitForTimeout(300);
 await p.fill('#hf-t', 'اختبار شامل لأكثر من قسم'); await p.check('#hf [name=kind][value=quiz]'); await p.waitForTimeout(200);
 const units = await p.$$eval('#hfUnits input', l => l.map(i => i.value));
 ok(units.length >= 2, 'أقسام البنك قائمة اختيار متعدد');
-for (const u of units) await p.check(`#hfUnits input[value="${u}"]`);
+// تحديد كل الأقسام بزر واحد، وإلغاؤه
+await p.click('#hfUAll'); await p.waitForTimeout(100);
+ok((await p.$$eval('#hfUnits input', l => l.every(i => i.checked))) && /كل الأقسام/.test(await text('#hfUInfo')) && await p.isDisabled('#hfUAll'), 'زر «تحديد كل الأقسام» يحدد الأقسام كلها');
+await p.click('#hfUNone'); await p.waitForTimeout(100);
+ok((await p.$$eval('#hfUnits input', l => l.every(i => !i.checked))) && await p.isDisabled('#hfUNone'), 'زر «إلغاء التحديد»');
+await p.click('#hfUAll'); await p.waitForTimeout(100);
 const avail = await p.evaluate(() => [...document.querySelectorAll('#hfUnits label')].reduce((n, l) => n + +(l.textContent.match(/\((.+)\)/)[1].replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))), 0));
 const N = avail - 1;
 await p.fill('#hf-n', String(N)); await p.click('#hfDraw'); await p.waitForTimeout(200);
