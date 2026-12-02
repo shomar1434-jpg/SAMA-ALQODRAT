@@ -20,6 +20,7 @@ import { pageQudurat } from './qudurat_views.js';
 import { quduratAnalytics, SECTIONS, planName } from './qudurat.js';
 import { pageUsers } from './admin_users.js';
 import { pageDaily } from './report_views.js';
+import { pageAbsence } from './absence_report_views.js';
 import { pagePolicies } from './policy_views.js';
 import { pageNotify } from './admin_notify.js';
 import { pageBank } from './admin_bank.js';
@@ -45,7 +46,7 @@ export const allCats = () => [...new Set([...CATEGORIES, ...AD.programs.map(p=>p
 export async function viewAdmin(r){
   const app=$('#app');
   const me=await Store.adminMe(); setMe(me); /* القائمة الجانبية مجمّعة في أقسام، ولكل صفحة أيقونة تخصها */
-  const GROUPS=[['التشغيل اليومي',[['display','qr','باركود محاضرات اليوم'],['admin','chart','لوحة التحليلات'],['admin-attendance','calendar','حضور البرامج التدريبية'],['admin-qudurat','award','القدرات والتحصيلي'],['admin-cohorts','users','الدفعات والكشوف'],['admin-followup','alert','المتابعة'],['admin-daily','clipboard','تقرير اليوم']]],
+  const GROUPS=[['التشغيل اليومي',[['display','qr','باركود محاضرات اليوم'],['admin','chart','لوحة التحليلات'],['admin-attendance','calendar','حضور البرامج التدريبية'],['admin-qudurat','award','القدرات والتحصيلي'],['admin-cohorts','users','الدفعات والكشوف'],['admin-followup','alert','المتابعة'],['admin-daily','clipboard','تقرير اليوم'],['admin-absence','alert','تقرير الغياب']]],
     ['المتدربون والتعليم',[['admin-trainees','id','المتدربون'],['admin-data','search','مراجعة البيانات'],['admin-users','user','المدربون وأولياء الأمور'],['admin-bank','database','بنوك الأسئلة'],['admin-studio','tv','استوديو البث'],['admin-access','key','تفعيل الأجهزة'],['admin-notify','bell','الإشعارات والرسائل']]],
     ['المالية',[['admin-orders','wallet','طلبات الشراء'],['admin-invoices','receipt','الفوترة والمدفوعات']]],
     ['المحتوى والتقارير',[['admin-programs','book','البرامج والباقات'],['admin-assistant','chat','المساعد الذكي'],['admin-reports','printer','التقارير والطباعة'],['admin-policies','shield','مركز السياسات'],['admin-partners','handshake','النبذة والشركاء']]],
@@ -69,7 +70,7 @@ export async function viewAdmin(r){
   const fu=$('.side a[href="#admin-followup"]'); if(fu){ const n=followupRows().filter(x=>x.level==='bad').length; if(n) fu.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} حالة حرجة">${fmtNum(n)}</span>`); }
   { const oa=$('.side a[href="#admin-orders"]'), n=openOrdersCount(AD); if(oa && n) oa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} طلبًا يحتاج إجراء">${fmtNum(n)}</span>`); }
   { const aa=$('.side a[href="#admin-assistant"]'); if(aa) Store.adminInterests().then(d=>{ const n=(d.demand||[]).filter(x=>x.alerted_at&&!x.handled_at).length; if(n && aa.isConnected && !aa.querySelector('.badge-n')) aa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} إقبال مرتفع يحتاج إبلاغ المهتمين">${fmtNum(n)}</span>`); }).catch(()=>{}); }
-  return ({ 'admin-assistant':pageAssistant, 'admin-archive':()=>pageArchive(titleBar, +AD.settings?.archive_retention_days||90), 'admin-studio':()=>pageStudio(titleBar), 'admin-followup':pageFollowup, 'admin-rules':pageRules, 'admin-qudurat':pageQudurat, 'admin-users':pageUsers, 'admin-daily':pageDaily, 'admin-policies':pagePolicies, 'admin-notify':pageNotify, 'admin-bank':pageBank, 'admin-orders':pageOrders, 'admin-invoices':pageInvoices, 'admin-data':pageData, 'admin-access':pageAccess, 'admin':pageDashboard, 'admin-attendance':pageAttendance, 'admin-cohorts':pageCohorts, 'admin-trainees':pageTrainees, 'admin-programs':pagePrograms, 'admin-reports':pageReports, 'admin-partners':pagePartners, 'admin-settings':pageSettings, 'admin-admins':pageAdmins, 'admin-audit':pageAudit })[r]();
+  return ({ 'admin-assistant':pageAssistant, 'admin-archive':()=>pageArchive(titleBar, +AD.settings?.archive_retention_days||90), 'admin-studio':()=>pageStudio(titleBar), 'admin-followup':pageFollowup, 'admin-rules':pageRules, 'admin-qudurat':pageQudurat, 'admin-users':pageUsers, 'admin-daily':pageDaily, 'admin-absence':pageAbsence, 'admin-policies':pagePolicies, 'admin-notify':pageNotify, 'admin-bank':pageBank, 'admin-orders':pageOrders, 'admin-invoices':pageInvoices, 'admin-data':pageData, 'admin-access':pageAccess, 'admin':pageDashboard, 'admin-attendance':pageAttendance, 'admin-cohorts':pageCohorts, 'admin-trainees':pageTrainees, 'admin-programs':pagePrograms, 'admin-reports':pageReports, 'admin-partners':pagePartners, 'admin-settings':pageSettings, 'admin-admins':pageAdmins, 'admin-audit':pageAudit })[r]();
 }
 export async function reloadAD(){ AD = await Store.adminData(); }
 
