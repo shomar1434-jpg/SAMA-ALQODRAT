@@ -13,6 +13,18 @@ export function checkActivation(D, phone, role, code, now = Date.now()){
   const a = (D.activations || []).find(x => x.phone === phone && x.role === role && !x.used_at && !x.revoked && Date.parse(x.expires_at) > now && x.code === String(code));
   return a ? { ok:true, activation:a } : { ok:false, error:ACT_FAIL };
 }
+/* الخطوة CE ↔ act_lock_since/act_lock_msg: عدّ المحاولات يبدأ من آخر ساعة أو من آخر مهلة فتحتها الإدارة للحساب إن كانت أحدث،
+   ورسالة القفل بالدقائق المتبقية (null = غير مقفل) */
+export function lockSince(D, phone, role, now = Date.now()){
+  const w = (D.act_windows || []).filter(x => x.phone === phone && x.role === role).map(x => Date.parse(x.created_at));
+  return Math.max(now - ACT_WINDOW_MIN * 60000, ...w);
+}
+export function lockMsg(D, key, since, tail, now = Date.now()){
+  const f = (D.activation_attempts || []).filter(a => a.phone === key && !a.ok && Date.parse(a.at) >= since).map(a => Date.parse(a.at)).sort((a, b) => b - a);
+  if(f.length < ACT_MAX_FAILS) return null;
+  const min = Math.max(1, Math.ceil((f[ACT_MAX_FAILS - 1] + ACT_WINDOW_MIN * 60000 - now) / 60000));
+  return `محاولات كثيرة خاطئة. حاول بعد ${min} دقيقة، ${tail}`;
+}
 export const actStatus = (a, now = Date.now()) => a.used_at ? 'used' : a.revoked ? 'revoked' : Date.parse(a.expires_at) <= now ? 'expired' : 'active';
 /* الدخول برقم الهوية: يُحوَّل داخليًا إلى جوال الحساب حسب الدور (المتدرب: هويته؛ ولي الأمر: هوية ابنه؛ المدرب: هويته). يبقى الجوال مقبولًا للتوافق */
 export const REQ_TTL_MIN = 15, REQ_MAX_HOUR = 5;
@@ -27,7 +39,8 @@ export const reqLive = (r, now = Date.now()) => !r.used_at && Date.parse(r.expir
    والرمز يصدر لجهاز صاحب الحساب ويظهر عليه وحده (request_login يعيده للجلسة نفسها)، ولا ترى الإدارة رمزًا ولا جهازًا. */
 export const WINDOW_MINUTES = [[15, '15 دقيقة'], [60, 'ساعة'], [1440, '24 ساعة'], [4320, '3 أيام']];
 export const windowLive = (w, now = Date.now()) => !!w && !w.used_at && !w.revoked && Date.parse(w.expires_at) > now;
-export const ACT_STATE = { on:'تم التفعيل', wait:'بانتظار التفعيل', none:'لم يُفعَّل' };
+/* pw (الخطوة CC): عيّن كلمة مرور ويدخل بها متى شاء، لكن لا جهاز داخل الآن */
+export const ACT_STATE = { on:'تم التفعيل', pw:'مفعّل · غير داخل الآن', wait:'بانتظار التفعيل', none:'لم يُفعَّل' };
 export const NO_WINDOW = 'لا يوجد تفعيل مفتوح لحسابك على جهاز جديد. إن كان لك جهاز مفعّل فاستخدم «رمز الربط من جهازي المفعّل»، وإلا اطلب من إدارة المركز «تفعيل» حسابك ثم اضغط «رمز التحقق» مرة أخرى.';
 /* إضافة جهاز آخر من الجهاز المفعّل (الخطوة BI ↔ portal_device_link / link_device) */
 export const LINK_TTL_MIN = 10, LINK_MAX_HOUR = 5;

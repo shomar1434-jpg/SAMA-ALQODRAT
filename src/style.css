@@ -1788,3 +1788,5 @@ body.sim-on{overflow:hidden}
 .hw-quiz.low .qz-water{background:color-mix(in srgb,var(--danger) 16%,transparent)}
 /* 8) علامة النجاح تُرسم (تأكيد الحضور وما يشبهه) */
 .bigcheck:not(.bad):not(.warn) .ic path{stroke-dasharray:24;stroke-dashoffset:24;animation:ck-draw 420ms 380ms var(--ease) forwards}
+/* الخطوة CE: شريط تعطّل الاتصال في البوابات (لا يُخرج المستخدم) */
+.net-warn{position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;padding:10px 14px;border-radius:12px;background:#7a4a00;color:#fff;font-size:15px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}

@@ -35,9 +35,9 @@ ok(/wa\.me\/9665\d{8}/.test(wa) && decodeURIComponent(wa).includes('حث') && de
 await p.click('#anX'); await p.waitForTimeout(200);
 
 // الإرسال إلى بوابة ولي الأمر لمتدرب له رابط موثّق
-await p.evaluate(() => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); const s = D.subscriptions.find(x => x.start_date && x.status !== 'cancelled' && D.trainees.find(t => t.id === x.trainee_id && !t.is_test));
+await p.evaluate(k => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); const s = D.subscriptions.find(x => x.id === k.slice(2));
   D.guardian_links = (D.guardian_links || []).concat([{ id:'gl-test', trainee_id:s.trainee_id, guardian_phone:'0500000001', status:'verified', source:'admin' }]);
-  localStorage.setItem('sama_qudrat_v4', JSON.stringify(D)); localStorage.setItem('__abs_tid', s.trainee_id); });
+  localStorage.setItem('sama_qudrat_v4', JSON.stringify(D)); localStorage.setItem('__abs_tid', s.trainee_id); }, key);
 await go();
 const tid = await p.evaluate(() => localStorage.getItem('__abs_tid'));
 D = await data();

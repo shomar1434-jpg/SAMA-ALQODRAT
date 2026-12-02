@@ -100,6 +100,22 @@ await p.selectOption('#ac-o', 'wait'); await p.waitForTimeout(400);
 await p.click('#acPrint'); await p.waitForSelector('#printRoot.on .pdoc');
 ok(/كشف تفعيل الحسابات/.test(await text('#printRoot .ppages')) && !SIX.test((await text('#printRoot .ppages')).replace(/\d{7,}/g, '')), 'كشف التفعيل للطباعة بلا رموز');
 await p.click('#pbBack');
+// الخطوة CC: الجهاز الداخل يتقدم على المهلة المفتوحة، ومن له كلمة مرور «مفعّل · غير داخل الآن»، والدخول بكلمة المرور يغلق المهلة
+{ const st = await p.evaluate(() => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4'));
+    const svc = new Set((D.subscriptions || []).map(x => x.trainee_id)), ph = [...new Set(D.trainees.filter(t => svc.has(t.id) && /^05\d{8}$/.test(t.phone || '')).map(t => t.phone))].filter(x => !(D.devices || []).some(d => d.phone === x && !d.revoked_at));
+    const [a, c] = [ph[0], ph[1]], now = Date.now(), iso = t => new Date(t).toISOString();
+    D.act_windows = (D.act_windows || []).filter(w => w.phone !== a && w.phone !== c);
+    D.devices = (D.devices || []).concat([{ id:'cc-dev', phone:a, role:'student', label:'', created_at:iso(now), revoked_at:null }]);
+    D.act_windows = (D.act_windows || []).concat([{ id:'cc-w', phone:a, role:'student', created_at:iso(now), expires_at:iso(now + 9e5), used_at:null, revoked:false }]);
+    D.portal_passwords = (D.portal_passwords || []).filter(x => x.phone !== c).concat([{ phone:c, role:'student', hash:'x', set_at:iso(now) }]);
+    localStorage.setItem('sama_qudrat_v4', JSON.stringify(D)); return { a, c }; });
+  await p.goto(U + 'admin/#admin-access'); await p.reload(); await p.waitForSelector('#ac-q'); await p.waitForTimeout(400);
+  const cell = async ph => { await p.fill('#ac-q', ph); await p.waitForTimeout(600); return p.$eval('#acList [data-acst]', td => ({ st:td.dataset.acst, win:!!td.querySelector('[data-acwin]') })).catch(() => null); };
+  const A = await cell(st.a), C = await cell(st.c);
+  ok(A && A.st === 'on' && A.win, 'جهاز داخل مع مهلة مفتوحة: «تم التفعيل» وملاحظة المهلة');
+  ok(C && C.st === 'pw' && /مفعّل · غير داخل الآن/.test(await text('#acList [data-acst]')), 'له كلمة مرور بلا جهاز: «مفعّل · غير داخل الآن»');
+  ok(await p.$$eval('#acSec thead th', l => l.length) === 5, 'جدول الأقسام بالحالات الأربع');
+  await p.fill('#ac-q', ''); }
 ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تمرير أفقي');
 ok(!errs.length, 'لا أخطاء في الصفحات' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close();
