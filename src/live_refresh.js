@@ -1,6 +1,6 @@
 import { watchData, refreshQueue } from './data_sync.js';
 
-export function startLiveRefresh(store, refresh, { minGap = 0 } = {}) {
+export function startLiveRefresh(store, refresh, { minGap = 0, jitter = 0 } = {}) {
   const dirtyForms = new Set();
   const edit = event => {
     const form = event.target.closest?.('form');
@@ -32,7 +32,7 @@ export function startLiveRefresh(store, refresh, { minGap = 0 } = {}) {
       if (el && el.value !== filter.value) { el.value = filter.value; el.dispatchEvent(new Event(filter.type, { bubbles: true })); }
     }
     window.scrollTo(x, y);
-  }, blocked, { minGap });
+  }, blocked, { minGap, jitter });
   document.addEventListener('input', edit);
   document.addEventListener('change', edit);
   const stop = watchData(store, request);

@@ -48,7 +48,7 @@ export function bootPortal(role){
   $('#homeLink').href = publicBase() + '#home';
   window.addEventListener('hashchange', render);
   render();
-  startLiveRefresh(Store, render, { minGap: 5000 });
+  startLiveRefresh(Store, render, { minGap: 30000, jitter: 8000 });   // الخطوة CE: لا تعيد كل البوابات التحميل في اللحظة نفسها
   mountAssistant(Store);
   initPwa(); initBankMedia();
   mountGuide(role);
@@ -63,9 +63,27 @@ function render(){
   })();
   return rendering;
 }
+/* الخطوة CE: عند تعطّل الاتصال تبقى الصفحة المعروضة كما هي مع شريط تنبيه، وتُعاد المحاولة بعد مهلة عشوائية (لا تتزامن الأجهزة) */
+let shown = false, netTimer = null;
+function netIssue(){
+  clearTimeout(netTimer);
+  netTimer = setTimeout(render, 10000 + Math.floor(Math.random() * 10000));
+  if(shown){
+    let b = $('#netWarn');
+    if(!b){ b = document.createElement('div'); b.id = 'netWarn'; b.className = 'net-warn'; b.setAttribute('role', 'status'); document.body.append(b); }
+    b.textContent = 'تعذّر الاتصال بالخادم مؤقتًا، جارٍ إعادة المحاولة… بياناتك محفوظة.'; return;
+  }
+  $('#app').innerHTML = `<div class="wrap">${emptyBox('تعذّر الاتصال بالخادم', 'الضغط مرتفع مؤقتًا. ستُعاد المحاولة تلقائيًا خلال ثوانٍ، ولا حاجة لتسجيل الدخول من جديد.')}<p style="text-align:center"><button class="btn pri" id="netRetry">إعادة المحاولة الآن</button></p></div>`;
+  $('#netRetry').onclick = () => { clearTimeout(netTimer); render(); };
+}
+const netOk = () => { clearTimeout(netTimer); $('#netWarn')?.remove(); };
 async function renderPortal(){
   clearInterval(timer);
-  const s = await Store.portalSession(ROLE);
+  let s;
+  try { s = await Store.portalSession(ROLE); }
+  catch(e){ if(e?.net) return netIssue(); throw e; }
+  netOk();
+  if(!s) shown = false;
   $('#logoutBtn').hidden = !s;
   if(!s){ unmountInbox(); mountDevicesBtn(false); return viewLogin(); }
   $('#logoutBtn').onclick = async () => { unmountInbox(); await Store.portalLogout(ROLE); location.hash = ''; render(); };
@@ -75,7 +93,9 @@ async function renderPortal(){
     onOpen: it => { if(it.action === 'msg'){ if(ROLE === 'student') sTab = 'msg'; if(ROLE === 'teacher') tTab = 'msg'; } else if(ROLE !== 'guardian'){ if(ROLE === 'student') sTab = 'dash'; } render(); },
     onNew: () => { if($('.modal-bg') || document.activeElement?.matches('input,textarea,select')) return; render(); } });
   try {
-    const D = await Store.portalData(ROLE);
+    let D;
+    try { D = await Store.portalData(ROLE); } catch(e){ if(shown || /timeout|fetch|network|57014|502|503|504|500/i.test(String(e?.message||'') + (e?.code||''))) return netIssue(); throw e; }
+    shown = true;
     if(ROLE === 'student') return viewStudent(D);
     if(ROLE === 'teacher'){ viewTeacher(D); timer = setInterval(async () => { if(!$('#tSheet') || $('.modal-bg')) return; try { viewTeacher(await Store.portalData('teacher'), true); } catch(_){} }, 30000); return; }
     return viewGuardian(D, s);

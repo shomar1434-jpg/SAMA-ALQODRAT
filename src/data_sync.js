@@ -52,7 +52,7 @@ export function watchData(store, changed, { target = window, doc = document, pol
 }
 
 // Coalesce events and wait until the current edit has been saved or dismissed.
-export function refreshQueue(refresh, blocked, { delay = 350, retry = 1000, minGap = 0 } = {}) {
+export function refreshQueue(refresh, blocked, { delay = 350, retry = 1000, minGap = 0, jitter = 0 } = {}) {
   let pending = false, running = false, stopped = false, timer, last = 0;
   const flush = async () => {
     if (stopped || running || !pending) return;
@@ -64,7 +64,8 @@ export function refreshQueue(refresh, blocked, { delay = 350, retry = 1000, minG
     try { await refresh(); } catch (_) { pending = true; }
     finally { running = false; if (pending && !stopped) timer = setTimeout(flush, retry); }
   };
-  const request = () => { if (stopped) return; pending = true; clearTimeout(timer); timer = setTimeout(flush, delay); };
+  // jitter: تأخير عشوائي لكل جهاز حتى لا تطلب البوابات المفتوحة كلها البيانات في اللحظة نفسها
+  const request = () => { if (stopped) return; pending = true; clearTimeout(timer); timer = setTimeout(flush, delay + Math.floor(Math.random() * jitter)); };
   request.stop = () => { stopped = true; clearTimeout(timer); };
   return request;
 }

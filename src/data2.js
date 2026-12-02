@@ -14,7 +14,7 @@ import { checkLecture, lecturesForTrainees, ytId, checkSlot, slotLectures, assig
 import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber, r2 } from './billing_logic.js';
 import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
-import { newActCode, resolveIdent, reqLive, REQ_TTL_MIN, REQ_MAX_HOUR, ACT_FAIL, ACT_LOCKED, ACT_MAX_FAILS, WINDOW_MINUTES, windowLive, sha256, LINK_TTL_MIN, LINK_MAX_HOUR, DEV_LINK_FAIL, linkLive, pwOk, PW_RULE, PW_FAIL } from './device_logic.js';
+import { newActCode, resolveIdent, reqLive, REQ_TTL_MIN, REQ_MAX_HOUR, ACT_FAIL, ACT_LOCKED, ACT_MAX_FAILS, lockSince, lockMsg, WINDOW_MINUTES, windowLive, sha256, LINK_TTL_MIN, LINK_MAX_HOUR, DEV_LINK_FAIL, linkLive, pwOk, PW_RULE, PW_FAIL } from './device_logic.js';
 import { checkProfile, checkGroup, GROUPS_MAX } from './trainer_logic.js';
 import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlocked, orderPublic, checkTransfer, validIban } from './order_logic.js';
 import { checkRole, auditFilter, auditRedact } from './admin_logic.js';
@@ -636,7 +636,7 @@ export const LocalStore = {
   async requestOtp(ident, role){ const D=this.data, ph=resolveIdent(D, ident, role), dev=this._deviceId(), now=Date.now();
     if(!ph || !role || !rolesOfPhone(D, ph).includes(role)) return {demo:true, activation:true, open:false};
     D.login_requests=D.login_requests||[];
-    if(D.login_requests.filter(r=>r.phone===ph && now-Date.parse(r.created_at)<3600e3).length>=REQ_MAX_HOUR) return {demo:true, activation:true, open:false};
+    if(D.login_requests.filter(r=>r.phone===ph && Date.parse(r.created_at)>lockSince(D, ph, role, now)).length>=REQ_MAX_HOUR) return {demo:true, activation:true, open:false};
     D.login_requests.forEach(r=>{ if(r.phone===ph && r.role===role && r.device===dev && !r.used_at) r.used_at='replaced'; });
     const tr=role==='teacher'?null:(D.trainees||[]).find(t=>role==='guardian'?t.guardian_phone===ph:t.phone===ph), name=role==='teacher'?(D.teachers.find(t=>t.phone===ph)?.full_name||''):(role==='guardian'?'ولي أمر ':'')+(tr?.full_name||'');
     const w=(D.act_windows||[]).filter(x=>x.phone===ph && x.role===role && windowLive(x, now)).sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
@@ -648,7 +648,7 @@ export const LocalStore = {
   async portalLogin(phone, code, role){
     const D=this.data, ph=resolveIdent(D, phone, role)||normPhone(phone), dev=this._deviceId(), now=Date.now(); let ok=false;
     D.activation_attempts=D.activation_attempts||[];
-    if(D.activation_attempts.filter(a=>a.phone===ph && !a.ok && now-Date.parse(a.at)<3600e3).length>=ACT_MAX_FAILS) throw new Error(ACT_LOCKED);
+    { const m=lockMsg(D, ph, lockSince(D, ph, role, now), 'أو اطلب من إدارة المركز تفعيلًا جديدًا.', now); if(m) throw new Error(m); }
     const h=await sha256('sama-act:'+ph+':'+String(code));
     const lr=(D.login_requests||[]).find(r=>r.phone===ph && r.role===role && r.device===dev && reqLive(r) && r.code_hash && r.code_hash===h);
     const w=lr?.window_id ? (D.act_windows||[]).find(x=>x.id===lr.window_id) : null;
@@ -690,10 +690,11 @@ export const LocalStore = {
     let n=0; (D.devices||[]).forEach(x=>{ if(x.phone===d.phone && x.role===role && !x.revoked_at && x.id!==d.id){ x.revoked_at=at; n++; } }); d.via='password'; this.save(); return {ok:true, revoked:n}; },
   async passwordLogin(ident, role, p){ const D=this.data, ph=resolveIdent(D, ident, role), now=Date.now(), key=ph||String(ident||'').replace(/\D/g,'');
     D.activation_attempts=D.activation_attempts||[];
-    if(D.activation_attempts.filter(a=>a.phone===key && !a.ok && now-Date.parse(a.at)<3600e3).length>=ACT_MAX_FAILS) throw new Error('محاولات كثيرة خاطئة. حاول بعد ساعة، أو اضغط «نسيت كلمة المرور».');
+    { const m=lockMsg(D, key, lockSince(D, ph, role, now), 'أو اضغط «نسيت كلمة المرور».', now); if(m) throw new Error(m); }
     const pw=ph && rolesOfPhone(D, ph).includes(role) ? (D.portal_passwords||[]).find(x=>x.phone===ph && x.role===role) : null;
     if(!pw || pw.hash!==await this._pwHash(ph, role, String(p||''))){ D.activation_attempts.push({phone:key, ok:false, at:new Date(now).toISOString()}); this.save(); throw new Error(PW_FAIL); }
-    const at=new Date(now).toISOString(), d={id:uid(), phone:ph, role, label:'', created_at:at, revoked_at:null, via:'password'}; D.devices=D.devices||[]; D.devices.push(d); D.activation_attempts.push({phone:ph, ok:true, at}); this.save();
+    const at=new Date(now).toISOString(), d={id:uid(), phone:ph, role, label:'', created_at:at, revoked_at:null, via:'password'}; D.devices=D.devices||[]; D.devices.push(d); D.activation_attempts.push({phone:ph, ok:true, at});
+    (D.act_windows||[]).forEach(w=>{ if(w.phone===ph && w.role===role && !w.used_at && !w.revoked && Date.parse(w.expires_at)>now) w.revoked=true; }); this.save();
     try{ localStorage.setItem(this.key+'_dev_'+role, JSON.stringify({phone:ph, id:d.id})); sessionStorage.setItem(this.key+'_p_'+role, ph); }catch(e){} return {ok:true}; },
   async myDevices(role){ const d=this._myDev(role); return {count:d ? (this.data.devices||[]).filter(x=>x.phone===d.phone && x.role===role && !x.revoked_at).length : 0}; },
   async logoutOthers(role){ const D=this.data, d=this._myDev(role); if(!d) throw new Error('سجّل الدخول أولًا'); const at=new Date().toISOString(); let n=0;
@@ -716,6 +717,7 @@ export const LocalStore = {
       .forEach(r=>{ const k=r.phone+'|'+r.role; if(!reqs.has(k) || reqs.get(k).created_at<r.created_at) reqs.set(k, r); });
     return JSON.parse(JSON.stringify({ devices:(D.devices||[]).map(({id, phone, role, created_at, revoked_at})=>({id, phone, role, created_at, revoked_at})),
       windows:[...latest.values()].map(({id, phone, role, created_at, expires_at, used_at, revoked})=>({id, phone, role, created_at, expires_at, used_at, revoked})),
+      passwords:(D.portal_passwords||[]).map(({phone, role})=>({phone, role})),
       requests:[...reqs.values()].map(({id, name, role, phone, created_at})=>({id, name, role, phone, created_at})) })); },
   /* مسؤولو النظام (تجريبيًا: قائمة للعرض، والدخول بالرمز المشترك) */
   async listAdmins(){ const D=this.data; D.admins=D.admins||[{id:'demo-admin', email:'admin@demo.local', name:'مدير النظام', role:'owner', active:true, pending:false, self:true}];
@@ -1217,7 +1219,13 @@ export const CloudStore = {
     { const r=this._e(await this.sb.rpc('activate_device',{p_phone:String(phone).replace(/\D/g,''), p_code:String(code), p_role:role})); if(r && r.ok===false) throw new Error(r.error||ACT_FAIL); }
     const roles=this._e(await this.sb.rpc('portal_roles'))||[]; if(!roles.includes(role)){ await this.sb.auth.signOut(); throw new Error(`هذا الرقم غير مرتبط بحساب ${ROLE_TXT[role]}. راجع إدارة المعهد.`); } return {ok:true};
   },
-  async portalSession(role){ const {data:{session}}=await this.sb.auth.getSession(); if(!session) return null; const r=await this.sb.rpc('portal_roles'); if(!(r.data||[]).includes(role)) return null; const ph=await this.sb.rpc('my_phone'); return {phone:normPhone(ph.data||session.user.phone||''), role}; },
+  /* الخطوة CE: تعطّل الخادم أو الشبكة ليس خروجًا؛ يُرمى خطأ «net» فتُبقي البوابة صفحتها وتعيد المحاولة، ولا تظهر شاشة الدخول إلا لجلسة منتهية فعلًا */
+  async portalSession(role){ const {data:{session}}=await this.sb.auth.getSession(); if(!session) return null;
+    const dead=x=>x?.status===401 || /jwt|token/i.test(x?.error?.message||''), net=()=>Object.assign(new Error('تعذّر الاتصال بالخادم'), {net:true});
+    let r; try{ r=await this.sb.rpc('portal_roles'); }catch(_){ throw net(); } if(r.error){ if(dead(r)) return null; throw net(); }
+    if(!(r.data||[]).includes(role)) return null;
+    let ph; try{ ph=await this.sb.rpc('my_phone'); }catch(_){ throw net(); } if(ph.error) throw net();
+    return {phone:normPhone(ph.data||session.user.phone||''), role}; },
   async deviceLinkCode(role, logoutOthers=false){ return this._e(await this.sb.rpc('portal_device_link',{p_role:role, p_logout_others:!!logoutOthers})); },
   async linkDevice(ident, role, code){ let {data:{session}}=await this.sb.auth.getSession(); if(!session){ const r=await this.sb.auth.signInAnonymously(); if(r.error) throw new Error('تعذّر بدء الجلسة. حاول بعد قليل.'); }
     const r=this._e(await this.sb.rpc('link_device',{p_ident:String(ident), p_role:role, p_code:String(code||'')})); if(r && r.ok===false) throw new Error(r.error||DEV_LINK_FAIL);
@@ -1233,7 +1241,7 @@ export const CloudStore = {
   async openActivationBulk(role, phones, minutes=1440){ return this._e(await this.sb.rpc('admin_open_activation_bulk',{p_role:role, p_phones:[...new Set((phones||[]).map(normPhone))], p_minutes:+minutes})); },
   async closeActivation(phone, role){ return this._e(await this.sb.rpc('admin_close_activation',{p_phone:normPhone(phone), p_role:role})); },
   async revokeDevices(phone, role){ return this._e(await this.sb.rpc('admin_revoke_devices',{p_phone:normPhone(phone), p_role:role})); },
-  async accessData(){ const r=this._e(await this.sb.rpc('admin_access_status'))||{}; return {devices:r.devices||[], windows:r.windows||[], requests:r.requests||[]}; },
+  async accessData(){ const r=this._e(await this.sb.rpc('admin_access_status'))||{}; return {devices:r.devices||[], windows:r.windows||[], passwords:r.passwords||[], requests:r.requests||[]}; },
   async listAdmins(){ return this._e(await this.sb.rpc('admin_list')); },
   async addAdmin(email, name, role='staff'){   // دالة الخادم admin-invite: تسجّل الدعوة بصلاحيات المتصل ثم ترسل البريد أو تنشئ كلمة مرور مؤقتة
     const {data, error}=await this.sb.functions.invoke('admin-invite',{body:{email:String(email||'').trim().toLowerCase(), name:String(name||'').trim(), role, redirect:adminBase()}});
