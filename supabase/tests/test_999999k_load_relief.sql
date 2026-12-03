@@ -4,7 +4,8 @@ do $$
 declare v_admin uuid := gen_random_uuid(); u1 uuid := gen_random_uuid(); r jsonb; c text; ph text; nid text; v0 bigint; v1 bigint; i int; msg text;
 begin
   -- 1) مشغّل الإصدار
-  assert not exists (select 1 from pg_trigger t join pg_class k on k.oid = t.tgrelid where t.tgname = 'signal_data_change' and k.relname in ('notifications','device_sessions')), 'لا مشغّل على الإشعارات وجلسات الأجهزة';
+  assert not exists (select 1 from pg_trigger t join pg_class k on k.oid = t.tgrelid where t.tgname = 'signal_data_change' and k.relname = 'notifications'), 'لا مشغّل على الإشعارات';
+  assert exists (select 1 from pg_trigger t join pg_class k on k.oid = t.tgrelid where t.tgname = 'signal_data_change' and k.relname = 'device_sessions'), 'جلسات الأجهزة ترفع الإصدار (الخطوة CF)';
   assert exists (select 1 from pg_trigger t join pg_class k on k.oid = t.tgrelid where t.tgname = 'signal_data_change' and k.relname = 'submissions'), 'المشغّل باقٍ على التسليمات';
 
   -- 2) القفل

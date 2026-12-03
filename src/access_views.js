@@ -3,7 +3,7 @@
    ويرسل رابط البوابة عبر واتساب (بلا رمز)؛ صاحب الحساب يكتب هويته على جهازه فيظهر له الرمز وحده. تظهر للإدارة
    الحالة فقط: لم يُفعَّل، بانتظار التفعيل، تم التفعيل — بلا رموز ولا أنواع أجهزة.
    ===================================================================== */
-import { $, $$, esc, fmtNum, matchQ } from './utils.js';
+import { $, $$, esc, fmtNum, matchQ, riyadhNow } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
 import { titleBar } from './views2_main.js';
@@ -48,8 +48,8 @@ function draw(){
     cnt = (sec, k) => all.filter(p => p.secs.includes(sec) && p.st === k).length;
   $('#acBody').removeAttribute('aria-busy');
   const RQ = X.requests || [];
-  $('#acBody').innerHTML = `${RQ.length ? `<div class="card pad rv" id="acReq" style="margin-bottom:14px"><h3 class="ctitle">${ic('bell')}طلبات دخول من أجهزة جديدة (${fmtNum(RQ.length)})</h3><p class="hint" style="margin:-4px 0 10px">حاول صاحب الحساب الدخول ولا يوجد تفعيل مفتوح له. تأكد أنه هو، ثم اضغط «تفعيل» واطلب منه الضغط على «رمز التحقق» مرة أخرى.</p>
-      <div class="tblwrap"><table class="tb"><thead><tr><th>الاسم</th><th>الدور</th><th>الوقت</th><th></th></tr></thead><tbody>${RQ.map(r => `<tr><td>${esc(r.name || '—')}</td><td>${ROLE_TXT[r.role] || ''}</td><td class="num">${esc(String(r.created_at).slice(11, 16))}</td>
+  $('#acBody').innerHTML = `${RQ.length ? `<div class="card pad rv" id="acReq" style="margin-bottom:14px"><h3 class="ctitle">${ic('bell')}حسابات بانتظار التفعيل (${fmtNum(RQ.length)})</h3><p class="hint" style="margin:-4px 0 10px">طلب صاحب الحساب الدخول لأول مرة أو بعد نسيان كلمة المرور. تأكد أنه هو ثم اضغط «تفعيل»: يظهر له رمز التحقق على شاشته تلقائيًا، ثم يختار كلمة مرور جديدة.</p>
+      <div class="tblwrap"><table class="tb"><thead><tr><th>الاسم</th><th>الدور</th><th>الطلب</th><th>الوقت</th><th></th></tr></thead><tbody>${RQ.map(r => `<tr><td>${esc(r.name || '—')}</td><td>${ROLE_TXT[r.role] || ''}</td><td><span class="pill${r.kind === 'forgot' ? ' warn' : ''}" data-rqk="${esc(r.kind || 'first')}">${r.kind === 'forgot' ? 'نسي كلمة المرور' : 'أول دخول'}</span></td><td class="num">${esc(String(r.created_at).slice(0, 10) === riyadhNow().date ? String(r.created_at).slice(11, 16) : String(r.created_at).slice(5, 16).replace('T', ' '))}</td>
         <td style="white-space:nowrap"><button class="btn sm pri" data-rq="${esc(r.phone)}|${esc(r.role)}">${ic('lock')} تفعيل 15 دقيقة</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}<div class="tabs" style="margin-bottom:12px">${Object.entries({ student:'المتدربون', guardian:'أولياء الأمور', teacher:'المدربون' }).map(([k, v]) => `<button class="tab" data-ar="${k}" aria-selected="${aRole === k}">${v}</button>`).join('')}</div>
     <div class="ord-amt" style="margin:0 0 12px"><span>الحسابات <b>${fmtNum(inS.length)}</b></span><span>${ACT_STATE.on} <b>${fmtNum(n('on'))}</b></span><span>${ACT_STATE.pw} <b>${fmtNum(n('pw'))}</b></span><span>${ACT_STATE.wait} <b>${fmtNum(n('wait'))}</b></span><span>${ACT_STATE.none} <b>${fmtNum(n('none'))}</b></span></div>
     <div class="tblwrap" style="margin:0 0 12px"><table class="tb" id="acSec"><thead><tr><th>القسم</th><th>${ACT_STATE.on}</th><th>${ACT_STATE.pw}</th><th>${ACT_STATE.wait}</th><th>${ACT_STATE.none}</th></tr></thead><tbody>${Object.entries(SECTIONS).reverse().map(([k, v]) => `<tr data-secrow="${k}"><td>${v}</td>${['on', 'pw', 'wait', 'none'].map(s => `<td class="num">${fmtNum(cnt(k, s))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
