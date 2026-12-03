@@ -1113,7 +1113,8 @@ export const CloudStore = {
       if(c==='23505'||/duplicate key/.test(m)) throw new Error(/teachers_phone/.test(m)?'رقم الجوال مستخدم لمدرب آخر':/teachers_national_id/.test(m)?'رقم الهوية مستخدم لمدرب آخر':/national_id/.test(m)?'رقم الهوية مسجّل مسبقًا':'هذا السجل موجود مسبقًا');
       if(c==='23514'||/check constraint/.test(m)) throw new Error('إحدى القيم المدخلة غير صالحة؛ راجع الجوال ورقم الهوية والحقول المطلوبة');
       if(/row-level security/.test(m)) throw new Error('غير مصرح بهذه العملية؛ سجّل الدخول كمسؤول');
-      throw new Error(/foreign key/.test(m) ? 'لا يمكن الحذف: توجد سجلات حضور أو شهادات مرتبطة. استخدم الإلغاء أو الأرشفة.' : m); } return r.data; },
+      throw Object.assign(new Error(/foreign key/.test(m) ? 'لا يمكن الحذف: توجد سجلات حضور أو شهادات مرتبطة. استخدم الإلغاء أو الأرشفة.' : m),
+        { transient: (r.status|0) >= 500 || !r.status || c==='57014' || /timeout|fetch|network|upstream|terminated/i.test(m) }); } return r.data; },   // الخطوة CG: خطأ عابر يُعاد
   async placementStatus(){ try{ return this._e(await this.sb.rpc('placement_status')); }catch(e){ return {enabled:false, qudurat:false, tahsili:false, minutes:{}, assets:''}; } },
   async placementStart(kind, session){ return this._e(await this.sb.rpc('placement_start',{p_kind:kind, p_session:session})); },
   async placementFinish(id, session, answers){ return this._e(await this.sb.rpc('placement_finish',{p_id:id, p_session:session, p_answers:answers||{}})); },

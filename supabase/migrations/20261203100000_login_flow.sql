@@ -139,3 +139,17 @@ grant execute on function activate_device(text, text, text, text), portal_passwo
 
 drop trigger if exists signal_data_change on public.device_sessions;
 create trigger signal_data_change after insert or update or delete on public.device_sessions for each row execute function sama_internal.signal_data_change();
+
+-- الخطوة CG (طلب المالك: دخول جماعي للاختبار دون تأثر القاعدة): فهارس لمفاتيح يبحث بها portal_data لكل متدرب ومدرب
+-- (توصية مستشار الأداء في Supabase؛ الجداول صغيرة فالإنشاء لحظي)
+create index if not exists submissions_trainee on public.submissions(trainee_id);
+create index if not exists sub_attendance_trainee on public.sub_attendance(trainee_id);
+create index if not exists enrollments_trainee on public.enrollments(trainee_id);
+create index if not exists attendance_trainee on public.attendance(trainee_id);
+create index if not exists assignments_teacher on public.assignments(teacher_id);
+create index if not exists messages_teacher on public.messages(teacher_id);
+create index if not exists attempts_teacher on public.attempts(teacher_id);
+create index if not exists ratings_teacher on public.ratings(teacher_id);
+create index if not exists certificates_trainee on public.certificates(trainee_id);
+create index if not exists invoices_trainee on public.invoices(trainee_id);
+create index if not exists guardian_links_trainee on public.guardian_links(trainee_id);

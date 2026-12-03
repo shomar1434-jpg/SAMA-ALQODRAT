@@ -91,7 +91,7 @@ async function renderPortal(){
   { let st = null; try { st = await Store.passwordStatus(ROLE); } catch(_){} if(st?.must_set){ unmountInbox(); return viewSetPassword(st); } }
   mountInbox(ROLE, s.phone, {
     onOpen: it => { if(it.action === 'msg'){ if(ROLE === 'student') sTab = 'msg'; if(ROLE === 'teacher') tTab = 'msg'; } else if(ROLE !== 'guardian'){ if(ROLE === 'student') sTab = 'dash'; } render(); },
-    onNew: () => { if($('.modal-bg') || document.activeElement?.matches('input,textarea,select')) return; render(); } });
+    onNew: () => { if($('.modal-bg') || $('[data-live-busy]') || document.activeElement?.matches('input,textarea,select')) return; render(); } });   // الخطوة CG: لا إعادة عرض أثناء الاختبار
   try {
     let D;
     try { D = await Store.portalData(ROLE); } catch(e){ if(shown || /timeout|fetch|network|57014|502|503|504|500/i.test(String(e?.message||'') + (e?.code||''))) return netIssue(); throw e; }

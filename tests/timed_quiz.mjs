@@ -36,6 +36,7 @@ const first = q1.quiz[0];
 await p.check(`[data-qz="${q1.id}"] input[data-q="${first.id}"][value="${first.correct}"]`); await p.waitForTimeout(400);
 D = await data(); sb = D.submissions.find(s => s.id === sb.id);
 ok(sb.answers[first.id] === first.correct, 'الإجابة تُحفظ فور اختيارها');
+ok(/حُفظت إجاباتك/.test(await text(`[data-qz="${q1.id}"] [data-qsave]`)) && await p.$eval(`[data-qz="${q1.id}"]`, f => f.hasAttribute('data-live-busy')), 'مؤشر الحفظ، والاختبار المفتوح لا يُعاد عرضه تلقائيًا (الخطوة CG)');
 const dl = sb.deadline; await p.reload(); await p.waitForTimeout(900); await tab('data-st', 'hw');
 ok(await p.isChecked(`[data-qz="${q1.id}"] input[data-q="${first.id}"][value="${first.correct}"]`) && (await data()).submissions.find(s => s.id === sb.id).deadline === dl && !(await p.$(`[data-qs="${q1.id}"]`)), 'بعد إعادة الفتح: الإجابات محفوظة والوقت نفسه ولا زر بدء');
 // انتهاء الوقت: يُصحَّح ما حُفظ تلقائيًا ولا يُعاد

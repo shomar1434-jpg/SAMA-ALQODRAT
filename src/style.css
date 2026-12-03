@@ -1795,3 +1795,7 @@ body.sim-on{overflow:hidden}
 .otp-wait{display:inline-flex;align-items:center;gap:6px;color:var(--warning-ink)}
 @media (prefers-reduced-motion:no-preference){.otp-wait svg{animation:otpPulse 1.6s ease-in-out infinite}}
 @keyframes otpPulse{50%{opacity:.35}}
+/* الخطوة CG: مؤشر حفظ إجابات الاختبار */
+.qz-save{margin:0 0 6px;font-size:13px;min-height:18px;color:var(--success-ink)}
+.qz-save[data-state="saving"]{color:var(--ink-subtle)}
+.qz-save[data-state="retry"]{color:var(--warning-ink);font-weight:500}
