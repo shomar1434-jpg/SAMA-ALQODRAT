@@ -2,6 +2,7 @@
    واجهات الجانب التعليمي داخل البوابات: الواجبات، وقياس المستوى وبنك الأسئلة،
    والمراسلة، وتقييم المدرب بالنجوم.
    ===================================================================== */
+import { quizSaver, withRetry, isTransient } from './quiz_resilience.js';
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow, addDays, matchQ, nameCmp } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -84,14 +85,26 @@ export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
       ${a.kind !== 'quiz' && a.submission?.status !== 'graded' ? `<form class="hw-f" data-hw="${a.id}"><label class="sr-only" for="hw-${a.id}">إجابتك</label><textarea class="inp" id="hw-${a.id}" rows="3" maxlength="6000" placeholder="اكتب إجابتك هنا" style="padding:10px 14px;line-height:1.8">${esc(a.submission?.answer || '')}</textarea>
         <div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="btn sm" data-draft>حفظ مسودة</button><button class="btn pri sm">${ic('check')} إرسال</button></div></form>` : ''}
     </article>`).join('')}</div>` : emptyBox('لا توجد واجبات منشورة لك بعد')}</div>`,
-  bind(){ clearInterval(QZ_TICK);
+  bind(){ clearInterval(QZ_TICK); QZ_SAVERS.forEach(x => x.stop()); QZ_SAVERS = [];
     const openRev = id => { const d = $(`[data-rev="${id}"]`), el = $(`#hw-a-${id}`); if(d) d.open = true; el?.scrollIntoView({ block:'start', behavior:'smooth' }); };
     $$('[data-goto]').forEach(b => b.onclick = () => openRev(b.dataset.goto));
     if(RESULT_FOR){ const id = RESULT_FOR; RESULT_FOR = null; const a = list.find(x => x.id === id); if(a && pctOf(a) != null) quizResultModal(a, () => openRev(id)); }
-    $$('[data-qs]').forEach(b => b.onclick = () => confirmStart(async () => { try { await Store.startQuiz({ trainee_id:tr.id, assignment_id:b.dataset.qs }); } catch(x){ toast(x.message); } reload(); }));
-    $$('[data-qr]').forEach(b => b.onclick = () => confirmStart(async () => { try { await Store.startQuiz({ trainee_id:tr.id, assignment_id:b.dataset.qr, retry:true }); } catch(x){ toast(x.message); } reload(); }, true));
+    // الخطوة CG: البدء يعيد المحاولة عند ضغط الخادم (طابور بتأخير عشوائي)، والوقت يبدأ من لحظة القبول على الخادم
+    const startQ = (aid, retry) => confirmStart(async () => { let told = false;
+      try { await withRetry(() => Store.startQuiz({ trainee_id:tr.id, assignment_id:aid, ...(retry ? { retry:true } : {}) }), { tries:8, onWait:() => { if(!told){ told = true; toast('عدد كبير يبدأ الآن؛ جارٍ تجهيز اختبارك، لا تغلق الصفحة. وقتك يبدأ عند فتحه.'); } } }); }
+      catch(x){ toast(isTransient(x) ? 'الضغط مرتفع الآن؛ اضغط «ابدأ» بعد دقيقة، ولم يبدأ وقتك بعد.' : x.message); } reload(); }, retry);
+    $$('[data-qs]').forEach(b => b.onclick = () => startQ(b.dataset.qs, false));
+    $$('[data-qr]').forEach(b => b.onclick = () => startQ(b.dataset.qr, true));
     if($('[data-qexp]')) setTimeout(async () => { for(const el of $$('[data-qexp]')){ try { await Store.submitAssignment({ trainee_id:tr.id, assignment_id:el.dataset.qexp, answers:{} }); } catch(_){} } reload(); }, 600);
-    const forms = $$('[data-qz]'); forms.forEach(f => $$('input[type=radio]', f).forEach(r => r.onchange = () => Store.saveQuizAnswer({ trainee_id:tr.id, assignment_id:f.dataset.qz, question_id:r.dataset.q, value:+r.value }).catch(() => {})));
+    // الخطوة CG: الإجابة تُحفظ في الجهاز أولًا ثم ترسل بطابور يعيد المحاولة؛ وعند إعادة فتح الصفحة تُستعاد
+    const SAVE_TXT = { saved:'✓ حُفظت إجاباتك', saving:'جارٍ حفظ الإجابة…', retry:'الاتصال بطيء: إجاباتك محفوظة في جهازك وتُرسل تلقائيًا، لا تغلق الصفحة', closed:'' };
+    const forms = $$('[data-qz]'); forms.forEach(f => { const ind = $('[data-qsave]', f);
+      const sv = quizSaver({ assignment_id:f.dataset.qz, trainee_id:tr.id, send:(q, v) => Store.saveQuizAnswer({ trainee_id:tr.id, assignment_id:f.dataset.qz, question_id:q, value:v }),
+        status:x => { if(ind){ ind.textContent = SAVE_TXT[x] || ''; ind.dataset.state = x; } } });
+      QZ_SAVERS.push(sv); f._saver = sv;
+      Object.entries(sv.answers()).forEach(([q, v]) => { const r = $(`input[type=radio][data-q="${q}"][value="${v}"]`, f); if(r) r.checked = true; });
+      $$('input[type=radio]', f).forEach(r => r.onchange = () => sv.set(r.dataset.q, +r.value));
+      if(sv.pending()) sv.flush(); });
     if(forms.length){ const tick = () => { for(const f of forms){ if(!f.isConnected){ clearInterval(QZ_TICK); return; } const left = Math.max(0, Math.round((Date.parse(f.dataset.deadline) - Date.now()) / 1000)), el = $('[data-qt]', f);
           el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`; f.classList.toggle('low', left <= 60); if(+f.dataset.total) f.style.setProperty('--left', Math.min(1, left / +f.dataset.total).toFixed(4));
           if(left <= 0 && !f.dataset.auto){ f.dataset.auto = '1'; f.dataset.warned = '1'; clearInterval(QZ_TICK); toast('انتهى الوقت؛ يُسلَّم الاختبار الآن'); f.requestSubmit(); } } };
@@ -99,8 +112,10 @@ export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
     $$('[data-qz]').forEach(f => f.onsubmit = async e => { e.preventDefault(); const a = list.find(x => x.id === f.dataset.qz), ans = {};
       $$('input[type=radio]:checked', f).forEach(r => ans[r.dataset.q] = +r.value);
       const miss = a.quiz.length - Object.keys(ans).length, b = $('button.pri', f);
-      const go = async () => { setBusy(b, true, 'جارٍ التصحيح'); try { const r = await Store.submitAssignment({ trainee_id:tr.id, assignment_id:a.id, answers:ans });
-          RESULT_FOR = a.id; reload(); } catch(x){ setBusy(b, false); toast(x.message); } };
+      // الخطوة CG: التسليم يعيد المحاولة عند ضغط الخادم؛ وإن تعذّر نهائيًا فالإجابات المحفوظة تُصحَّح تلقائيًا عند انتهاء الوقت
+      const go = async () => { setBusy(b, true, 'جارٍ التسليم'); try { await withRetry(() => Store.submitAssignment({ trainee_id:tr.id, assignment_id:a.id, answers:ans }), { tries:5, onWait:() => setBusy(b, true, 'جارٍ التسليم… لا تغلق الصفحة') });
+          f._saver?.clear(); RESULT_FOR = a.id; reload(); }
+        catch(x){ setBusy(b, false); if(isTransient(x)){ f._saver?.flush(); $('.qz-w', f).textContent = 'الضغط مرتفع الآن. إجاباتك محفوظة، وسيُصحَّح اختبارك تلقائيًا عند انتهاء الوقت إن لم يتم التسليم. يمكنك الضغط على «تسليم» مرة أخرى.'; } else toast(x.message); } };
       if(miss > 0 && !f.dataset.warned){ f.dataset.warned = '1'; $('.qz-w', f).textContent = `لم تُجب عن ${fmtNum(miss)} من الأسئلة. التسليم نهائي ويُصحَّح فورًا؛ اضغط مرة أخرى للتسليم.`; b.lastChild.textContent = ' تسليم رغم ذلك'; return; }
       go(); });
     $$('[data-hw]').forEach(f => { const send = async draft => { const b = draft ? $('[data-draft]', f) : $('button.pri', f); setBusy(b, true, draft ? 'جارٍ الحفظ' : 'جارٍ الإرسال');
@@ -110,7 +125,7 @@ export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
 
 /* واجب اختبار من بنك المدرب: قبل التسليم أسئلة بلا إجابات، وبعده مراجعة بالإجابة الصحيحة والتفسير */
 /* تجهيز واجب علاجي من مجموعة ذكية: يفتح نموذج الواجب بقائمة مستهدفين جاهزة، والنشر بيد المدرب */
-let HW_PRESET = null, QZ_TICK = null, RESULT_FOR = null, MSG_SENT = 0;
+let HW_PRESET = null, QZ_TICK = null, QZ_SAVERS = [], RESULT_FOR = null, MSG_SENT = 0;
 function confirmStart(fn, again){ modal(`<h3>${again ? 'محاولة جديدة' : 'بدء الاختبار'}</h3><p>${again ? 'تبدأ محاولة جديدة بوقت جديد، وتُحتسب أعلى درجة بين محاولاتك. يبدأ الوقت الآن ولا يتوقف. هل أنت مستعد؟' : 'يُفتح الاختبار مرة واحدة ويبدأ الوقت الآن ولا يتوقف. هل أنت مستعد؟'}</p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" id="qsNo">ليس الآن</button><button class="btn pri" id="qsGo">${ic('timer')} ابدأ</button></div>`);
   $('#qsNo').onclick = closeModal; $('#qsGo').onclick = async e => { setBusy(e.currentTarget, true, 'جارٍ البدء'); closeModal(); await fn(); }; }
 export const setHwPreset = p => { HW_PRESET = p; };
@@ -138,7 +153,7 @@ function quizCore(a){
       <p class="hint" style="margin:4px 0 10px">يُفتح مرة واحدة فقط: يبدأ الوقت عند الضغط ولا يتوقف إن أغلقت الصفحة، وعند انتهائه يُسلَّم ما أجبت عنه تلقائيًا ولا تُعاد المحاولة.</p>
       <button type="button" class="btn pri sm" data-qs="${a.id}">${ic('timer')} ابدأ الآن</button></div>`;
   if(!quizOpen(sb) || !a.quiz) return `<p class="alert t-info" data-qexp="${a.id}" style="margin:8px 0 0"><span class="aic">${ic('timer')}</span><span>انتهى وقت الاختبار، وجارٍ تصحيح ما أجبت عنه…</span></p>`;
-  return `<form class="hw-quiz" data-qz="${a.id}" data-deadline="${esc(sb.deadline)}" data-total="${a.quiz.length * QUIZ_MIN_PER_Q * 60}"><p class="qz-timer" role="timer" aria-live="off"><span class="qz-water" aria-hidden="true"></span>الوقت المتبقي <b data-qt>—</b></p><p class="hint" style="margin:0 0 6px">${fmtNum(a.quiz.length)} أسئلة من بنك المدرب · تُحفظ إجاباتك أولًا بأول · يُصحَّح فورًا عند التسليم</p>
+  return `<form class="hw-quiz" data-live-busy data-qz="${a.id}" data-deadline="${esc(sb.deadline)}" data-total="${a.quiz.length * QUIZ_MIN_PER_Q * 60}"><p class="qz-timer" role="timer" aria-live="off"><span class="qz-water" aria-hidden="true"></span>الوقت المتبقي <b data-qt>—</b></p><p class="hint" style="margin:0 0 6px">${fmtNum(a.quiz.length)} أسئلة من بنك المدرب · تُحفظ إجاباتك أولًا بأول · يُصحَّح فورًا عند التسليم</p><p class="qz-save" data-qsave role="status" aria-live="polite"></p>
     ${a.quiz.map((q, i) => `<fieldset class="q ${q.image ? 'qi' : ''}"><legend><b>${fmtNum(i + 1)}.</b> ${q.image ? '' : esc(q.text)}</legend>${q.image ? qStem(q) : ''}${q.options.map((o, j) => `<label class="opt"><input type="radio" name="${a.id}-${i}" value="${j}" data-q="${q.id}" ${sb.answers?.[q.id] === j ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</fieldset>`).join('')}
     <div class="errtxt qz-w" aria-live="polite"></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn pri sm">${ic('check')} تسليم الاختبار</button></div></form>`;
 }

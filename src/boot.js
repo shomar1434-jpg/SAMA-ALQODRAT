@@ -27,7 +27,7 @@ export function boot(page){
   if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if(getTheme() === 'auto') applyTheme('auto'); });
   window.addEventListener('hashchange', route);
   route();
-  startLiveRefresh(Store, route, { minGap: page === 'admin' ? 20000 : 3000 });
+  startLiveRefresh(Store, route, { minGap: page === 'admin' ? 6000 : 3000 });
   if(page === 'public') mountAssistant(Store);
   initPwa(); initBankMedia();
   if(page === 'admin') mountGuide('admin');

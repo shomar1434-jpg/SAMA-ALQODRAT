@@ -7,7 +7,7 @@ import { Store } from './data2.js';
 import { KIND_TONE } from './inbox_logic.js';
 import { ringBell } from './moments.js';
 
-const POLL_MS = 20000;
+const POLL_MS = 10000;
 let st = null;   // { role, who, timer, items, seen, onOpen, onNew, flash, title }
 
 /* ---------- الصوت ---------- */

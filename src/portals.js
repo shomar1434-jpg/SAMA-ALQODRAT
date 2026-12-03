@@ -22,7 +22,7 @@ import { setBusy, toLatin, liveSay } from './features.js';
 import { studentHomework, studentLevel, studentMessages, studentRating, teacherHomework, teacherBank, teacherMessages, teacherRatings } from './learning_views.js';
 import { assignmentsFor } from './learning_logic.js';
 import { mountInbox, unmountInbox } from './inbox_ui.js';
-import { NO_WINDOW, PW_RULE, pwOk, checkPassword } from './device_logic.js';
+import { NO_WINDOW, WAIT_TXT, PW_RULE, pwOk, checkPassword } from './device_logic.js';
 import { analysisHtml } from './analysis_views.js';
 import { weeklyCard, bindWeeklyCard } from './weekly_views.js';
 import { initPwa } from './pwa.js';
@@ -48,7 +48,7 @@ export function bootPortal(role){
   $('#homeLink').href = publicBase() + '#home';
   window.addEventListener('hashchange', render);
   render();
-  startLiveRefresh(Store, render, { minGap: 30000, jitter: 8000 });   // الخطوة CE: لا تعيد كل البوابات التحميل في اللحظة نفسها
+  startLiveRefresh(Store, render, { minGap: 4000, jitter: 1500 });   // الخطوة CF: تحديث شبه فوري؛ مسودات الاختبار لا ترفع الإصدار فلا عاصفة تحميل
   mountAssistant(Store);
   initPwa(); initBankMedia();
   mountGuide(role);
@@ -91,7 +91,7 @@ async function renderPortal(){
   { let st = null; try { st = await Store.passwordStatus(ROLE); } catch(_){} if(st?.must_set){ unmountInbox(); return viewSetPassword(st); } }
   mountInbox(ROLE, s.phone, {
     onOpen: it => { if(it.action === 'msg'){ if(ROLE === 'student') sTab = 'msg'; if(ROLE === 'teacher') tTab = 'msg'; } else if(ROLE !== 'guardian'){ if(ROLE === 'student') sTab = 'dash'; } render(); },
-    onNew: () => { if($('.modal-bg') || document.activeElement?.matches('input,textarea,select')) return; render(); } });
+    onNew: () => { if($('.modal-bg') || $('[data-live-busy]') || document.activeElement?.matches('input,textarea,select')) return; render(); } });   // الخطوة CG: لا إعادة عرض أثناء الاختبار
   try {
     let D;
     try { D = await Store.portalData(ROLE); } catch(e){ if(shown || /timeout|fetch|network|57014|502|503|504|500/i.test(String(e?.message||'') + (e?.code||''))) return netIssue(); throw e; }
@@ -166,6 +166,23 @@ function viewLogin(){
   if($('#plFirst')) $('#plFirst').onclick = () => go('code');
   if($('#plForgot')) $('#plForgot').onclick = () => go('forgot');
   let step = 1;
+  const showCode = c => { const box = $('#otpShow'); if(!box) return; box.hidden = false; box.classList.remove('wait');
+    box.innerHTML = c ? `<span>رمز التحقق لهذا الجهاز</span><b class="num" dir="ltr">${esc(c)}</b><small>اكتبه في الخانة أدناه. لا تشاركه مع أحد.</small>`
+      : `<span>الوضع التجريبي</span><b class="num" dir="ltr">1234</b><small>${esc(NO_WINDOW)}</small>`;
+    step = 2; $('#otpF').hidden = false; ph.readOnly = true; const b = $('#plB'); b.disabled = false; b.removeAttribute('aria-busy'); b.innerHTML = `${ic('check')} دخول`; code.focus(); liveSay('ظهر رمز التحقق'); };
+  /* الخطوة CF: الطلب وصل الإدارة؛ الشاشة تنتظر وتفحص كل 15–20 ثانية، وعند التفعيل يظهر الرمز تلقائيًا */
+  const waitTest = () => { try { return demo && localStorage.getItem('sama_wait_test') === '1'; } catch(_){ return false; } };   // مفتاح اختبار في الوضع التجريبي فقط
+  const gap = () => waitTest() ? 800 : 15000 + Math.floor(Math.random() * 5000);
+  const waitForActivation = () => { const box = $('#otpShow'); box.hidden = false; box.classList.add('wait'); ph.readOnly = true;
+    box.innerHTML = `<span class="otp-wait" id="otpWait">${ic('clock')} بانتظار تفعيل الإدارة</span><small>${esc(WAIT_TXT)}</small>`;
+    $('#plB').disabled = true; liveSay('وصل طلبك إلى الإدارة، بانتظار التفعيل');
+    const poll = async () => { if(!$('#otpWait')) return;
+      let st = null; try { st = await Store.loginWaitStatus(ROLE); } catch(_){}
+      if(!$('#otpWait')) return;
+      if(st?.open){ try { const rq = await Store.requestOtp(ph.value, ROLE); if(rq?.open && rq.code){ showCode(rq.code); return; } } catch(_){} }
+      if(st && !st.waiting){ box.hidden = true; box.classList.remove('wait'); ph.readOnly = false; $('#plB').disabled = false; $('#plE').textContent = NO_WINDOW; return; }
+      setTimeout(poll, gap()); };
+    setTimeout(poll, gap()); };
   $('#pl').onsubmit = async e => { e.preventDefault(); const b = $('#plB'); $('#plE').textContent = '';
     try {
       if(!/^([12]\d{9}|05\d{8})$/.test(ph.value)) throw new Error('رقم الهوية 10 أرقام');
@@ -174,11 +191,8 @@ function viewLogin(){
       if(step === 1){
         setBusy(b, true, 'جارٍ التحقق'); const rq = await Store.requestOtp(ph.value, ROLE); setBusy(b, false);
         // الرمز يظهر على هذا الجهاز وحده عند فتح الإدارة «تفعيل» الحساب، ثم يختفي بعد الدخول
-        if(!rq?.open && !demo){ $('#otpShow').hidden = true; throw new Error(NO_WINDOW); }
-        $('#otpShow').hidden = false;
-        $('#otpShow').innerHTML = rq?.code ? `<span>رمز التحقق لهذا الجهاز</span><b class="num" dir="ltr">${esc(rq.code)}</b><small>اكتبه في الخانة أدناه. لا تشاركه مع أحد.</small>`
-          : `<span>الوضع التجريبي</span><b class="num" dir="ltr">1234</b><small>${esc(NO_WINDOW)}</small>`;
-        step = 2; $('#otpF').hidden = false; ph.readOnly = true; b.innerHTML = `${ic('check')} دخول`; code.focus(); liveSay('ظهر رمز التحقق'); return; }
+        if(!rq?.open && (!demo || waitTest())){ waitForActivation(); return; }
+        showCode(rq?.code); return; }
       if(!/^\d{4,6}$/.test(code.value)) throw new Error('اكتب رمز التحقق');
       setBusy(b, true, 'جارٍ التحقق'); await Store.portalLogin(ph.value, code.value, ROLE); loginMode = null; render();
     } catch(x){ setBusy(b, false); if(codeMode && step === 2) b.innerHTML = `${ic('check')} دخول`; $('#plE').textContent = x.message; } };

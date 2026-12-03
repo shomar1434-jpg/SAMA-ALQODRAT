@@ -2,7 +2,7 @@
    «تفعيل الجهاز»: دخول البوابات دون مزود رسائل. تصدر الإدارة رمز تفعيل لمرة واحدة لرقم الجوال ودوره،
    يدخله صاحبه مرة فيُعتمد جهازه ويبقى داخلًا. جهاز جديد = رمز جديد من الإدارة. مطابق لـ …_device_activation.sql.
    ===================================================================== */
-export const ACT_TTL_DAYS = 7, ACT_MAX_FAILS = 5, ACT_WINDOW_MIN = 60;
+export const ACT_TTL_DAYS = 7, ACT_MAX_FAILS = 5, ACT_WINDOW_MIN = 10;   // الخطوة CF: القفل 10 دقائق (قرار المالك 3 ديسمبر)
 export const ACT_FAIL = 'رمز التفعيل غير صحيح أو منتهٍ. اطلب رمزًا جديدًا من إدارة المركز.';
 export const ACT_LOCKED = 'محاولات كثيرة خاطئة. حاول بعد ساعة أو راجع إدارة المركز.';
 export const newActCode = () => { const a = new Uint32Array(1); (globalThis.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : (a[0] = Math.floor(Math.random() * 4294967296)); return String(100000 + (a[0] % 900000)); };
@@ -25,6 +25,9 @@ export function lockMsg(D, key, since, tail, now = Date.now()){
   const min = Math.max(1, Math.ceil((f[ACT_MAX_FAILS - 1] + ACT_WINDOW_MIN * 60000 - now) / 60000));
   return `محاولات كثيرة خاطئة. حاول بعد ${min} دقيقة، ${tail}`;
 }
+/* الخطوة CF ↔ act_left/act_left_txt: المحاولات المتبقية بعد تسجيل محاولة خاطئة */
+export function actLeft(D, key, since){ return Math.max(0, ACT_MAX_FAILS - (D.activation_attempts || []).filter(a => a.phone === key && !a.ok && Date.parse(a.at) >= since).length); }
+export const actLeftTxt = n => n <= 0 ? ' أُوقفت المحاولات 10 دقائق.' : n === 1 ? ' بقيت لك محاولة واحدة قبل إيقاف المحاولات 10 دقائق.' : n === 2 ? ' بقيت لك محاولتان.' : ` بقيت لك ${n} محاولات.`;
 export const actStatus = (a, now = Date.now()) => a.used_at ? 'used' : a.revoked ? 'revoked' : Date.parse(a.expires_at) <= now ? 'expired' : 'active';
 /* الدخول برقم الهوية: يُحوَّل داخليًا إلى جوال الحساب حسب الدور (المتدرب: هويته؛ ولي الأمر: هوية ابنه؛ المدرب: هويته). يبقى الجوال مقبولًا للتوافق */
 export const REQ_TTL_MIN = 15, REQ_MAX_HOUR = 5;
@@ -41,7 +44,9 @@ export const WINDOW_MINUTES = [[15, '15 دقيقة'], [60, 'ساعة'], [1440, '
 export const windowLive = (w, now = Date.now()) => !!w && !w.used_at && !w.revoked && Date.parse(w.expires_at) > now;
 /* pw (الخطوة CC): عيّن كلمة مرور ويدخل بها متى شاء، لكن لا جهاز داخل الآن */
 export const ACT_STATE = { on:'تم التفعيل', pw:'مفعّل · غير داخل الآن', wait:'بانتظار التفعيل', none:'لم يُفعَّل' };
-export const NO_WINDOW = 'لا يوجد تفعيل مفتوح لحسابك على جهاز جديد. إن كان لك جهاز مفعّل فاستخدم «رمز الربط من جهازي المفعّل»، وإلا اطلب من إدارة المركز «تفعيل» حسابك ثم اضغط «رمز التحقق» مرة أخرى.';
+export const NO_WINDOW = 'لم يُفتح التفعيل لحسابك بعد. اطلب من إدارة المركز «تفعيل» حسابك، ثم اضغط «رمز التحقق» مرة أخرى. وإن كانت لك كلمة مرور فاضغط «الدخول بكلمة المرور».';
+/* الخطوة CF: بعد إرسال الطلب تنتظر الشاشة نفسها تفعيل الإدارة ويظهر الرمز فيها تلقائيًا */
+export const WAIT_TXT = 'وصل طلبك إلى إدارة المركز. ابقَ في هذه الصفحة: سيظهر رمز التحقق هنا تلقائيًا فور تفعيل حسابك.';
 /* إضافة جهاز آخر من الجهاز المفعّل (الخطوة BI ↔ portal_device_link / link_device) */
 export const LINK_TTL_MIN = 10, LINK_MAX_HOUR = 5;
 export const DEV_LINK_FAIL = 'رمز الربط غير صحيح أو منتهٍ. اطلب رمزًا جديدًا من جهازك المفعّل.';
