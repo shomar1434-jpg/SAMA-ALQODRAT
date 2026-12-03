@@ -8,6 +8,8 @@ import { Store } from './data2.js';
 import { setBusy } from './features.js';
 import { SECTIONS } from './qudurat.js';
 import { LEC_STATE, LEC_TONE, LEC_MIN, LIVE_EARLY_MIN, embedUrl, lectureState, ytId, DOW_TXT, channelLiveEmbed } from './studio_logic.js';
+import { liveState, canStart, untilTxt, LIVE_TXT } from './live_logic.js';
+import { openRoom, playParts, partsTime } from './live_room.js';
 
 /* توقيت الرياض: الإدخال datetime-local يُفهم بتوقيت الرياض، والعرض كذلك */
 const riyadhParts = iso => { const r = new Date(Date.parse(iso) + 3 * 3600e3).toISOString(); return { date:r.slice(0, 10), hm:r.slice(11, 16) }; };
@@ -43,17 +45,28 @@ export function teacherLive(D, reload){
       <div class="errtxt" id="lvE" role="alert"></div>
       <div class="row-actions">${l.id ? `<button type="button" class="btn" id="lvX">إلغاء التعديل</button>` : '<span></span>'}<button class="btn pri" id="lvS" data-id="${l.id || ''}">${ic('check')} حفظ</button></div></form>`;
   const SL = D.slots || [];
-  const room = `<div class="card pad rv lv-room"><h3 class="ctitle">${ic('monitor')}قاعتي الثابتة على Zoom</h3>
+  const room = !D.zoom_url ? '' : `<div class="card pad rv lv-room"><h3 class="ctitle">${ic('monitor')}قاعتي الثابتة على Zoom</h3>
       ${D.zoom_url ? `<p class="hint" style="margin:0 0 10px">ادخل منها كل يوم في موعدك، ثم ابدأ البث إلى قناة يوتيوب المركز (المزيد ← البث المباشر). يُسند البث إلى محاضرتك آليًا ويظهر لمتدربيك.</p>
         <a class="btn pri" id="lvZoom" href="${esc(D.zoom_url)}" target="_blank" rel="noopener">${ic('monitor')} دخول قاعة Zoom</a>` : `<p class="hint" style="margin:0">لم تُضف إدارة المركز رابط قاعتك بعد.</p>`}
       ${SL.length ? `<h4 class="lv-h">جدولي الثابت</h4><ul class="lv-list">${SL.map(x => `<li class="lv-row"><div><b>${esc(x.title)}</b><div class="hint">${esc(x.cohort_id ? scopeOf(D, x) : x.subject)} · ${x.dow.map(i => DOW_TXT[i]).join('، ')} · ${t12(String(x.start_time).slice(0, 5))} · ${fmtNum(x.minutes)} دقيقة</div></div></li>`).join('')}</ul>` : ''}</div>`;
-  const html = `${room}${scopes.length ? form() : emptyBox('لا مقررات ولا دفعات مسندة إليك', 'تُجدول المحاضرات لمقرراتك أو لدفعات البرامج المسندة إليك.')}
-    <details class="card pad rv lv-how" style="margin-top:14px"><summary><b>${ic('alert')} طريقة البث اليومي من قاعة Zoom إلى يوتيوب</b></summary><ol>
+  /* قاعة البث الداخلية (الخطوة CH): محاضرات اليوم القابلة للبث الآن، والبث اختياري */
+  const inner = L.filter(l => l.status !== 'cancelled' && !l.youtube_id && !l.live_ended_at), canNow = inner.filter(l => liveState(l) === 'on' || canStart(l, now));
+  const nextL = inner.filter(l => Date.parse(l.starts_at) > now && !canNow.includes(l)).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  const myParts = D.lecture_parts || [], recs = L.filter(l => myParts.some(p => p.lecture_id === l.id)).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const inroom = `<div class="card pad rv lv-inroom"><h3 class="ctitle">${ic('tv')}قاعتي للبث المباشر</h3>
+      ${canNow.length ? `<ul class="lv-list">${canNow.map(l => `<li class="lv-row"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b> <span class="pill dot ${liveState(l) === 'on' ? 'ok' : 'info'}">${liveState(l) === 'on' ? LIVE_TXT.on : 'جاهزة للبث'}</span><div class="hint">${esc(scopeOf(D, l))} · ${when(l)}</div></div>
+        <div class="lv-btns"><button class="btn pri" data-lvroom="${l.id}">${ic('monitor')} ${liveState(l) === 'on' ? 'العودة إلى القاعة' : 'دخول القاعة'}</button></div></li>`).join('')}</ul>
+        <p class="hint" style="margin:8px 0 0">البث اختياري. داخل القاعة اضغط «مشاركة الشاشة وبدء البث»: لحظتها يصل التنبيه لمتدربيك وتضيء الإشارة الخضراء عندهم.</p>`
+      : `<p class="hint" style="margin:0">${nextL ? `محاضرتك القادمة «${esc(nextL.title)}» ${untilTxt(nextL, now)}. تفتح القاعة قبل الموعد بربع ساعة.` : 'لا محاضرات قادمة في جدولك.'}</p>`}
+      ${recs.length ? `<h4 class="lv-h">تسجيلاتي</h4><ul class="lv-list">${recs.map(l => { const ps = myParts.filter(p => p.lecture_id === l.id); return `<li class="lv-row"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b><div class="hint">${when(l)} · ${partsTime(ps)} · ${l.recording ? 'متاح لمتدربيك' : 'غير متاح لمتدربيك'}</div><div class="lv-rec" id="lvRec-${l.id}"></div></div>
+        <div class="lv-btns"><button class="btn sm" data-lvplay="${l.id}">${ic('tv')} تشغيل</button></div></li>`; }).join('')}</ul>` : ''}</div>`;
+  const html = `${inroom}${room}${scopes.length ? form() : emptyBox('لا مقررات ولا دفعات مسندة إليك', 'تُجدول المحاضرات لمقرراتك أو لدفعات البرامج المسندة إليك.')}
+    ${D.zoom_url ? `<details class="card pad rv lv-how" style="margin-top:14px"><summary><b>${ic('alert')} طريقة البث اليومي من قاعة Zoom إلى يوتيوب</b></summary><ol>
       <li>ادخل قاعتك الثابتة من زر «دخول قاعة Zoom» في موعدك.</li>
       <li>من «المزيد» ← «البث المباشر على YouTube» اختر قناة المركز، واجعل الخصوصية «غير مدرج»، واكتب في العنوان وسمك إن أعطته لك الإدارة.</li>
       <li>يظهر البث لمتدربيك في تبويب «البث المباشر» في موعد المحاضرة، ويُسند آليًا إلى محاضرة اليوم.</li>
       <li>بعد انتهاء البث يبقى التسجيل على الرابط نفسه، ويظهر في مكتبة متدربيك وفي «محاضراتي» هنا، ويبدأ بث جديد في اليوم التالي.</li></ol>
-      <p class="hint">إن لم يُسند البث آليًا (مثل بثين في الوقت نفسه بلا وسم) فالصق رابطه في «تعديل» المحاضرة، أو تسنده الإدارة من «استوديو البث».</p></details>
+      <p class="hint">إن لم يُسند البث آليًا (مثل بثين في الوقت نفسه بلا وسم) فالصق رابطه في «تعديل» المحاضرة، أو تسنده الإدارة من «استوديو البث».</p></details>` : ''}
     <div class="card pad rv" style="margin-top:14px"><h3 class="ctitle">${ic('tv')}محاضراتي</h3>
       ${L.length ? [['live', 'مباشر الآن'], ['upcoming', 'القادمة'], ['ended', 'المنتهية'], ['cancelled', 'الملغاة']].map(([k, t]) => rows(k).length ? `<h4 class="lv-h">${t}</h4><ul class="lv-list">${rows(k).sort((a, b) => k === 'ended' ? b.starts_at.localeCompare(a.starts_at) : a.starts_at.localeCompare(b.starts_at)).map(row).join('')}</ul>` : '').join('') : emptyBox('لا محاضرات بعد')}</div>`;
   const bind = () => {
@@ -69,6 +82,8 @@ export function teacherLive(D, reload){
           toast('حُفظت المحاضرة'); reload(); } catch(x){ setBusy(b, false); E.textContent = x.message; } }; };
     wire();
     $$('[data-le]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.le); $('#lvF').outerHTML = form(l); wire(); $('#lvF').scrollIntoView({ behavior:'smooth', block:'start' }); });
+    $$('[data-lvroom]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.lvroom); if(l) openRoom(Store, l, 'teacher', { onClose: reload }); });
+    $$('[data-lvplay]').forEach(b => b.onclick = () => { const el = $('#lvRec-' + b.dataset.lvplay); if(el.innerHTML){ el.innerHTML = ''; return; } playParts(Store, el, (D.lecture_parts || []).filter(p => p.lecture_id === b.dataset.lvplay).sort((a, c) => a.idx - c.idx)); });
     $$('[data-ls]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.ls.split(':'); setBusy(b, true, '…');
       try { await Store.setLectureStatus(id, st); toast(st === 'ended' ? 'انتهى البث' : 'أُلغيت المحاضرة'); reload(); } catch(x){ setBusy(b, false); toast(x.message); } });
   };
@@ -80,21 +95,24 @@ let lvPick = null;
 export function studentLive(D){
   const L = D.lectures || [], now = Date.now(), tn = id => (D.teachers || []).find(t => t.id === id)?.full_name || '';
   const live = L.filter(l => lectureState(l, now) === 'live'), soon = L.filter(l => lectureState(l, now) === 'upcoming').sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-  const lib = L.filter(l => lectureState(l, now) === 'ended' && l.youtube_id).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const lib = L.filter(l => lectureState(l, now) === 'ended' && (l.youtube_id || (l.parts || []).length)).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const inLive = L.filter(l => !l.youtube_id && liveState(l) === 'on');   // قاعة البث الداخلية (الخطوة CH)
   const cur = live.find(l => l.youtube_id) || soon.find(l => l.youtube_id) || null, pick = lib.find(l => l.id === lvPick) || null;
   const groups = Object.entries(lib.reduce((a, l) => { const k = scopeOf(D, l) || 'محاضرات'; (a[k] = a[k] || []).push(l); return a; }, {}));
   const chLive = !cur && D.yt_channel && live.length ? live[0] : null;   // بث جارٍ لم يُسند بعد: رابط القناة الثابت
   const meta = l => `${esc(scopeOf(D, l))}${tn(l.teacher_id) ? ' · ' + esc(tn(l.teacher_id)) : ''} · ${when(l)}`;
-  const html = `<div class="card pad rv lv-now">${cur ? `<div class="lv-head"><span class="pill dot ${LEC_TONE[lectureState(cur, now)]}">${lectureState(cur, now) === 'live' ? 'مباشر الآن' : 'يبدأ قريبًا'}</span><h3 style="margin:6px 0 2px">${esc(cur.title)}</h3><p class="hint" style="margin:0 0 10px">${meta(cur)}</p></div>${player(cur, true)}`
+  const html = `<div class="card pad rv lv-now">${inLive.length ? inLive.map(l => `<div class="lv-golive"><span class="live-dot" aria-hidden="true"></span><div style="flex:1;min-width:0"><span class="pill dot ok">${LIVE_TXT.on}</span><h3 style="margin:6px 0 2px">${esc(l.title)}</h3><p class="hint" style="margin:0">${meta(l)}</p></div>
+        <button class="btn pri lv-joinbtn" data-livejoin="${l.id}">${ic('tv')} انضم إلى البث</button></div>`).join('') : cur ? `<div class="lv-head"><span class="pill dot ${LEC_TONE[lectureState(cur, now)]}">${lectureState(cur, now) === 'live' ? 'مباشر الآن' : 'يبدأ قريبًا'}</span><h3 style="margin:6px 0 2px">${esc(cur.title)}</h3><p class="hint" style="margin:0 0 10px">${meta(cur)}</p></div>${player(cur, true)}`
       : chLive ? `<div class="lv-head"><span class="pill dot bad">مباشر الآن</span><h3 style="margin:6px 0 2px">${esc(chLive.title)}</h3><p class="hint" style="margin:0 0 10px">${meta(chLive)}</p></div>${chPlayer(chLive, D.yt_channel)}`
-      : live.length ? `<p class="alert t-info" style="margin:0"><span class="aic">${ic('tv')}</span><span>المحاضرة «${esc(live[0].title)}» جارية الآن، وسيظهر البث فور إضافة المدرب رابطه.</span></p>`
+      : live.length ? `<p class="alert t-info" style="margin:0"><span class="aic">${ic('tv')}</span><span>موعد المحاضرة «${esc(live[0].title)}» الآن، ولم يبدأ المدرب البث بعد. ستسمع نغمة وتضيء الإشارة الخضراء لحظة بدئه.</span></p>`
       : emptyBox('لا يوجد بث مباشر الآن', soon.length ? `المحاضرة القادمة: ${esc(soon[0].title)} · ${when(soon[0])}` : 'تظهر هنا محاضرات مدربيك المباشرة قبل موعدها بـ' + fmtNum(LIVE_EARLY_MIN) + ' دقيقة.')}</div>
     ${soon.length ? `<div class="card pad rv" style="margin-top:14px"><h3 class="ctitle">${ic('calendar')}المحاضرات القادمة</h3><ul class="lv-list">${soon.map(l => `<li class="lv-row"><div><b>${esc(l.title)}</b><div class="hint">${meta(l)}</div></div></li>`).join('')}</ul></div>` : ''}
     <div class="card pad rv" style="margin-top:14px" id="lvLib"><h3 class="ctitle">${ic('book')}مكتبة المحاضرات المسجلة</h3>
-      ${pick ? `<div style="margin-bottom:12px"><h4 style="margin:0 0 4px">${esc(pick.title)}</h4><p class="hint" style="margin:0 0 8px">${meta(pick)}</p>${player(pick)}</div>` : ''}
+      ${pick ? `<div style="margin-bottom:12px"><h4 style="margin:0 0 4px">${esc(pick.title)}</h4><p class="hint" style="margin:0 0 8px">${meta(pick)}${(pick.parts || []).length ? ' · ' + partsTime(pick.parts) : ''}</p>${pick.youtube_id ? player(pick) : '<div id="lvParts" class="lv-parts-play"></div>'}</div>` : ''}
       ${lib.length ? groups.map(([g, ls], gi) => `<details class="lv-grp" ${gi === 0 || ls.some(l => l.id === pick?.id) ? 'open' : ''}><summary><b>${esc(g)}</b> <span class="hint">(${fmtNum(ls.length)})</span></summary><ul class="lv-list">${ls.map(l => `<li class="lv-row ${pick?.id === l.id ? 'on' : ''}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b><div class="hint">${meta(l)}</div></div><button class="btn sm ${pick?.id === l.id ? 'pri' : ''}" data-lvw="${l.id}">${ic('tv')} مشاهدة</button></li>`).join('')}</ul></details>`).join('') : emptyBox('لا تسجيلات متاحة بعد')}</div>`;
   const bind = (rerender, refetch) => { bindFullscreen();
-    if(refetch && L.some(l => !l.youtube_id && ['live', 'ended'].includes(lectureState(l, now)) && now - Date.parse(l.starts_at) < 86400e3) && Date.now() - (window.__ytSyncAt || 0) > 60000){
+    if(pick && !pick.youtube_id && $('#lvParts')) playParts(Store, $('#lvParts'), pick.parts);
+    if(refetch && D.yt_channel && L.some(l => !l.youtube_id && ['live', 'ended'].includes(lectureState(l, now)) && now - Date.parse(l.starts_at) < 86400e3) && Date.now() - (window.__ytSyncAt || 0) > 60000){
       window.__ytSyncAt = Date.now(); Store.ytSync().then(r => { if(r && r.assigned > 0) refetch(); }).catch(() => {}); } $$('[data-lvw]').forEach(b => b.onclick = () => { lvPick = b.dataset.lvw; rerender(); $('#lvLib')?.scrollIntoView({ behavior:'smooth', block:'start' }); }); };
   return { html, bind, liveCount:live.length };
 }

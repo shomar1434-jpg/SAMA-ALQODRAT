@@ -20,6 +20,7 @@ import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlock
 import { checkRole, auditFilter, auditRedact } from './admin_logic.js';
 import { checkBirthGuardian, isKidsProgram, selfLinkLogic, LINK_FAIL, LINK_LOCKED, checkMinorConsent } from './identity_logic.js';
 import { weeklyNotes } from './weekly_logic.js';
+import { lectureTrainees, liveStartNotes, cleanChat, REACTIONS, clampPip, firstName, canStart, STUDENT_KINDS, EVENTS_PER_MIN } from './live_logic.js';
 import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG } from './break_logic.js';
 import { PL_KINDS, PL_GRACE_SEC, plSet, plMinutes, plAvailable, plBuild, plPublicQ, plGrade, plCheckSettings, plLink, plFresh } from './placement_logic.js';
 import { catOk, simOpen, simExpired, simsToday, SIM_DAILY_MAX, sortSubjects, buildSim, cleanAnswers, CATEGORIES } from './sim_logic.js';
@@ -757,7 +758,8 @@ export const LocalStore = {
   async portalData(role){ const s=await this.portalSession(role); if(!s) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا'); this.ensureLectures(); this.autoArchive(); this.runReminders(); this.finalizeExpiredQuizzes(); const out=JSON.parse(JSON.stringify(scopeData(this.data, role, s.phone))); out.bank_assets=this.data.settings?.bank_assets||''; if(out) out.q_meta=qMetaOf(this.data, out); return this._studioScope(out, role, s.phone); },
   /* الخطوة BC: قاعة Zoom والجدول للمدرب، ومعرّف القناة للمتدرب وولي الأمر بلا قاعات Zoom ↔ portal_data */
   _studioScope(out, role, phone){ const D=this.data;
-    if(role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===normPhone(phone)); out.zoom_url=me?.zoom_url||''; out.slots=(D.lecture_slots||[]).filter(x=>x.teacher_id===me?.id&&x.active!==false); }
+    if(role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===normPhone(phone)); out.zoom_url=me?.zoom_url||''; out.slots=(D.lecture_slots||[]).filter(x=>x.teacher_id===me?.id&&x.active!==false);
+      const mine=new Set((D.lectures||[]).filter(l=>l.teacher_id===me?.id).map(l=>l.id)); out.lecture_parts=(D.lecture_parts||[]).filter(p=>mine.has(p.lecture_id)); }
     else { out.yt_channel=D.settings?.yt_channel_id||''; if(Array.isArray(out.teachers)) out.teachers=out.teachers.map(({zoom_url, yt_tag, ...t})=>t); }
     return out; },
   ensureLectures(){ const D=this.data; D.lectures=D.lectures||[]; slotLectures(D, riyadhNow().date, 8, sessionOn).forEach(l=>D.lectures.push({id:uid(), ...l, created_at:new Date().toISOString(), updated_at:new Date().toISOString()})); },
@@ -1019,6 +1021,55 @@ export const LocalStore = {
   async setLectureStatus(id, status){ if(!['scheduled','ended','cancelled'].includes(status)) throw new Error('حالة غير صالحة'); const D=this.data, l=(D.lectures||[]).find(y=>y.id===id); if(!l) throw new Error('غير مصرح');
     let ok=await this.isAdmin().catch(()=>false); if(!ok){ const me=await this._me(); ok=l.teacher_id===me.id; } if(!ok) throw new Error('غير مصرح'); l.status=status; l.updated_at=new Date().toISOString(); this.audit('lectures.update', id, {after:{status}}); this.save(); return {ok:true}; },
   async adminLectures(){ const D=this.data; return (D.lectures||[]).map(l=>({...l, teacher_name:(D.teachers||[]).find(t=>t.id===l.teacher_id)?.full_name||'', program_name:(D.programs||[]).find(p=>p.id===(D.cohorts||[]).find(c=>c.id===l.cohort_id)?.program_id)?.name||null})).sort((a,b)=>b.starts_at.localeCompare(a.starts_at)); },
+
+  /* قاعة البث الداخلية (الخطوة CH) ↔ live_role / teacher_live / live_send / live_join / teacher_live_part — محليًا عبر BroadcastChannel بين ألسنة المتصفح */
+  async _liveWho(id){ this.load(); const D=this.data, l=(D.lectures||[]).find(x=>x.id===id); if(!l) throw new Error('غير مصرح');
+    if(/\/teacher\//.test(location.pathname)){ const me=await this._me(); if(l.teacher_id!==me.id) throw new Error('غير مصرح'); return {role:'teacher', l, me}; }   // البوابة من مسار الصفحة (محليًا فقط)
+    const s=await this.portalSession('student'), t=s&&l.status!=='cancelled'&&lectureTrainees(D, l).find(x=>normPhone(x.phone)===s.phone); if(!t) throw new Error('غير مصرح'); return {role:'student', l, t}; },
+  _liveEmit(l, kind, sender, trainee_id, name, data){ const D=this.data; D.live_events=D.live_events||[];
+    const e={id:(D.live_events.reduce((m, x)=>Math.max(m, x.id), 0))+1, lecture_id:l.id, kind, sender, trainee_id:trainee_id||null, name:name||'', data:data||{}, at:new Date().toISOString()};
+    D.live_events.push(e); this.save(); try{ const bc=new BroadcastChannel('sama-live'); bc.postMessage({lecture_id:l.id, event:e}); bc.close(); }catch(x){} return e.id; },
+  async teacherLive(id, action, data={}){ const {l, me}=await this._liveWho(id).then(w=>{ if(w.role!=='teacher') throw new Error('غير مصرح'); return w; }), D=this.data;
+    if(l.status==='cancelled') throw new Error('المحاضرة ملغاة');
+    if(action==='start'){ if(l.live_ended_at) throw new Error('انتهى بث هذه المحاضرة');
+      if(!canStart(l)) throw new Error(Date.now()<Date.parse(l.starts_at) ? 'يبدأ البث قبل موعد المحاضرة بربع ساعة على الأكثر' : 'انتهى موعد المحاضرة');
+      if(!l.live_started_at){ l.live_started_at=new Date().toISOString(); this._liveEmit(l, 'state', 'system', null, '', {state:'on'});
+        D.notifications=D.notifications||[]; const keys=new Set(D.notifications.map(x=>x.dedupe_key)); liveStartNotes(l, lectureTrainees(D, l)).filter(n=>!keys.has(n.dedupe_key)).forEach(n=>D.notifications.push({id:uid(), at:new Date().toISOString(), read_at:null, ...n})); this.save(); }
+      return {ok:true, state:'on'}; }
+    if(!l.live_started_at||l.live_ended_at) throw new Error('البث غير جارٍ');
+    if(action==='end'){ Object.assign(l, {live_ended_at:new Date().toISOString(), status:'ended', mics_open:false}); this._liveEmit(l, 'state', 'system', null, '', {state:'done'}); }
+    else if(action==='mics'){ l.mics_open=!!data.open; if(!l.mics_open) (D.live_mics||[]).filter(m=>m.lecture_id===id).forEach(m=>m.allowed=false); this._liveEmit(l, 'mic', 'teacher', null, '', {all:l.mics_open}); }
+    else if(action==='mic'){ if(!lectureTrainees(D, l).some(t=>t.id===data.trainee_id)) throw new Error('المتدرب خارج نطاق المحاضرة');
+      D.live_mics=D.live_mics||[]; let m=D.live_mics.find(x=>x.lecture_id===id&&x.trainee_id===data.trainee_id); if(!m){ m={lecture_id:id, trainee_id:data.trainee_id}; D.live_mics.push(m); } m.allowed=!!data.allowed;
+      this._liveEmit(l, 'mic', 'teacher', data.trainee_id, '', {trainee_id:data.trainee_id, allowed:m.allowed}); }
+    else if(action==='lower') this._liveEmit(l, 'lower', 'teacher', null, '', {trainee_id:data.trainee_id||null});
+    else if(action==='pip'){ l.pip=clampPip(data); this._liveEmit(l, 'pip', 'teacher', null, '', l.pip); }
+    else throw new Error('إجراء غير معروف');
+    this.save(); return {ok:true}; },
+  async liveSend(id, kind, data={}){ const w=await this._liveWho(id), {l}=w, D=this.data;
+    if(!l.live_started_at||l.live_ended_at) throw new Error('البث غير جارٍ');
+    if(w.role==='student' ? !STUDENT_KINDS.includes(kind) : kind!=='chat') throw new Error('غير مصرح');
+    const tid=w.t?.id||null, name=w.role==='student' ? firstName(w.t.full_name) : 'أ. '+firstName(w.me.full_name);
+    if((D.live_events||[]).filter(e=>e.lecture_id===id&&e.sender===w.role&&(w.role==='teacher'||e.trainee_id===tid)&&Date.now()-Date.parse(e.at)<60000).length>=EVENTS_PER_MIN) throw new Error('أرسلت كثيرًا، انتظر قليلًا');
+    let d={}; if(kind==='chat') d={body:cleanChat(data.body)}; else if(kind==='react'){ if(!REACTIONS.includes(data.e)) throw new Error('تفاعل غير معروف'); d={e:data.e}; }
+    return {ok:true, id:this._liveEmit(l, kind, w.role, tid, name, d)}; },
+  async liveJoin(id){ const w=await this._liveWho(id), {l}=w, D=this.data, now=Date.now();
+    const allowed=tid=>!!l.mics_open||(D.live_mics||[]).some(m=>m.lecture_id===id&&m.trainee_id===tid&&m.allowed);
+    if(w.role==='student'&&l.live_started_at&&!l.live_ended_at){ D.live_presence=(D.live_presence||[]).filter(p=>!(p.lecture_id===id&&p.trainee_id===w.t.id)); D.live_presence.push({lecture_id:id, trainee_id:w.t.id, name:firstName(w.t.full_name), seen_at:new Date().toISOString()}); this.save(); }
+    const ev=(D.live_events||[]).filter(e=>e.lecture_id===id), chat=ev.filter(e=>e.kind==='chat').slice(-100);
+    const out={role:w.role, me:w.role==='student' ? {trainee_id:w.t.id, name:firstName(w.t.full_name)} : {teacher_id:w.me.id, name:'أ. '+firstName(w.me.full_name)},
+      lecture:{id:l.id, title:l.title, starts_at:l.starts_at, minutes:l.minutes, status:l.status, recording:l.recording, live_started_at:l.live_started_at||null, live_ended_at:l.live_ended_at||null, mics_open:!!l.mics_open, pip:l.pip||{}, teacher_id:l.teacher_id},
+      mic_allowed:w.role==='student'&&allowed(w.t.id), media:[], events:ev.filter(e=>['hand','unhand','lower'].includes(e.kind)||chat.includes(e)).map(({lecture_id, ...e})=>e), last_id:ev.reduce((m, e)=>Math.max(m, e.id), 0)};
+    if(w.role==='teacher'){ out.people=(D.live_presence||[]).filter(p=>p.lecture_id===id&&now-Date.parse(p.seen_at)<70000).map(p=>({trainee_id:p.trainee_id, name:p.name, allowed:allowed(p.trainee_id)})).sort((a, b)=>a.name.localeCompare(b.name, 'ar')); out.expected=lectureTrainees(D, l).length; }
+    return out; },
+  async liveEventsSince(id, after){ await this._liveWho(id); return (this.data.live_events||[]).filter(e=>e.lecture_id===id&&e.id>(after||0)).slice(0, 300).map(({lecture_id, ...e})=>e); },
+  liveSubscribe(id, cb){ let bc; try{ bc=new BroadcastChannel('sama-live'); bc.onmessage=m=>{ if(m.data?.lecture_id===id&&m.data.event) cb(m.data.event); }; }catch(e){} return ()=>{ try{ bc?.close(); }catch(e){} }; },
+  async liveSfu(){ throw new Error('الوضع التجريبي يبث بين ألسنة المتصفح نفسه'); },
+  liveMode(){ return 'local'; },
+  async liveUploadPart(id, idx, blob, seconds){ const {l}=await this._liveWho(id); if(!l.live_started_at) throw new Error('غير مصرح'); const D=this.data, path=`${id}/${idx}.webm`;
+    try{ window.__samaLiveBlobs=window.__samaLiveBlobs||{}; window.__samaLiveBlobs[path]=URL.createObjectURL(blob); }catch(e){}
+    D.lecture_parts=(D.lecture_parts||[]).filter(p=>!(p.lecture_id===id&&p.idx===idx)); D.lecture_parts.push({lecture_id:id, idx, path, seconds:Math.max(1, Math.round(seconds)), bytes:blob.size||0}); this.save(); return {ok:true, path}; },
+  async liveSignedUrls(paths){ const m=(typeof window!=='undefined'&&window.__samaLiveBlobs)||{}; return Object.fromEntries((paths||[]).filter(p=>m[p]).map(p=>[p, m[p]])); },
   async saveGroup(g){ const me=await this._me(), D=this.data, x=checkGroup(D, me, g); D.trainer_groups=D.trainer_groups||[];
     if(g.id){ const ex=D.trainer_groups.find(y=>y.id===g.id&&y.teacher_id===me.id); if(!ex) throw new Error('غير مصرح'); Object.assign(ex, x); }
     else { if(D.trainer_groups.filter(y=>y.teacher_id===me.id).length>=GROUPS_MAX) throw new Error(`الحد ${GROUPS_MAX} مجموعة`); D.trainer_groups.push({id:uid(), teacher_id:me.id, ...x, created_at:new Date().toISOString()}); }
@@ -1295,6 +1346,20 @@ export const CloudStore = {
   async ytSync(force=false){ try{ return await this._yt({action:'sync', force}); }catch(e){ if(force) throw e; return {ok:false}; } },
   async setLectureStatus(id, status){ return this._e(await this.sb.rpc('teacher_set_lecture',{p_id:id, p_status:status})); },
   async adminLectures(){ return this._e(await this.sb.rpc('admin_lectures'))||[]; },
+  /* قاعة البث الداخلية (الخطوة CH) */
+  async liveJoin(id){ return this._e(await this.sb.rpc('live_join',{p_id:id})); },
+  async liveSend(id, kind, data={}){ return this._e(await this.sb.rpc('live_send',{p_id:id, p_kind:kind, p_data:data})); },
+  async teacherLive(id, action, data={}){ return this._e(await this.sb.rpc('teacher_live',{p_id:id, p_action:action, p_data:data})); },
+  async liveEventsSince(id, after){ return this._e(await this.sb.rpc('live_events_since',{p_id:id, p_after:after||0}))||[]; },
+  liveSubscribe(id, cb){ const ch=this.sb.channel('live-'+id).on('postgres_changes', {event:'INSERT', schema:'public', table:'live_events', filter:'lecture_id=eq.'+id}, p=>{ if(p.new) cb(p.new); }).subscribe();
+    return ()=>{ try{ this.sb.removeChannel(ch); }catch(e){} }; },
+  async liveSfu(body){ const {data, error}=await this.sb.functions.invoke('live',{body}); if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّر الاتصال بخادم البث'); } return data; },
+  liveMode(){ return 'cloud'; },
+  async liveUploadPart(id, idx, blob, seconds){ const path=`${id}/${idx}.webm`;
+    const {error}=await this.sb.storage.from('lectures').upload(path, blob, {contentType:'video/webm', upsert:true}); if(error) throw new Error('تعذّر رفع جزء التسجيل');
+    return this._e(await this.sb.rpc('teacher_live_part',{p_id:id, p_idx:idx, p_seconds:Math.max(1, Math.round(seconds)), p_bytes:blob.size||0})); },
+  async liveSignedUrls(paths){ if(!(paths||[]).length) return {}; const {data, error}=await this.sb.storage.from('lectures').createSignedUrls(paths, 6*3600); if(error) throw new Error('تعذّر تحميل التسجيل');
+    return Object.fromEntries((data||[]).filter(x=>x.signedUrl).map(x=>[x.path, x.signedUrl])); },
   async saveGroup(g){ return this._e(await this.sb.rpc('teacher_save_group',{p:{id:g.id||null, name:String(g.name||'').trim(), trainee_ids:g.trainee_ids||[]}})); },
   async deleteGroup(id){ return this._e(await this.sb.rpc('teacher_delete_group',{p_id:id})); },
   async startQuiz(f){ return this._e(await this.sb.rpc('student_start_quiz',{p:f})); },

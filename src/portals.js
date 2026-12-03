@@ -29,6 +29,7 @@ import { initPwa } from './pwa.js';
 import { ordersCardHtml, bindOrdersCard } from './order_panel.js';
 import { planOfOrder } from './order_logic.js';
 import { teacherLive, studentLive } from './studio_views.js';
+import { liveBannerHtml, liveBannerChime, openRoom } from './live_room.js';
 import { lectureState } from './studio_logic.js';
 import { teacherGroups, teacherProfile, teacherPeople, daySummaryHtml, trainersCardHtml, printDaySheet } from './trainer_views.js';
 
@@ -352,6 +353,7 @@ function viewStudent(D){
   if(!pr.items.length && sTab !== 'dash') sTab = 'dash';
   const wst = welcomeState(it, riyadhNow(), D.settings?.early_minutes ?? 60), openWelcome = () => showWelcome({ trainee:pr.trainee, it, prog:px, onClose:async changed => { if(changed) viewStudent(await Store.portalData('student')); } });
   $('#app').innerHTML = `<div class="wrap">
+    ${liveBannerHtml(D)}
     ${profiles.length > 1 ? `<div class="tabs" style="margin-bottom:12px">${profiles.map((x, i) => `<button class="tab" data-pi="${i}" aria-selected="${i === pIdx}">${ic('user')}${esc(x.trainee.first_name)}</button>`).join('')}</div>` : ''}
     <section class="hero portal-hero rv"><div><span class="hero-pill">${ic('user')}${TITLES.student}</span><h1>أهلًا ${esc(pr.trainee.first_name)}</h1>
       ${it ? `<p>${esc(it.plan)} · قسم ${esc(it.section)}${it.subjects.length ? ' · ' + esc(it.subjects.join('، ')) : ''}</p>` : px ? `<p>${esc(px.program)} · الدفعة ${fmtNum(px.number)}</p>` : ''}</div>
@@ -375,6 +377,9 @@ function viewStudent(D){
   $$('[data-pi]').forEach(b => b.onclick = () => { pIdx = +b.dataset.pi; sIdx = 0; viewStudent(D); });
   if(pr.notifications.some(x => !x.read_at)) Store.markRead('student');
   if($('#sCheckin')) $('#sCheckin').onclick = openWelcome;
+  /* قاعة البث الداخلية (الخطوة CH): الإشارة الخضراء ونغمة البدء، والانضمام من أي تبويب */
+  liveBannerChime(D);
+  $$('[data-livejoin]').forEach(b => b.onclick = () => { const l = (D.lectures || []).find(x => x.id === b.dataset.livejoin); if(l) openRoom(Store, l, 'student', { onClose: reload }); });
   if(u && !welcomed && shouldWelcome(pr.trainee.id, wst)){ welcomed = true; openWelcome(); }
 }
 

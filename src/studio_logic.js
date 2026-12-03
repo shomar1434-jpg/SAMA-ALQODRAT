@@ -27,8 +27,10 @@ export function canWatch(l, now = Date.now()){
   const st = lectureState(l, now);
   return !!l.youtube_id && (st === 'live' || (st === 'upcoming' && Date.parse(l.starts_at) - now <= LIVE_EARLY_MIN * 60000) || (st === 'ended' && !!l.recording));
 }
-export const lecturePublic = (l, now = Date.now()) => ({ id:l.id, teacher_id:l.teacher_id, subject:l.subject || null, cohort_id:l.cohort_id || null, section:l.section, title:l.title,
-  starts_at:l.starts_at, minutes:l.minutes, status:l.status, recording:!!l.recording, youtube_id:canWatch(l, now) ? l.youtube_id : null });
+export const lecturePublic = (l, now = Date.now(), parts = []) => ({ id:l.id, teacher_id:l.teacher_id, subject:l.subject || null, cohort_id:l.cohort_id || null, section:l.section, title:l.title,
+  starts_at:l.starts_at, minutes:l.minutes, status:l.status, recording:!!l.recording, youtube_id:canWatch(l, now) ? l.youtube_id : null,
+  live_started_at:l.live_started_at || null, live_ended_at:l.live_ended_at || null,   // قاعة البث الداخلية (الخطوة CH) ↔ lecture_public
+  parts:l.recording && l.live_ended_at ? parts.filter(p => p.lecture_id === l.id).sort((a, b) => a.idx - b.idx).map(({ idx, path, seconds }) => ({ idx, path, seconds })) : [] });
 /* التحقق من بيانات المحاضرة؛ النطاق مقرر من مقررات المدرب أو دفعة مسندة إليه */
 export function checkLecture(f, teacher, cohortIds = []){
   const title = String(f.title || '').trim(); if(title.length < 3 || title.length > 120) throw new Error('اكتب عنوان المحاضرة (3 إلى 120 حرفًا)');
@@ -44,7 +46,7 @@ export function lecturesForTrainees(D, ids, now = Date.now()){
   const subs = (D.subscriptions || []).filter(s => ids.includes(s.trainee_id) && ['pending', 'active'].includes(s.status));
   const cids = (D.enrollments || []).filter(e => ids.includes(e.trainee_id) && e.status !== 'ملغى').map(e => e.cohort_id);
   return (D.lectures || []).filter(l => l.status !== 'cancelled' && (l.cohort_id ? cids.includes(l.cohort_id) : subs.some(s => s.section === l.section && (s.subjects || []).includes(l.subject))))
-    .map(l => lecturePublic(l, now));
+    .map(l => lecturePublic(l, now, D.lecture_parts || []));
 }
 
 /* =====================================================================
