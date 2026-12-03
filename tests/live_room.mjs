@@ -1,0 +1,102 @@
+// الخطوة CH: قاعة البث الداخلية — مشاركة الشاشة تبدأ البث وتشعر المتدرب (إشارة خضراء)، والمشاهدة، والمحادثة واليد والتفاعلات،
+// وفتح المايك من المدرب، والإنهاء والتسجيل؛ وقسم آخر لا يرى البث. (الوضع التجريبي: لسانان في المتصفح نفسه)
+import { chromium } from 'playwright';
+import { serveDist, reporter } from './_server.mjs';
+import { liveState, canStart, clampPip, raisedHands, cleanChat, liveStartNotes, micAllowed } from '../src/live_logic.js';
+const { server, origin: U } = serveDist();
+const { ok, failed } = reporter();
+
+// منطق خالص
+const T0 = Date.now(), L = (min, x = {}) => ({ id: 'l1', title: 'ت', starts_at: new Date(T0 + min * 60000).toISOString(), minutes: 60, status: 'scheduled', ...x });
+ok(liveState(L(0)) === 'idle' && liveState(L(0, { live_started_at: 'x' })) === 'on' && liveState(L(0, { live_started_at: 'x', live_ended_at: 'y' })) === 'done', 'حالة القاعة');
+ok(canStart(L(10), T0) && !canStart(L(20), T0) && canStart(L(-80), T0) && !canStart(L(-100), T0) && !canStart(L(0, { live_ended_at: 'y' }), T0), 'نافذة بدء البث (قبل ربع ساعة حتى نصف ساعة بعد النهاية)');
+const p = clampPip({ x: 5, y: -2, w: 0.9 }); ok(p.w === 0.45 && Math.abs(p.x - 0.55) < 1e-9 && p.y === 0, 'الكاميرا داخل الإطار');
+ok(raisedHands([{ kind: 'hand', trainee_id: 'a', name: 'أ', at: '1' }, { kind: 'hand', trainee_id: 'b', name: 'ب', at: '2' }, { kind: 'lower', data: { trainee_id: 'a' } }, { kind: 'unhand', trainee_id: 'b' }, { kind: 'hand', trainee_id: 'b', name: 'ب', at: '3' }]).map(h => h.trainee_id).join() === 'b', 'الأيدي المرفوعة من آخر حدث');
+let bad = false; try { cleanChat('   '); } catch (e) { bad = true; } ok(bad && cleanChat(' مرحبا ') === 'مرحبا', 'تنظيف المحادثة');
+ok(liveStartNotes(L(0), [{ id: 't1' }])[0].dedupe_key === 'liveon:l1:t1', 'إشعار البدء بمفتاح فريد');
+ok(micAllowed({ mics_open: false }, [{ trainee_id: 'a', allowed: true }], 'a') && !micAllowed({ mics_open: false }, [], 'a') && micAllowed({ mics_open: true }, [], 'z'), 'إذن المايك');
+
+const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 860 }, permissions: ['camera', 'microphone'] });
+const tp = await ctx.newPage(), sp = await ctx.newPage();
+const errs = []; for (const x of [tp, sp]) { x.on('pageerror', e => errs.push(e.message)); x.on('dialog', d => d.accept()); }
+const data = () => tp.evaluate(() => JSON.parse(localStorage.getItem('sama_qudrat_v4')));
+const text = async (pg, s) => ((await pg.textContent(s).catch(() => '')) || '').trim();
+const login = async (pg, role, phone) => { await pg.goto(U + role + '/'); await pg.waitForTimeout(700);
+  if (await pg.$('#logoutBtn:not([hidden])')) { await pg.click('#logoutBtn'); await pg.waitForTimeout(400); }
+  await pg.fill('#pl-phone', phone); await pg.click('#plB'); await pg.waitForTimeout(300); await pg.fill('#pl-code', '1234'); await pg.click('#plB'); await pg.waitForTimeout(900); };
+const riy = ms => new Date(ms + 3 * 3600e3).toISOString().slice(0, 16);
+
+await tp.goto(U); await tp.waitForTimeout(800);
+await tp.evaluate(() => { localStorage.setItem('sama_fake_screen', '1'); localStorage.setItem('sama_welcome_seen_all', '1'); });
+let D = await data();
+const T = D.teachers.find(t => t.section === 'boys' && t.subjects.includes('كمي'));
+const one = s => D.trainees.filter(t => t.phone === D.trainees.find(x => x.id === s.trainee_id).phone).length === 1;
+const sub = D.subscriptions.find(s => ['pending', 'active'].includes(s.status) && s.section === 'boys' && s.subjects.includes('كمي') && one(s));
+const subG = D.subscriptions.find(s => ['pending', 'active'].includes(s.status) && s.section === 'girls' && s.subjects.includes('كمي') && one(s));
+const st = D.trainees.find(t => t.id === sub.trainee_id), stG = D.trainees.find(t => t.id === subG.trainee_id);
+
+// المدرب: محاضرة الآن بلا يوتيوب ← تظهر في «قاعتي للبث المباشر»
+await login(tp, 'teacher', T.phone); await tp.click('[data-tt="live"]'); await tp.waitForSelector('#lvF');
+await tp.fill('#lv-t', 'شرح النسبة مباشرة'); await tp.selectOption('#lv-s', 's:كمي'); await tp.fill('#lv-d', riy(T0 - 5 * 60000)); await tp.fill('#lv-m', '60'); await tp.click('#lvS'); await tp.waitForTimeout(700);
+if (!(await tp.$('[data-lvroom]'))) { await tp.click('[data-tt="live"]'); await tp.waitForTimeout(400); }
+ok(!!(await tp.$('.lv-inroom [data-lvroom]')) && /جاهزة للبث/.test(await text(tp, '.lv-inroom')), 'المحاضرة جاهزة للبث في قاعة المدرب');
+const lec = (await data()).lectures.find(l => l.title === 'شرح النسبة مباشرة');
+
+// المتدرب قبل البدء: لا إشارة خضراء، وانتظار
+await login(sp, 'student', st.phone);
+ok(!(await sp.$('.live-banner')), 'لا إشارة خضراء قبل البدء');
+
+// المدرب يدخل القاعة ويشارك الشاشة = بدء البث
+await tp.click('[data-lvroom]'); await tp.waitForSelector('#liveRoom');
+ok(/مشاركة الشاشة وبدء البث/.test(await text(tp, '#lrBar')) && (await tp.getAttribute('#liveRoom', 'data-state')) === 'idle', 'زر مشاركة الشاشة قبل البدء');
+await tp.click('#lrShare'); await tp.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'on', null, { timeout: 8000 });
+D = await data();
+const L1 = D.lectures.find(l => l.id === lec.id);
+ok(!!L1.live_started_at && D.notifications.some(n => n.trainee_id === st.id && n.kind === 'live_on') && !D.notifications.some(n => n.trainee_id === stG.id && n.kind === 'live_on'), 'مشاركة الشاشة تبدأ البث وتشعر متدرب النطاق وحده');
+ok(await tp.evaluate(() => !!document.querySelector('#lrScreen').srcObject && !document.querySelector('#lrPip').hidden), 'المدرب يرى شاشته وكاميرته في الزاوية');
+
+// المتدرب: الإشارة الخضراء ثم الانضمام والمشاهدة
+await sp.reload(); await sp.waitForSelector('.live-banner', { timeout: 6000 });
+ok(/البث المباشر بدأ الآن/.test(await text(sp, '.live-banner')), 'الإشارة الخضراء في بوابة المتدرب');
+await sp.click('.live-banner [data-livejoin]'); await sp.waitForSelector('#liveRoom');
+await sp.waitForFunction(() => { const v = document.querySelector('#lrScreen'); return v && v.srcObject && v.videoWidth > 0; }, null, { timeout: 15000 }).then(() => ok(true, 'المتدرب يشاهد شاشة المدرب')).catch(() => ok(false, 'المتدرب يشاهد شاشة المدرب'));
+ok(await sp.evaluate(() => !!document.querySelector('#lrMyMic')?.disabled), 'مايك المتدرب مغلق افتراضيًا');
+
+// محادثة ويد وتفاعل
+await sp.fill('#lrMsg', 'سؤال عن النسبة'); await sp.click('#lrSend'); await sp.waitForTimeout(500);
+ok(/سؤال عن النسبة/.test(await text(tp, '#lrChat')) && new RegExp(st.full_name.split(' ')[0]).test(await text(tp, '#lrChat')), 'رسالة المتدرب تصل للمدرب باسمه الأول');
+await tp.fill('#lrMsg', 'أهلًا بكم'); await tp.click('#lrSend'); await sp.waitForTimeout(500);
+ok(/أهلًا بكم/.test(await text(sp, '#lrChat')), 'رسالة المدرب تصل للمتدرب');
+await sp.click('#lrHand'); await tp.waitForTimeout(500); await tp.click('[data-lrt="hands"]');
+ok(new RegExp(st.full_name.split(' ')[0]).test(await text(tp, '#lrHands')), 'اليد المرفوعة عند المدرب');
+await sp.click('.lr-e[data-e="👏"]'); await tp.waitForSelector('.lr-fly', { timeout: 3000 }).then(() => ok(true, 'التفاعل يظهر عند المدرب')).catch(() => ok(false, 'التفاعل يظهر عند المدرب'));
+// المدرب يسمح بالمايك من قائمة الأيدي
+await tp.click('[data-allow]'); await sp.waitForFunction(() => !document.querySelector('#lrMyMic')?.disabled, null, { timeout: 8000 }).then(() => ok(true, 'المدرب يفتح المايك للمتدرب')).catch(() => ok(false, 'المدرب يفتح المايك للمتدرب'));
+ok(/ارفع يدك/.test(await text(sp, '#lrHand')), 'السماح يُنزل اليد');
+await sp.click('#lrMyMic'); await sp.waitForTimeout(1500);
+ok(/مايكي يعمل/.test(await text(sp, '#lrMyMic')), 'المتدرب يشغّل مايكه');
+await tp.click('[data-lrt="people"]'); await tp.waitForTimeout(200);
+await tp.click('#lrMics'); await tp.click('#lrMics'); await sp.waitForTimeout(1500);   // فتح للجميع ثم إغلاق الكل
+ok(await sp.evaluate(() => !!document.querySelector('#lrMyMic')?.disabled), 'إغلاق كل المايكات يغلق مايك المتدرب');
+
+// قسم آخر لا يرى البث
+const gp = await ctx.newPage(); gp.on('pageerror', e => errs.push(e.message));
+await login(gp, 'student', stG.phone); ok(!(await gp.$('.live-banner')), 'متدربة قسم آخر لا ترى البث'); await gp.close();
+
+// الإنهاء والتسجيل
+await tp.waitForTimeout(1500);
+await tp.click('#lrEnd'); await tp.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'done', null, { timeout: 8000 });
+await sp.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'done', null, { timeout: 10000 }).then(() => ok(true, 'المتدرب يرى انتهاء البث')).catch(() => ok(false, 'المتدرب يرى انتهاء البث'));
+await tp.waitForTimeout(2000);
+D = await data();
+ok(D.lectures.find(l => l.id === lec.id).status === 'ended' && (D.lecture_parts || []).some(x => x.lecture_id === lec.id), 'انتهى البث ورُفع جزء التسجيل');
+await tp.click('#lrClose'); await tp.waitForTimeout(2000);
+ok(!(await tp.$('#liveRoom')) && !!(await tp.$('[data-lvplay]')), 'التسجيل في «تسجيلاتي» للمدرب');
+await tp.click('[data-lvplay]'); await tp.waitForSelector('.lv-rec video', { timeout: 8000 }).catch(() => {});
+ok(/^blob:/.test(await tp.getAttribute('.lv-rec video', 'src') || ''), 'تشغيل التسجيل');
+await sp.click('#lrClose'); await sp.waitForTimeout(400);
+ok(!(await sp.$('.live-banner')), 'لا إشارة خضراء بعد الانتهاء');
+ok(!errs.length, 'لا أخطاء' + (errs.length ? ': ' + errs.join(' | ') : ''));
+await b.close(); server.close();
+if (failed()) process.exit(1);
