@@ -54,7 +54,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
   try { J = await store.liveJoin(lecture.id); } catch(e){ toast(e.message); return; }
   const L = { ...J.lecture }, me = J.me, events = [], seen = new Set();
   let lastId = 0, mics = !!L.mics_open, micAllowed = !!J.mic_allowed, myMic = null, people = J.people || [], expected = J.expected || 0;
-  let screen = null, cam = null, mic = null, camOn = true, micOn = true, rec = null, audioCtx = null, startedAt = L.live_started_at ? Date.parse(L.live_started_at) : 0, handUp = false;
+  let screen = null, cam = null, mic = null, camOn = true, micOn = true, rec = null, audioCtx = null, startedAt = L.live_started_at ? Date.parse(L.live_started_at) : 0, handUp = false, camMode = false;
   const box = document.createElement('div');
   box.id = 'liveRoom'; box.className = 'live-room'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'قاعة البث: ' + L.title);
   box.dataset.liveBusy = '1'; box.dataset.role = role;
@@ -82,6 +82,9 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     <footer class="lr-bar" id="lrBar"></footer>`;
   document.body.appendChild(box); document.body.classList.add('lr-lock');
   current = box;
+  /* إغلاق احتياطي يعمل حتى لو تعذّر تجهيز القاعة (يُستبدل بالإغلاق الكامل في آخر التجهيز) */
+  const bail = () => { box.remove(); document.body.classList.remove('lr-lock'); current = null; onClose?.(); };
+  $('#lrClose', box).onclick = bail;
   const media = createMedia(store, L.id, role, { selfTrainee: me.trainee_id || null,
     onRemote: ({ kind, stream, trainee_id }) => {
       if(kind === 'screen'){ $('#lrScreen', box).srcObject = stream; showWait(); }
@@ -99,7 +102,8 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     const w = $('#lrWait', box), s = st(), hasScreen = !!$('#lrScreen', box).srcObject;
     $('#lrState', box).className = 'lr-state ' + s; $('#lrState', box).textContent = s === 'on' ? 'مباشر' : s === 'done' ? 'انتهى' : 'لم يبدأ';
     box.dataset.state = s;
-    if(role === 'teacher'){ w.hidden = !!screen; w.innerHTML = s === 'done' ? '<p>انتهى البث.</p>' : `<div><p class="lr-big">${ic('monitor')}</p><p>اضغط «مشاركة الشاشة وبدء البث». لحظة المشاركة يصل التنبيه لمتدربيك وتضيء الإشارة الخضراء عندهم.</p></div>`; }
+    if(role === 'teacher'){ w.hidden = !!screen; w.innerHTML = s === 'done' ? '<p>انتهى البث.</p>' : canScreen() ? `<div><p class="lr-big">${ic('monitor')}</p><p>اضغط «مشاركة الشاشة وبدء البث». لحظة المشاركة يصل التنبيه لمتدربيك وتضيء الإشارة الخضراء عندهم.</p></div>`
+        : `<div data-noscreen><p class="lr-big">${ic('monitor')}</p><p>هذا الجهاز لا يدعم مشاركة الشاشة (iPad وiPhone لا يسمحان بها في المتصفح).</p><p>لمشاركة الشاشة افتح البوابة من <b>حاسب</b> بمتصفح Chrome أو Edge، أو ابدأ البث بكاميرا هذا الجهاز.</p></div>`; }
     else { w.hidden = hasScreen && s === 'on'; w.innerHTML = s === 'done' ? '<p>انتهى البث. شكرًا لحضورك.</p>' : s === 'on' ? '<p>جارٍ الاتصال بالبث…</p>' : `<div><p class="lr-big">${ic('clock')}</p><p>بانتظار المدرب لبدء البث${Date.parse(L.starts_at) > Date.now() ? ' (' + untilTxt(L) + ')' : ''}.</p><p class="hint">ستسمع نغمة وتضيء الإشارة الخضراء عند البدء.</p></div>`; }
     if($('#lrEnd', box)) $('#lrEnd', box).hidden = s !== 'on';
     drawBar();
@@ -112,10 +116,11 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     const s = st(), bar = $('#lrBar', box);
     if(role === 'teacher'){
       bar.innerHTML = s === 'done' ? `<span class="hint">انتهى البث${L.recording ? ' · يُرفع التسجيل إلى مكتبة متدربيك' : ''}.</span>`
-        : !screen ? `<button class="btn pri lr-go" id="lrShare">${ic('monitor')} مشاركة الشاشة وبدء البث</button>`
+        : !screen ? (canScreen() ? `<button class="btn pri lr-go" id="lrShare">${ic('monitor')} مشاركة الشاشة وبدء البث</button>`
+          : `<button class="btn pri lr-go" id="lrCamGo">${ic('cam')} بدء البث بالكاميرا</button><span class="hint">مشاركة الشاشة تحتاج حاسبًا بمتصفح Chrome أو Edge</span>`)
         : `<button class="btn ${micOn ? '' : 'danger soft'}" id="lrMic" aria-pressed="${micOn}">${ic(micOn ? 'mic' : 'micoff')} ${micOn ? 'المايك يعمل' : 'المايك مغلق'}</button>
            <button class="btn ${camOn && cam ? '' : 'soft'}" id="lrCamB" aria-pressed="${camOn && !!cam}" ${cam ? '' : 'disabled'}>${ic('cam')} ${cam ? (camOn ? 'الكاميرا تعمل' : 'الكاميرا مغلقة') : 'لا كاميرا'}</button>
-           <button class="btn" id="lrReshare">${ic('refresh')} تغيير الشاشة</button>
+           ${camMode ? '' : `<button class="btn" id="lrReshare">${ic('refresh')} تغيير الشاشة</button>`}
            <span class="lr-rec" id="lrRec">${L.recording ? '● يُسجَّل' : 'بلا تسجيل'}</span>`;
     } else {
       bar.innerHTML = s !== 'on' ? '' : `<button class="btn ${handUp ? 'pri' : ''}" id="lrHand" aria-pressed="${handUp}">${ic('hand')} ${handUp ? 'أنزل يدك' : 'ارفع يدك'}</button>
@@ -128,6 +133,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     const b = id => $('#' + id, box);
     if(b('lrShare')) b('lrShare').onclick = () => startShare();
     if(b('lrReshare')) b('lrReshare').onclick = () => startShare(true);
+    if(b('lrCamGo')) b('lrCamGo').onclick = () => startShare(false, true);
     if(b('lrMic')) b('lrMic').onclick = () => { micOn = !micOn; mic?.getAudioTracks().forEach(t => t.enabled = micOn); drawBar(); };
     if(b('lrCamB')) b('lrCamB').onclick = () => { camOn = !camOn; cam?.getVideoTracks().forEach(t => t.enabled = camOn); $('#lrPip', box).classList.toggle('off', !camOn); drawBar(); };
     if(b('lrHand')) b('lrHand').onclick = async () => { try { await store.liveSend(L.id, handUp ? 'unhand' : 'hand'); handUp = !handUp; drawBar(); } catch(e){ toast(e.message); } };
@@ -139,24 +145,37 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
   }
 
   /* ---------- المدرب: مشاركة الشاشة = بدء البث ---------- */
+  function fakeScreen(){ try { return store.liveMode() === 'local' && localStorage.getItem('sama_fake_screen') === '1'; } catch(e){ return false; } }
+  function canScreen(){ return fakeScreen() || !!navigator.mediaDevices?.getDisplayMedia; }
   async function getScreen(){
-    let fake = false; try { fake = store.liveMode() === 'local' && localStorage.getItem('sama_fake_screen') === '1'; } catch(e){}
+    const fake = fakeScreen();
     if(fake){ const c = document.createElement('canvas'); c.width = 640; c.height = 360; const g = c.getContext('2d'); let n = 0;
       const draw = () => { g.fillStyle = '#0f766e'; g.fillRect(0, 0, 640, 360); g.fillStyle = '#fff'; g.font = '32px sans-serif'; g.fillText('شاشة تجريبية ' + (n++), 180, 190); };
       draw(); setInterval(draw, 500); return c.captureStream(5); }
+    if(!navigator.mediaDevices?.getDisplayMedia){ const e = new Error('هذا الجهاز لا يدعم مشاركة الشاشة؛ استخدم حاسبًا بمتصفح Chrome أو Edge'); e.name = 'NoScreen'; throw e; }
     return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { ideal: 1920 } }, audio: true });
   }
-  async function startShare(again){
-    const b = $('#lrShare', box) || $('#lrReshare', box); if(b){ b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+  async function startShare(again, camOnly){
+    const b = $('#lrShare', box) || $('#lrCamGo', box) || $('#lrReshare', box); if(b){ b.disabled = true; b.setAttribute('aria-busy', 'true'); }
     let s;
-    try { s = await getScreen(); }
-    catch(e){ if(b){ b.disabled = false; b.removeAttribute('aria-busy'); } toast(e.name === 'NotAllowedError' ? 'لم تُشارَك الشاشة، فلم يبدأ البث' : 'تعذّرت مشاركة الشاشة: ' + e.message); return; }
-    if(!again){
+    if(camOnly){
+      /* جهاز بلا مشاركة شاشة (iPad/iPhone): الكاميرا هي الصورة الرئيسية والمايك صوتها */
+      try { const u = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: 15 } });
+        s = new MediaStream(u.getVideoTracks()); mic = new MediaStream(u.getAudioTracks()); cam = null; }
+      catch(e){ if(b){ b.disabled = false; b.removeAttribute('aria-busy'); } toast(e.name === 'NotAllowedError' ? 'اسمح للمتصفح باستخدام الكاميرا والمايك ثم أعد المحاولة' : 'تعذّر تشغيل الكاميرا: ' + e.message); return; }
+      camMode = true;
+    } else {
+      try { s = await getScreen(); }
+      catch(e){ if(b){ b.disabled = false; b.removeAttribute('aria-busy'); } toast(e.name === 'NotAllowedError' ? 'لم تُشارَك الشاشة، فلم يبدأ البث' : e.name === 'NoScreen' ? e.message : 'تعذّرت مشاركة الشاشة: ' + e.message); showWait(); return; }
+    }
+    if(!again && !camOnly){
       try { const u = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: 15 } });
         mic = new MediaStream(u.getAudioTracks()); cam = u.getVideoTracks().length ? new MediaStream(u.getVideoTracks()) : null; }
       catch(e){ try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch(x){ mic = null; } cam = null; }
+    }
+    if(!again){
       try { await store.teacherLive(L.id, 'start'); }
-      catch(e){ s.getTracks().forEach(t => t.stop()); [mic, cam].forEach(x => x?.getTracks().forEach(t => t.stop())); mic = cam = null; if(b){ b.disabled = false; b.removeAttribute('aria-busy'); } toast(e.message); return; }
+      catch(e){ s.getTracks().forEach(t => t.stop()); [mic, cam].forEach(x => x?.getTracks().forEach(t => t.stop())); mic = cam = null; camMode = false; if(b){ b.disabled = false; b.removeAttribute('aria-busy'); } toast(e.message); return; }
       L.live_started_at = L.live_started_at || new Date().toISOString(); startedAt = Date.parse(L.live_started_at);
     } else screen?.getTracks().forEach(t => t.stop());
     screen = s;
@@ -165,10 +184,11 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     s.getVideoTracks()[0]?.addEventListener('ended', () => { if(st() === 'on') toast('توقفت مشاركة الشاشة. اضغط «تغيير الشاشة» لاستئنافها، أو «إنهاء البث».'); });
     try { await media.publish({ screen: s, cam, mic }); } catch(e){ toast('تعذّر إرسال البث: ' + e.message); }
     if(!again && L.recording && window.MediaRecorder){
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      rec = createRecorder({ video: s, audioCtx, partSec: PART_SECONDS, upload: (i, blob, sec) => store.liveUploadPart(L.id, i, blob, sec),
-        onState: x => { const r = $('#lrRec', box); if(r && x.failed) r.textContent = `● يُسجَّل · تعذّر رفع ${fmtNum(x.failed)}`; } });
-      rec.addAudio(mic); rec.addAudio(s); rec.start();
+      if(!MediaRecorder.isTypeSupported?.('video/webm')) toast('هذا المتصفح لا يدعم تسجيل البث؛ البث يعمل دون تسجيل. للتسجيل استخدم Chrome أو Edge على حاسب.');
+      else try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        rec = createRecorder({ video: s, audioCtx, partSec: PART_SECONDS, upload: (i, blob, sec) => store.liveUploadPart(L.id, i, blob, sec),
+          onState: x => { const r = $('#lrRec', box); if(r && x.failed) r.textContent = `● يُسجَّل · تعذّر رفع ${fmtNum(x.failed)}`; } });
+        rec.addAudio(mic); rec.addAudio(s); rec.start(); } catch(e){ rec = null; toast('تعذّر بدء التسجيل؛ البث مستمر دون تسجيل.'); }
     } else if(again && rec){ toast('ملاحظة: التسجيل يكمل بالشاشة الأولى حتى نهاية الجزء الحالي.'); }
     showWait(); refresh();
   }

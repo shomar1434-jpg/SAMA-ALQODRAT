@@ -122,7 +122,7 @@ h1,h2,h3{margin:0;font-weight:600}
 .pill.early{background:var(--early-tint);color:var(--early-ink)}
 .pill.g{background:var(--surface-sunken);color:var(--ink-muted)}
 .toast{position:fixed;top:78px;left:50%;transform:translate(-50%,-12px);display:inline-flex;align-items:center;gap:10px;padding:10px 18px 10px 12px;border-radius:var(--radius-pill);
-  background:linear-gradient(135deg,#0D2F33,#12444A);color:#EAF6F4;font-weight:500;z-index:100;box-shadow:var(--shadow-lift);opacity:0;transition:opacity 200ms var(--ease-exit),transform 200ms var(--ease-exit);pointer-events:none}
+  background:linear-gradient(135deg,#0D2F33,#12444A);color:#EAF6F4;font-weight:500;z-index:1300;box-shadow:var(--shadow-lift);opacity:0;transition:opacity 200ms var(--ease-exit),transform 200ms var(--ease-exit);pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0);transition:opacity 350ms var(--ease),transform 350ms var(--ease)}
 .toast .ti{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--glow);color:#fff}
 .toast .ti .ic{width:16px;height:16px}
@@ -1846,7 +1846,7 @@ body.lr-lock{overflow:hidden}
 .lr-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:rgba(255,255,255,.06);border-radius:10px;padding:6px 10px}
 .lr-acts{display:flex;gap:6px;flex-wrap:wrap}.lr-mics{margin-bottom:8px}
 .lr-bar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid rgba(255,255,255,.1);background:#0b1514}
-.lr-bar:empty{display:none}.lr-go{font-size:1.05em;min-height:52px!important;padding-inline:22px}
+.lr-bar:empty{display:none}.lr-bar .hint{color:#a7c4bf;font-size:.9em}.lr-go{font-size:1.05em;min-height:52px!important;padding-inline:22px}
 .lr-reacts{display:flex;gap:4px;flex-wrap:wrap}.lr-e{min-width:44px;font-size:20px;padding:0 6px}
 .lr-rec{font-size:.88em;color:#fca5a5}
 @media (max-width:760px){.lr-body{flex-direction:column}.lr-stage{flex:0 0 auto;aspect-ratio:16/9;width:100%}.lr-side{width:100%;max-width:none;flex:1;border-inline-start:0;border-top:1px solid rgba(255,255,255,.1)}.lr-title b{max-width:50vw}}

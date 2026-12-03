@@ -101,6 +101,19 @@ await tp.click('[data-lvplay]'); await tp.waitForSelector('.lv-rec video', { tim
 ok(/^blob:/.test(await tp.getAttribute('.lv-rec video', 'src') || ''), 'تشغيل التسجيل');
 await sp.click('#lrClose'); await sp.waitForTimeout(400);
 ok(!(await sp.$('.live-banner')), 'لا إشارة خضراء بعد الانتهاء');
+// جهاز بلا مشاركة شاشة (مثل iPad/iPhone): رسالة واضحة، والبث بالكاميرا بديلًا، والتنبيه فوق القاعة
+{ const ip = await ctx.newPage(); ip.on('pageerror', e => errs.push(e.message)); ip.on('dialog', d => d.accept());
+  await ip.addInitScript(() => { try { delete MediaDevices.prototype.getDisplayMedia; } catch(e){} try { localStorage.setItem('sama_fake_screen', '0'); } catch(e){} });
+  await login(ip, 'teacher', T.phone); await ip.click('[data-tt="live"]'); await ip.waitForSelector('#lvF');
+  await ip.fill('#lv-t', 'بث من جهاز لوحي'); await ip.selectOption('#lv-s', 's:كمي'); await ip.fill('#lv-d', riy(Date.now() - 2 * 60000)); await ip.fill('#lv-m', '60'); await ip.click('#lvS'); await ip.waitForTimeout(700);
+  if (!(await ip.$('[data-lvroom]'))) { await ip.click('[data-tt="live"]'); await ip.waitForTimeout(400); }
+  const rooms = await ip.$$('[data-lvroom]'); await rooms[rooms.length - 1].click(); await ip.waitForSelector('#liveRoom');
+  ok(!!(await ip.$('#lrWait [data-noscreen]')) && !(await ip.$('#lrShare')) && !!(await ip.$('#lrCamGo')) && /حاسب/.test(await text(ip, '#lrWait')), 'جهاز بلا مشاركة شاشة: رسالة واضحة وزر البث بالكاميرا');
+  ok(await ip.evaluate(() => +getComputedStyle(document.querySelector('#toast')).zIndex > +getComputedStyle(document.querySelector('#liveRoom')).zIndex), 'رسائل التنبيه تظهر فوق القاعة');
+  await ip.click('#lrCamGo'); await ip.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'on', null, { timeout: 8000 }).then(() => ok(true, 'البث بالكاميرا يبدأ البث')).catch(() => ok(false, 'البث بالكاميرا يبدأ البث'));
+  ok(await ip.evaluate(() => !!document.querySelector('#lrScreen').srcObject && !document.querySelector('#lrReshare')), 'الكاميرا صورة البث الرئيسية');
+  await ip.click('#lrEnd'); await ip.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'done', null, { timeout: 8000 });
+  await ip.click('#lrClose'); await ip.waitForTimeout(1500); ok(!(await ip.$('#liveRoom')), 'زر الإغلاق يعمل'); await ip.close(); }
 ok(!errs.length, 'لا أخطاء' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close();
 if (failed()) process.exit(1);
