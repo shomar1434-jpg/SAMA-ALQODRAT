@@ -39,13 +39,14 @@ export function checkLecture(f, teacher, cohortIds = []){
   const yt = ytId(f.youtube); if(yt === null) throw new Error('رابط يوتيوب غير صحيح');
   const subject = f.cohort_id ? null : String(f.subject || ''), cohort_id = f.cohort_id || null;
   if(cohort_id ? !cohortIds.includes(cohort_id) : !(teacher.subjects || []).includes(subject)) throw new Error('المقرر أو الدفعة خارج نطاقك');
-  return { title, minutes, starts_at:new Date(t).toISOString(), youtube_id:yt || '', subject, cohort_id, recording:f.recording !== false && f.recording !== 'false' };
+  return { title, minutes, starts_at:new Date(t).toISOString(), youtube_id:yt || '', subject, cohort_id, recording:f.recording !== false && f.recording !== 'false', test_only:f.test_only === true };
 }
 /* محاضرات المتدرب (محليًا ↔ portal_data): مقرر من اشتراك قائم في قسمه، أو دفعة مسجّل فيها */
 export function lecturesForTrainees(D, ids, now = Date.now()){
   const subs = (D.subscriptions || []).filter(s => ids.includes(s.trainee_id) && ['pending', 'active'].includes(s.status));
   const cids = (D.enrollments || []).filter(e => ids.includes(e.trainee_id) && e.status !== 'ملغى').map(e => e.cohort_id);
-  return (D.lectures || []).filter(l => l.status !== 'cancelled' && (l.cohort_id ? cids.includes(l.cohort_id) : subs.some(s => s.section === l.section && (s.subjects || []).includes(l.subject))))
+  const test = (D.trainees || []).some(t => ids.includes(t.id) && t.is_test);   // «بث تجريبي» لا يظهر لمتدرب حقيقي (الخطوة CI)
+  return (D.lectures || []).filter(l => l.status !== 'cancelled' && (!l.test_only || test) && (l.cohort_id ? cids.includes(l.cohort_id) : subs.some(s => s.section === l.section && (s.subjects || []).includes(l.subject))))
     .map(l => lecturePublic(l, now, D.lecture_parts || []));
 }
 

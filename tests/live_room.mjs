@@ -2,7 +2,8 @@
 // وفتح المايك من المدرب، والإنهاء والتسجيل؛ وقسم آخر لا يرى البث. (الوضع التجريبي: لسانان في المتصفح نفسه)
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
-import { liveState, canStart, clampPip, raisedHands, cleanChat, liveStartNotes, micAllowed } from '../src/live_logic.js';
+import { liveState, canStart, clampPip, raisedHands, cleanChat, liveStartNotes, micAllowed, lectureTrainees } from '../src/live_logic.js';
+import { lecturesForTrainees } from '../src/studio_logic.js';
 const { server, origin: U } = serveDist();
 const { ok, failed } = reporter();
 
@@ -14,6 +15,9 @@ const p = clampPip({ x: 5, y: -2, w: 0.9 }); ok(p.w === 0.45 && Math.abs(p.x - 0
 ok(raisedHands([{ kind: 'hand', trainee_id: 'a', name: 'أ', at: '1' }, { kind: 'hand', trainee_id: 'b', name: 'ب', at: '2' }, { kind: 'lower', data: { trainee_id: 'a' } }, { kind: 'unhand', trainee_id: 'b' }, { kind: 'hand', trainee_id: 'b', name: 'ب', at: '3' }]).map(h => h.trainee_id).join() === 'b', 'الأيدي المرفوعة من آخر حدث');
 let bad = false; try { cleanChat('   '); } catch (e) { bad = true; } ok(bad && cleanChat(' مرحبا ') === 'مرحبا', 'تنظيف المحادثة');
 ok(liveStartNotes(L(0), [{ id: 't1' }])[0].dedupe_key === 'liveon:l1:t1', 'إشعار البدء بمفتاح فريد');
+{ const DD = { trainees: [{ id: 'r', is_test: false }, { id: 'x', is_test: true }], subscriptions: [{ trainee_id: 'r', status: 'active', section: 'boys', subjects: ['كمي'] }, { trainee_id: 'x', status: 'active', section: 'boys', subjects: ['كمي'] }],
+    lectures: [{ id: 'z', section: 'boys', subject: 'كمي', status: 'scheduled', starts_at: new Date().toISOString(), minutes: 60, test_only: true }] };
+  ok(lectureTrainees(DD, DD.lectures[0]).map(t => t.id).join() === 'x' && !lecturesForTrainees(DD, ['r']).length && lecturesForTrainees(DD, ['x']).length === 1, 'البث التجريبي للحسابات التجريبية وحدها'); }
 ok(micAllowed({ mics_open: false }, [{ trainee_id: 'a', allowed: true }], 'a') && !micAllowed({ mics_open: false }, [], 'a') && micAllowed({ mics_open: true }, [], 'z'), 'إذن المايك');
 
 const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });

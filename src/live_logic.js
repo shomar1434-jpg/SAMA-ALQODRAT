@@ -59,9 +59,10 @@ export function liveStartNotes(l, trainees, now = Date.now()){
 }
 /* المتدربون في نطاق المحاضرة (محليًا ↔ live_role): اشتراك قائم في القسم والمقرر، أو تسجيل في الدفعة */
 export function lectureTrainees(D, l){
-  if(l.cohort_id) return (D.enrollments || []).filter(e => e.cohort_id === l.cohort_id && e.status !== 'ملغى').map(e => (D.trainees || []).find(t => t.id === e.trainee_id)).filter(Boolean);
+  const ok = t => !l.test_only || t.is_test;   // «بث تجريبي» (الخطوة CI): الحسابات التجريبية وحدها
+  if(l.cohort_id) return (D.enrollments || []).filter(e => e.cohort_id === l.cohort_id && e.status !== 'ملغى').map(e => (D.trainees || []).find(t => t.id === e.trainee_id)).filter(t => t && ok(t));
   const ids = new Set((D.subscriptions || []).filter(s => ['pending', 'active'].includes(s.status) && s.section === l.section && (s.subjects || []).includes(l.subject)).map(s => s.trainee_id));
-  return (D.trainees || []).filter(t => ids.has(t.id));
+  return (D.trainees || []).filter(t => ids.has(t.id) && ok(t));
 }
 /* المتبقي حتى البداية بنص قصير */
 export function untilTxt(l, now = Date.now()){
