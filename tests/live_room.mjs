@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
 import { liveState, canStart, clampPip, raisedHands, cleanChat, liveStartNotes, micAllowed, lectureTrainees } from '../src/live_logic.js';
-import { lecturesForTrainees } from '../src/studio_logic.js';
+import { lecturesForTrainees, pkgLectures } from '../src/studio_logic.js';
 const { server, origin: U } = serveDist();
 const { ok, failed } = reporter();
 
@@ -18,6 +18,16 @@ ok(liveStartNotes(L(0), [{ id: 't1' }])[0].dedupe_key === 'liveon:l1:t1', 'إش�
 { const DD = { trainees: [{ id: 'r', is_test: false }, { id: 'x', is_test: true }], subscriptions: [{ trainee_id: 'r', status: 'active', section: 'boys', subjects: ['كمي'] }, { trainee_id: 'x', status: 'active', section: 'boys', subjects: ['كمي'] }],
     lectures: [{ id: 'z', section: 'boys', subject: 'كمي', status: 'scheduled', starts_at: new Date().toISOString(), minutes: 60, test_only: true }] };
   ok(lectureTrainees(DD, DD.lectures[0]).map(t => t.id).join() === 'x' && !lecturesForTrainees(DD, ['r']).length && lecturesForTrainees(DD, ['x']).length === 1, 'البث التجريبي للحسابات التجريبية وحدها'); }
+{ // جلسات الباقات في قاعة كل مدرب (الخطوة CN)
+  const ses = (D, sec, d) => (sec === 'boys' && d === '2026-12-05') ? { start:'16:30', end:'18:30' } : (sec === 'girls' && d === '2026-12-05') ? { start:'18:30', end:'20:30' } : null;
+  const DT = { teachers:[{ id:'a', section:'boys', subjects:['كمي'] }, { id:'b', section:'girls', subjects:['لفظي'] }, { id:'c', section:'boys', subjects:['لفظي'], active:false }], lectures:[] };
+  const P = pkgLectures(DT, '2026-12-05', 3, ses);
+  ok(P.add.length === 2 && P.add.find(l => l.teacher_id === 'a').minutes === 120 && P.add.find(l => l.teacher_id === 'a').starts_at === '2026-12-05T13:30:00.000Z' && P.add.find(l => l.teacher_id === 'b').title === 'جلسة لفظي · البنات', 'جلسات الباقات تُجدول لكل مدرب نشط في جلسة قسمه');
+  DT.lectures = P.add.map((l, i) => ({ id:'x' + i, ...l }));
+  ok(!pkgLectures(DT, '2026-12-05', 3, ses).add.length, 'لا تتكرر');
+  const U2 = pkgLectures(DT, '2026-12-05', 3, () => null).update;
+  ok(U2.length === 2 && U2.every(u => u.status === 'cancelled'), 'الجلسة الملغاة تُلغى محاضرتها');
+  DT.lectures[0].live_started_at = 'x'; ok(pkgLectures(DT, '2026-12-05', 3, () => null).update.length === 1, 'ما بدأ بثه لا يتغير'); }
 ok(micAllowed({ mics_open: false }, [{ trainee_id: 'a', allowed: true }], 'a') && !micAllowed({ mics_open: false }, [], 'a') && micAllowed({ mics_open: true }, [], 'z'), 'إذن المايك');
 
 const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
@@ -47,13 +57,23 @@ if (!(await tp.$('[data-lvroom]'))) { await tp.click('[data-tt="live"]'); await 
 ok(!!(await tp.$('.lv-inroom [data-lvroom]')) && /جاهزة للبث/.test(await text(tp, '.lv-inroom')), 'المحاضرة جاهزة للبث في قاعة المدرب');
 const lec = (await data()).lectures.find(l => l.title === 'شرح النسبة مباشرة');
 
+// «البث التجريبي» (الخطوة CO): تجربة المايك والكاميرا محليًا، لا تُنشئ بثًا ولا تشعر أحدًا
+{ const nBefore = (await data()).notifications.filter(n => n.kind === 'live_on').length;
+  ok(!!(await tp.$('#lvCheck')), 'زر «البث التجريبي» في قاعتي');
+  await tp.click('#lvCheck'); await tp.waitForSelector('#devCheck');
+  await tp.waitForFunction(() => { const v = document.querySelector('#dcVid'); return v && v.srcObject && v.videoWidth > 0; }, null, { timeout: 8000 }).then(() => ok(true, 'معاينة الكاميرا')).catch(() => ok(false, 'معاينة الكاميرا'));
+  ok(await tp.$$eval('#dcCamSel option', o => o.length) >= 1 && await tp.$$eval('#dcMicSel option', o => o.length) >= 1, 'اختيار الكاميرا والمايك');
+  ok(/الكاميرا تعمل/.test(await text(tp, '#dcRes')), 'نتيجة الفحص');
+  await tp.click('#dcClose'); await tp.waitForTimeout(200);
+  ok(!(await tp.$('#devCheck')) && (await data()).notifications.filter(n => n.kind === 'live_on').length === nBefore && !(await data()).lectures.some(l => l.live_started_at && l.title === 'شرح النسبة مباشرة'), 'لا بث ولا تنبيه من التجربة'); }
+
 // المتدرب قبل البدء: لا إشارة خضراء، وانتظار
 await login(sp, 'student', st.phone);
 ok(!(await sp.$('.live-banner')), 'لا إشارة خضراء قبل البدء');
 
 // المدرب يدخل القاعة ويشارك الشاشة = بدء البث
 await tp.click('[data-lvroom]'); await tp.waitForSelector('#liveRoom');
-ok(/مشاركة الشاشة وبدء البث/.test(await text(tp, '#lrBar')) && (await tp.getAttribute('#liveRoom', 'data-state')) === 'idle', 'زر مشاركة الشاشة قبل البدء');
+ok(!!(await tp.$('#lrCheck')) && /مشاركة الشاشة وبدء البث/.test(await text(tp, '#lrBar')) && (await tp.getAttribute('#liveRoom', 'data-state')) === 'idle', 'زر مشاركة الشاشة قبل البدء');
 await tp.click('#lrShare'); await tp.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'on', null, { timeout: 8000 });
 D = await data();
 const L1 = D.lectures.find(l => l.id === lec.id);

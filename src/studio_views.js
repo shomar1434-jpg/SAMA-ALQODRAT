@@ -9,6 +9,7 @@ import { setBusy } from './features.js';
 import { SECTIONS } from './qudurat.js';
 import { LEC_STATE, LEC_TONE, LEC_MIN, LIVE_EARLY_MIN, embedUrl, lectureState, ytId, DOW_TXT, channelLiveEmbed } from './studio_logic.js';
 import { liveState, canStart, untilTxt, LIVE_TXT } from './live_logic.js';
+import { openDeviceCheck } from './live_check.js';
 import { openRoom, playParts, partsTime } from './live_room.js';
 
 /* توقيت الرياض: الإدخال datetime-local يُفهم بتوقيت الرياض، والعرض كذلك */
@@ -34,7 +35,7 @@ export function teacherLive(D, reload){
   /* حذف البث (الخطوة CM): بث داخلي انتهى، أو بث تجريبي لم يبدأ */
   const delOk = l => !l.youtube_id && ((l.live_started_at && l.live_ended_at) || (l.test_only && !l.live_started_at));
   const row = l => { const st = lectureState(l, now);
-    return `<li class="lv-row" data-lr="${l.id}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b> <span class="pill dot ${LEC_TONE[st]}">${LEC_STATE[st]}</span>${l.test_only ? ' <span class="pill warn">بث تجريبي</span>' : ''}${!l.youtube_id && st !== 'cancelled' ? ' <span class="pill warn">بلا رابط يوتيوب</span>' : ''}
+    return `<li class="lv-row" data-lr="${l.id}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b> <span class="pill dot ${LEC_TONE[st]}">${LEC_STATE[st]}</span>${l.test_only ? ' <span class="pill warn">للحسابات التجريبية</span>' : ''}
       <div class="hint">${esc(scopeOf(D, l))} · ${when(l)}${st === 'ended' ? ` · ${l.recording ? 'التسجيل متاح لمتدربيك' : 'التسجيل غير متاح'}` : ''}</div></div>
       <div class="lv-btns">${st !== 'cancelled' ? `<button class="btn sm" data-le="${l.id}">${ic('edit')} تعديل</button>` : ''}${st === 'live' ? `<button class="btn sm" data-ls="${l.id}:ended">${ic('check')} إنهاء البث</button>` : ''}${st === 'upcoming' ? `<button class="btn sm danger soft" data-ls="${l.id}:cancelled">${ic('x')} إلغاء</button>` : ''}${delOk(l) ? `<button class="btn sm danger soft" data-lvdel="${l.id}">${ic('trash')} حذف البث</button>` : ''}</div></li>`; };
   const form = (l = {}) => `<form class="card pad rv" id="lvF" novalidate><h3 class="ctitle">${ic('tv')}${l.id ? 'تعديل محاضرة' : 'محاضرة إضافية خارج الجدول'}</h3>
@@ -44,7 +45,7 @@ export function teacherLive(D, reload){
       <div class="field"><label for="lv-m">المدة بالدقائق</label><input class="inp num" type="number" id="lv-m" min="${LEC_MIN[0]}" max="${LEC_MIN[1]}" value="${l.minutes || 60}" inputmode="numeric"></div>
       <div class="field"><label for="lv-y">رابط البث على يوتيوب</label><input class="inp" id="lv-y" dir="ltr" placeholder="https://youtube.com/live/…" value="${l.youtube_id ? 'https://youtube.com/live/' + l.youtube_id : ''}"><span class="hint">يمكن إضافته لاحقًا قبل البث.</span></div>
       <label class="check" style="grid-column:1/-1"><input type="checkbox" id="lv-r" ${l.recording === false ? '' : 'checked'}><span>إتاحة التسجيل لمتدربيك بعد انتهاء البث (مكتبة المحاضرات)</span></label>
-      <label class="check" style="grid-column:1/-1"><input type="checkbox" id="lv-tst" ${l.test_only ? 'checked' : ''} ${l.live_started_at ? 'disabled' : ''}><span><b>بث تجريبي:</b> للحسابات التجريبية فقط، فلا يصل إشعاره ولا يظهر لأي متدرب حقيقي</span></label></div>
+      <label class="check" style="grid-column:1/-1"><input type="checkbox" id="lv-tst" ${l.test_only ? 'checked' : ''} ${l.live_started_at ? 'disabled' : ''}><span><b>للحسابات التجريبية فقط:</b> لا يصل إشعاره ولا يظهر لأي متدرب حقيقي</span></label></div>
       <div class="errtxt" id="lvE" role="alert"></div>
       <div class="row-actions">${l.id ? `<button type="button" class="btn" id="lvX">إلغاء التعديل</button>` : '<span></span>'}<button class="btn pri" id="lvS" data-id="${l.id || ''}">${ic('check')} حفظ</button></div></form>`;
   const SL = D.slots || [];
@@ -56,8 +57,8 @@ export function teacherLive(D, reload){
   const inner = L.filter(l => l.status !== 'cancelled' && !l.youtube_id && !l.live_ended_at), canNow = inner.filter(l => liveState(l) === 'on' || canStart(l, now));
   const nextL = inner.filter(l => Date.parse(l.starts_at) > now && !canNow.includes(l)).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
   const myParts = D.lecture_parts || [], recs = L.filter(l => myParts.some(p => p.lecture_id === l.id)).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
-  const inroom = `<div class="card pad rv lv-inroom"><h3 class="ctitle">${ic('tv')}قاعتي للبث المباشر</h3>
-      ${canNow.length ? `<ul class="lv-list">${canNow.map(l => `<li class="lv-row"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b>${l.test_only ? ' <span class="pill warn">بث تجريبي</span>' : ''} <span class="pill dot ${liveState(l) === 'on' ? 'ok' : 'info'}">${liveState(l) === 'on' ? LIVE_TXT.on : 'جاهزة للبث'}</span><div class="hint">${esc(scopeOf(D, l))} · ${when(l)}</div></div>
+  const inroom = `<div class="card pad rv lv-inroom"><div class="lv-inroom-h"><h3 class="ctitle">${ic('tv')}قاعتي للبث المباشر</h3><button class="btn sm" id="lvCheck" title="تجربة المايك والكاميرا على جهازك؛ لا يصل لأي متدرب">${ic('mic')} البث التجريبي</button></div>
+      ${canNow.length ? `<ul class="lv-list">${canNow.map(l => `<li class="lv-row"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b>${l.test_only ? ' <span class="pill warn">للحسابات التجريبية</span>' : ''} <span class="pill dot ${liveState(l) === 'on' ? 'ok' : 'info'}">${liveState(l) === 'on' ? LIVE_TXT.on : 'جاهزة للبث'}</span><div class="hint">${esc(scopeOf(D, l))} · ${when(l)}</div></div>
         <div class="lv-btns"><button class="btn pri" data-lvroom="${l.id}">${ic('monitor')} ${liveState(l) === 'on' ? 'العودة إلى القاعة' : 'دخول القاعة'}</button></div></li>`).join('')}</ul>
         <p class="hint" style="margin:8px 0 0">البث اختياري. داخل القاعة اضغط «مشاركة الشاشة وبدء البث»: لحظتها يصل التنبيه لمتدربيك وتضيء الإشارة الخضراء عندهم.</p>`
       : `<p class="hint" style="margin:0">${nextL ? `محاضرتك القادمة «${esc(nextL.title)}» ${untilTxt(nextL, now)}. تفتح القاعة قبل الموعد بربع ساعة.` : 'لا محاضرات قادمة في جدولك.'}</p>`}
@@ -85,6 +86,7 @@ export function teacherLive(D, reload){
           toast('حُفظت المحاضرة'); reload(); } catch(x){ setBusy(b, false); E.textContent = x.message; } }; };
     wire();
     $$('[data-le]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.le); $('#lvF').outerHTML = form(l); wire(); $('#lvF').scrollIntoView({ behavior:'smooth', block:'start' }); });
+    if($('#lvCheck')) $('#lvCheck').onclick = () => openDeviceCheck();
     $$('[data-lvroom]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.lvroom); if(l) openRoom(Store, l, 'teacher', { onClose: reload }); });
     $$('[data-lvplay]').forEach(b => b.onclick = () => { const el = $('#lvRec-' + b.dataset.lvplay); if(el.innerHTML){ el.innerHTML = ''; return; } playParts(Store, el, (D.lecture_parts || []).filter(p => p.lecture_id === b.dataset.lvplay).sort((a, c) => a.idx - c.idx)); });
     $$('[data-lvdel]').forEach(b => b.onclick = async () => {

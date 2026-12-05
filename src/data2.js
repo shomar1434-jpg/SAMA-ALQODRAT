@@ -10,7 +10,7 @@ import { rolesOfPhone, normPhone, makeNotification, ROLE_TXT } from './portal_lo
 import { makeReport, isPastReportTime } from './report_logic.js';
 import { buildInvoice, validReceipt } from './invoice_logic.js';
 import { PUB_STATES } from './courses.js';
-import { checkLecture, lecturesForTrainees, ytId, checkSlot, slotLectures, assignVideos, zoomOk, channelOk } from './studio_logic.js';
+import { checkLecture, lecturesForTrainees, ytId, checkSlot, slotLectures, pkgLectures, assignVideos, zoomOk, channelOk } from './studio_logic.js';
 import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber, r2 } from './billing_logic.js';
 import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
@@ -762,7 +762,9 @@ export const LocalStore = {
       const mine=new Set((D.lectures||[]).filter(l=>l.teacher_id===me?.id).map(l=>l.id)); out.lecture_parts=(D.lecture_parts||[]).filter(p=>mine.has(p.lecture_id)); }
     else { out.yt_channel=D.settings?.yt_channel_id||''; if(Array.isArray(out.teachers)) out.teachers=out.teachers.map(({zoom_url, yt_tag, ...t})=>t); }
     return out; },
-  ensureLectures(){ const D=this.data; D.lectures=D.lectures||[]; slotLectures(D, riyadhNow().date, 8, sessionOn).forEach(l=>D.lectures.push({id:uid(), ...l, created_at:new Date().toISOString(), updated_at:new Date().toISOString()})); },
+  ensureLectures(){ const D=this.data; D.lectures=D.lectures||[]; slotLectures(D, riyadhNow().date, 8, sessionOn).forEach(l=>D.lectures.push({id:uid(), ...l, created_at:new Date().toISOString(), updated_at:new Date().toISOString()}));
+    const P=pkgLectures(D, riyadhNow().date, 8, sessionOn); P.add.forEach(l=>D.lectures.push({id:uid(), ...l, created_at:new Date().toISOString(), updated_at:new Date().toISOString()}));
+    P.update.forEach(u=>{ const l=D.lectures.find(x=>x.id===u.id); if(l) Object.assign(l, u, {updated_at:new Date().toISOString()}); }); },
   _assignVideos(){ const D=this.data; assignVideos(D.lectures||[], D.yt_videos||[], D.teachers||[]).forEach(({video_id, lecture_id})=>{ const l=D.lectures.find(x=>x.id===lecture_id), v=D.yt_videos.find(x=>x.video_id===video_id); l.youtube_id=video_id; v.lecture_id=lecture_id; }); },
   async adminStudio(){ const D=this.data; this.ensureLectures(); this.save();
     return { linked:false, local:true, channel_id:D.settings?.yt_channel_id||'', channel_title:D.settings?.yt_channel_title||'', synced_at:D.settings?.yt_synced_at||null, slots:(D.lecture_slots||[]).slice(),
@@ -1076,7 +1078,7 @@ export const LocalStore = {
     const m=(typeof window!=='undefined'&&window.__samaLiveBlobs)||{}; (D.lecture_parts||[]).filter(p=>p.lecture_id===id).forEach(p=>{ delete m[p.path]; });
     D.notifications=(D.notifications||[]).filter(n=>!String(n.dedupe_key||'').startsWith('liveon:'+id+':'));
     for(const k of ['lecture_parts','live_events','live_mics','live_media','live_presence']) D[k]=(D[k]||[]).filter(x=>x.lecture_id!==id);
-    const kept=!!l.slot_id;
+    const kept=!!(l.slot_id||l.pkg_key);
     if(kept) Object.assign(l, {live_started_at:null, live_ended_at:null, mics_open:false, status:l.status==='ended'?'scheduled':l.status});
     else D.lectures=D.lectures.filter(x=>x.id!==id);
     this.audit('lectures.delete', id, {before:{title:l.title, kept}}); this.save(); return {ok:true, kept}; },

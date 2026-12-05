@@ -91,13 +91,36 @@ export function slotLectures(D, from, days = SLOT_AHEAD_DAYS, sessionOn = null){
   return out;
 }
 
+/* جلسات القدرات والتحصيلي في قاعة كل مدرب (الخطوة CN، طلب المالك 5 ديسمبر؛ ↔ ensure_pkg_lectures):
+   لكل مدرب نشط ولكل مقرر من مقرراته محاضرة في كل جلسة لقسمه (جدول الباقات sessionOn بالاستثناءات)، بموعدها ومدتها كاملة،
+   مفتاحها pkg_key = pkg:<مدرب>:<مقرر>:<تاريخ>. البث اختياري، ولا تنبيه إلا عند بدئه. ما لم يبدأ بثه يتبع الجدول:
+   الجلسة المنقولة يُحدَّث موعدها، والملغاة تُلغى محاضرتها. */
+export const PKG_SEC_TXT = { boys:'البنين', girls:'البنات' };
+export const pkgTitle = (subject, section) => `جلسة ${subject} · ${PKG_SEC_TXT[section] || ''}`;
+const hmMin = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); };
+export function pkgLectures(D, from, days = SLOT_AHEAD_DAYS, sessionOn){
+  const add = [], update = [], byKey = new Map((D.lectures || []).filter(l => l.pkg_key).map(l => [l.pkg_key, l]));
+  for(const t of (D.teachers || []).filter(x => x.active !== false && ['boys', 'girls'].includes(x.section))){
+    for(const sub of t.subjects || []){
+      for(let i = 0; i < days; i++){ const d = addD(from, i), key = `pkg:${t.id}:${sub}:${d}`, ses = sessionOn(D, t.section, d), have = byKey.get(key);
+        if(have){ if(have.live_started_at || have.status === 'ended') continue;
+          if(!ses){ if(have.status !== 'cancelled') update.push({ id:have.id, status:'cancelled' }); continue; }
+          const at = riyadhIso(d, ses.start), mins = hmMin(ses.end) - hmMin(ses.start);
+          if(have.starts_at !== at || have.minutes !== mins || have.status === 'cancelled') update.push({ id:have.id, starts_at:at, minutes:mins, status:'scheduled' });
+          continue; }
+        if(!ses) continue;
+        add.push({ pkg_key:key, teacher_id:t.id, section:t.section, subject:sub, cohort_id:null, title:pkgTitle(sub, t.section),
+          starts_at:riyadhIso(d, ses.start), minutes:hmMin(ses.end) - hmMin(ses.start), recording:true, youtube_id:'', status:'scheduled' }); } } }
+  return { add, update };
+}
+
 /* إسناد بثوث القناة إلى المحاضرات (↔ yt_assign): بث بدأ فعلًا بين (الموعد − 30 دقيقة) ونهاية المحاضرة؛
    عند تعدد المحاضرات المرشحة يُختار من يحمل عنوان البث وسمَ مدربها (teachers.yt_tag)، وإلا يُترك للإسناد اليدوي */
 export function assignVideos(lectures, videos, teachers = []){
   const res = [], used = new Set(lectures.filter(l => l.youtube_id).map(l => l.youtube_id)), taken = new Set();
   for(const v of [...videos].filter(v => v.actual_start && !v.lecture_id && !used.has(v.video_id)).sort((a, b) => a.actual_start.localeCompare(b.actual_start))){
     const t = Date.parse(v.actual_start);
-    const cand = lectures.filter(l => l.status !== 'cancelled' && !l.youtube_id && !taken.has(l.id) && t >= Date.parse(l.starts_at) - ASSIGN_EARLY_MIN * 60000 && t <= lectureEndMs(l));
+    const cand = lectures.filter(l => l.status !== 'cancelled' && !l.youtube_id && !l.pkg_key && !taken.has(l.id) && t >= Date.parse(l.starts_at) - ASSIGN_EARLY_MIN * 60000 && t <= lectureEndMs(l));
     const tag = l => (teachers.find(x => x.id === l.teacher_id)?.yt_tag || '').trim();
     const tagged = cand.filter(l => tag(l) && String(v.title || '').includes(tag(l)));
     const pick = tagged.length === 1 ? tagged[0] : cand.length === 1 ? cand[0] : null;
