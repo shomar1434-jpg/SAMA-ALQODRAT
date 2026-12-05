@@ -57,13 +57,23 @@ if (!(await tp.$('[data-lvroom]'))) { await tp.click('[data-tt="live"]'); await 
 ok(!!(await tp.$('.lv-inroom [data-lvroom]')) && /جاهزة للبث/.test(await text(tp, '.lv-inroom')), 'المحاضرة جاهزة للبث في قاعة المدرب');
 const lec = (await data()).lectures.find(l => l.title === 'شرح النسبة مباشرة');
 
+// «البث التجريبي» (الخطوة CO): تجربة المايك والكاميرا محليًا، لا تُنشئ بثًا ولا تشعر أحدًا
+{ const nBefore = (await data()).notifications.filter(n => n.kind === 'live_on').length;
+  ok(!!(await tp.$('#lvCheck')), 'زر «البث التجريبي» في قاعتي');
+  await tp.click('#lvCheck'); await tp.waitForSelector('#devCheck');
+  await tp.waitForFunction(() => { const v = document.querySelector('#dcVid'); return v && v.srcObject && v.videoWidth > 0; }, null, { timeout: 8000 }).then(() => ok(true, 'معاينة الكاميرا')).catch(() => ok(false, 'معاينة الكاميرا'));
+  ok(await tp.$$eval('#dcCamSel option', o => o.length) >= 1 && await tp.$$eval('#dcMicSel option', o => o.length) >= 1, 'اختيار الكاميرا والمايك');
+  ok(/الكاميرا تعمل/.test(await text(tp, '#dcRes')), 'نتيجة الفحص');
+  await tp.click('#dcClose'); await tp.waitForTimeout(200);
+  ok(!(await tp.$('#devCheck')) && (await data()).notifications.filter(n => n.kind === 'live_on').length === nBefore && !(await data()).lectures.some(l => l.live_started_at && l.title === 'شرح النسبة مباشرة'), 'لا بث ولا تنبيه من التجربة'); }
+
 // المتدرب قبل البدء: لا إشارة خضراء، وانتظار
 await login(sp, 'student', st.phone);
 ok(!(await sp.$('.live-banner')), 'لا إشارة خضراء قبل البدء');
 
 // المدرب يدخل القاعة ويشارك الشاشة = بدء البث
 await tp.click('[data-lvroom]'); await tp.waitForSelector('#liveRoom');
-ok(/مشاركة الشاشة وبدء البث/.test(await text(tp, '#lrBar')) && (await tp.getAttribute('#liveRoom', 'data-state')) === 'idle', 'زر مشاركة الشاشة قبل البدء');
+ok(!!(await tp.$('#lrCheck')) && /مشاركة الشاشة وبدء البث/.test(await text(tp, '#lrBar')) && (await tp.getAttribute('#liveRoom', 'data-state')) === 'idle', 'زر مشاركة الشاشة قبل البدء');
 await tp.click('#lrShare'); await tp.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'on', null, { timeout: 8000 });
 D = await data();
 const L1 = D.lectures.find(l => l.id === lec.id);

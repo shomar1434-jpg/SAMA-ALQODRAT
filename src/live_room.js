@@ -7,6 +7,7 @@ import { $, $$, esc, fmtNum } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { createMedia, createRecorder } from './live_media.js';
 import { createBoard } from './live_board.js';
+import { openDeviceCheck } from './live_check.js';
 import { liveState, clampPip, PIP_DEFAULT, REACTIONS, raisedHands, PART_SECONDS, untilTxt } from './live_logic.js';
 
 /* ======================= نغمة بدء البث ======================= */
@@ -119,7 +120,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     if(role === 'teacher'){
       bar.innerHTML = s === 'done' ? `<span class="hint">انتهى البث${L.recording ? ' · يُرفع التسجيل إلى مكتبة متدربيك' : ''}.</span><button class="btn sm danger soft" id="lrDel">${ic('trash')} حذف البث</button>`
         : !screen && board ? `<button class="btn pri lr-go" id="lrBoardStart">${ic('tv')} بدء البث الآن</button><button class="btn" id="lrPresent">${ic('expand')} وضع العرض</button><button class="btn" id="lrBoardX">إغلاق اللوحة</button>`
-        : !screen ? (canScreen() ? `<button class="btn pri lr-go" id="lrShare">${ic('monitor')} مشاركة الشاشة وبدء البث</button><button class="btn lr-go" id="lrBoardGo">${ic('edit')} لوحة الشرح</button>`
+        : !screen ? `<button class="btn" id="lrCheck" title="تجربة المايك والكاميرا على جهازك؛ لا يصل لأي متدرب">${ic('mic')} البث التجريبي</button>` + (canScreen() ? `<button class="btn pri lr-go" id="lrShare">${ic('monitor')} مشاركة الشاشة وبدء البث</button><button class="btn lr-go" id="lrBoardGo">${ic('edit')} لوحة الشرح</button>`
           : `<button class="btn pri lr-go" id="lrBoardGo">${ic('edit')} لوحة الشرح</button><button class="btn lr-go" id="lrCamGo">${ic('cam')} بدء البث بالكاميرا</button><span class="hint">مشاركة الشاشة تحتاج حاسبًا بمتصفح Chrome أو Edge</span>`)
         : `<button class="btn ${micOn ? '' : 'danger soft'}" id="lrMic" aria-pressed="${micOn}">${ic(micOn ? 'mic' : 'micoff')} ${micOn ? 'المايك يعمل' : 'المايك مغلق'}</button>
            <button class="btn ${camOn && camVid() ? '' : 'soft'}" id="lrCamB" aria-pressed="${camOn && !!camVid()}" ${camVid() ? '' : 'disabled'}>${ic('cam')} ${camVid() ? (camOn ? 'الكاميرا تعمل' : 'الكاميرا مغلقة') : 'لا كاميرا'}</button>
@@ -138,6 +139,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     if(b('lrReshare')) b('lrReshare').onclick = () => startShare(true);
     if(b('lrCamGo')) b('lrCamGo').onclick = () => startShare(false, true);
     if(b('lrBoardGo')) b('lrBoardGo').onclick = openBoard;
+    if(b('lrCheck')) b('lrCheck').onclick = () => openDeviceCheck();
     if(b('lrBoardStart')) b('lrBoardStart').onclick = () => startShare(false, false, true);
     if(b('lrBoardX')) b('lrBoardX').onclick = () => { board?.destroy(); board = null; $('#lrStage', box).classList.remove('has-board'); showWait(); };
     if(b('lrPresent')) b('lrPresent').onclick = () => present(true);
