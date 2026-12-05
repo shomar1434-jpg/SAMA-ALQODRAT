@@ -520,3 +520,9 @@
 - «حذف البث» (`…_live_delete.sql`): `teacher_delete_lecture` و`lecture_delete_ok` وسياسة `lectures_delete` على حاوية `lectures`. يحتاج تطبيق الترحيل على القاعدة الفعلية.
 - الاختبارات: 10 فحوص جديدة في `tests/live_room.mjs`، و`supabase/tests/test_999999o_live_delete.sql`.
 
+## الخطوة CN — جلسات القدرات والتحصيلي في قاعة كل مدرب (5 ديسمبر)
+- طلب المالك: كل جلسات الباقات للجنسين مجدولة في قاعة البث للمدرب، والبث بحريته.
+- `ensure_pkg_lectures()` (pg_cron كل ساعة، الدقيقة 7) ↔ `pkgLectures`: محاضرة لكل مدرب نشط ولكل مقرر في كل جلسة لقسمه (session_on بالاستثناءات)، لليوم و7 أيام تالية، مفتاحها `lectures.pkg_key`؛ المنقولة يُحدَّث موعدها والملغاة تُلغى ما لم يبدأ بثها.
+- اكتُشف أن ترحيل `studio_channel` (جدول `lecture_slots` والجدول الأسبوعي ويوتيوب) **غير مطبَّق** على القاعدة الفعلية، فكان `teacher_delete_lecture` يفشل بقراءة `slot_id`؛ أُصلح بـ`to_jsonb`. إن طُبّق `studio_channel` لاحقًا فيلزم استبعاد `pkg_key` في `yt_assign` كما في `assignVideos`.
+- الاختبارات: `test_999999p_pkg_lectures.sql`، و4 فحوص منطق في `tests/live_room.mjs`، وتكييف `tests/studio.mjs`.
+

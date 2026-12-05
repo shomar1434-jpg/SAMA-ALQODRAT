@@ -34,7 +34,7 @@ export function teacherLive(D, reload){
   /* حذف البث (الخطوة CM): بث داخلي انتهى، أو بث تجريبي لم يبدأ */
   const delOk = l => !l.youtube_id && ((l.live_started_at && l.live_ended_at) || (l.test_only && !l.live_started_at));
   const row = l => { const st = lectureState(l, now);
-    return `<li class="lv-row" data-lr="${l.id}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b> <span class="pill dot ${LEC_TONE[st]}">${LEC_STATE[st]}</span>${l.test_only ? ' <span class="pill warn">بث تجريبي</span>' : ''}${!l.youtube_id && st !== 'cancelled' ? ' <span class="pill warn">بلا رابط يوتيوب</span>' : ''}
+    return `<li class="lv-row" data-lr="${l.id}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b> <span class="pill dot ${LEC_TONE[st]}">${LEC_STATE[st]}</span>${l.test_only ? ' <span class="pill warn">بث تجريبي</span>' : ''}
       <div class="hint">${esc(scopeOf(D, l))} · ${when(l)}${st === 'ended' ? ` · ${l.recording ? 'التسجيل متاح لمتدربيك' : 'التسجيل غير متاح'}` : ''}</div></div>
       <div class="lv-btns">${st !== 'cancelled' ? `<button class="btn sm" data-le="${l.id}">${ic('edit')} تعديل</button>` : ''}${st === 'live' ? `<button class="btn sm" data-ls="${l.id}:ended">${ic('check')} إنهاء البث</button>` : ''}${st === 'upcoming' ? `<button class="btn sm danger soft" data-ls="${l.id}:cancelled">${ic('x')} إلغاء</button>` : ''}${delOk(l) ? `<button class="btn sm danger soft" data-lvdel="${l.id}">${ic('trash')} حذف البث</button>` : ''}</div></li>`; };
   const form = (l = {}) => `<form class="card pad rv" id="lvF" novalidate><h3 class="ctitle">${ic('tv')}${l.id ? 'تعديل محاضرة' : 'محاضرة إضافية خارج الجدول'}</h3>

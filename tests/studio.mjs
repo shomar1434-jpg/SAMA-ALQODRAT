@@ -36,7 +36,8 @@ await sched('مراجعة الهندسة', T0 + 3 * 86400e3, 'https://youtu.be/Z
 await sched('مراجعة قديمة', T0 - 3 * 86400e3, 'https://youtu.be/OldRecordng', true);
 await sched('محاضرة بلا تسجيل', T0 - 2 * 86400e3, 'https://youtu.be/NoRecording', false);
 D = await data();
-ok(D.lectures.length === 4 && D.lectures.every(l => l.teacher_id === T.id && l.section === 'boys' && l.subject === 'كمي'), 'جدولة أربع محاضرات في نطاق المدرب');
+const manual = x => x.filter(l => !l.pkg_key);   // جلسات الباقات تُجدول آليًا (الخطوة CN)
+ok(manual(D.lectures).length === 4 && manual(D.lectures).every(l => l.teacher_id === T.id && l.section === 'boys' && l.subject === 'كمي'), 'جدولة أربع محاضرات في نطاق المدرب');
 ok(/مباشر الآن/.test(await text('#tBody')) && /القادمة/.test(await text('#tBody')) && /المنتهية/.test(await text('#tBody')), 'قائمة المدرب بالحالات');
 
 await login('student', st.phone); await p.click('[data-st="live"]'); await p.waitForSelector('.lv-now');
@@ -52,14 +53,14 @@ await login('student', stG.phone); await p.click('[data-st="live"]'); await p.wa
 ok(!(await p.$('.lv-now iframe')) && !/حل مسائل النسبة/.test(await text('#sBody')), 'متدربة قسم آخر لا ترى محاضرات مدرب البنين');
 
 await login('teacher', T.phone); await p.click('[data-tt="live"]'); await p.waitForSelector('#lvF');
-await p.click('[data-ls$=":ended"]'); await p.waitForTimeout(600);
+await p.click(`[data-ls="${(await data()).lectures.find(l => l.title === 'حل مسائل النسبة مباشرة').id}:ended"]`); await p.waitForTimeout(600);
 ok((await data()).lectures.find(l => l.title === 'حل مسائل النسبة مباشرة').status === 'ended', 'المدرب ينهي البث');
 
 await p.goto(U + 'admin/#admin-studio'); await p.waitForTimeout(600);
 if (await p.$('[name=p]')) { await p.fill('[name=p]', '1234'); await p.click('#lf button'); await p.waitForTimeout(1200); }
 await p.waitForSelector('#stT');
-ok((await p.$$('#stT tbody tr')).length === 4 && new RegExp(T.full_name).test(await text('#stT')), 'صفحة «استوديو البث» تعرض محاضرات المدربين');
-await p.click('#stT [data-sx$=":cancelled"]'); await p.waitForTimeout(600);
+ok((await p.$$('#stT tbody tr')).length >= 4 && /مراجعة الهندسة/.test(await text('#stT')) && new RegExp(T.full_name).test(await text('#stT')), 'صفحة «استوديو البث» تعرض محاضرات المدربين');
+await p.click(`#stT [data-sx="${(await data()).lectures.find(l => l.title === 'مراجعة الهندسة').id}:cancelled"]`); await p.waitForTimeout(600);
 ok((await data()).lectures.find(l => l.title === 'مراجعة الهندسة').status === 'cancelled', 'الإدارة تلغي محاضرة قادمة');
 ok(!errs.length, 'لا أخطاء' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close();

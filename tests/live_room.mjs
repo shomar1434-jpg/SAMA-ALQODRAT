@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
 import { liveState, canStart, clampPip, raisedHands, cleanChat, liveStartNotes, micAllowed, lectureTrainees } from '../src/live_logic.js';
-import { lecturesForTrainees } from '../src/studio_logic.js';
+import { lecturesForTrainees, pkgLectures } from '../src/studio_logic.js';
 const { server, origin: U } = serveDist();
 const { ok, failed } = reporter();
 
@@ -18,6 +18,16 @@ ok(liveStartNotes(L(0), [{ id: 't1' }])[0].dedupe_key === 'liveon:l1:t1', 'إش�
 { const DD = { trainees: [{ id: 'r', is_test: false }, { id: 'x', is_test: true }], subscriptions: [{ trainee_id: 'r', status: 'active', section: 'boys', subjects: ['كمي'] }, { trainee_id: 'x', status: 'active', section: 'boys', subjects: ['كمي'] }],
     lectures: [{ id: 'z', section: 'boys', subject: 'كمي', status: 'scheduled', starts_at: new Date().toISOString(), minutes: 60, test_only: true }] };
   ok(lectureTrainees(DD, DD.lectures[0]).map(t => t.id).join() === 'x' && !lecturesForTrainees(DD, ['r']).length && lecturesForTrainees(DD, ['x']).length === 1, 'البث التجريبي للحسابات التجريبية وحدها'); }
+{ // جلسات الباقات في قاعة كل مدرب (الخطوة CN)
+  const ses = (D, sec, d) => (sec === 'boys' && d === '2026-12-05') ? { start:'16:30', end:'18:30' } : (sec === 'girls' && d === '2026-12-05') ? { start:'18:30', end:'20:30' } : null;
+  const DT = { teachers:[{ id:'a', section:'boys', subjects:['كمي'] }, { id:'b', section:'girls', subjects:['لفظي'] }, { id:'c', section:'boys', subjects:['لفظي'], active:false }], lectures:[] };
+  const P = pkgLectures(DT, '2026-12-05', 3, ses);
+  ok(P.add.length === 2 && P.add.find(l => l.teacher_id === 'a').minutes === 120 && P.add.find(l => l.teacher_id === 'a').starts_at === '2026-12-05T13:30:00.000Z' && P.add.find(l => l.teacher_id === 'b').title === 'جلسة لفظي · البنات', 'جلسات الباقات تُجدول لكل مدرب نشط في جلسة قسمه');
+  DT.lectures = P.add.map((l, i) => ({ id:'x' + i, ...l }));
+  ok(!pkgLectures(DT, '2026-12-05', 3, ses).add.length, 'لا تتكرر');
+  const U2 = pkgLectures(DT, '2026-12-05', 3, () => null).update;
+  ok(U2.length === 2 && U2.every(u => u.status === 'cancelled'), 'الجلسة الملغاة تُلغى محاضرتها');
+  DT.lectures[0].live_started_at = 'x'; ok(pkgLectures(DT, '2026-12-05', 3, () => null).update.length === 1, 'ما بدأ بثه لا يتغير'); }
 ok(micAllowed({ mics_open: false }, [{ trainee_id: 'a', allowed: true }], 'a') && !micAllowed({ mics_open: false }, [], 'a') && micAllowed({ mics_open: true }, [], 'z'), 'إذن المايك');
 
 const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
