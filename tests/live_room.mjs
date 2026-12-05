@@ -112,6 +112,10 @@ ok(!(await sp.$('.live-banner')), 'لا إشارة خضراء بعد الانت�
   ok(await ip.evaluate(() => +getComputedStyle(document.querySelector('#toast')).zIndex > +getComputedStyle(document.querySelector('#liveRoom')).zIndex), 'رسائل التنبيه تظهر فوق القاعة');
   await ip.click('#lrCamGo'); await ip.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'on', null, { timeout: 8000 }).then(() => ok(true, 'البث بالكاميرا يبدأ البث')).catch(() => ok(false, 'البث بالكاميرا يبدأ البث'));
   ok(await ip.evaluate(() => !!document.querySelector('#lrScreen').srcObject && !document.querySelector('#lrReshare')), 'الكاميرا صورة البث الرئيسية');
+  ok(await ip.evaluate(() => !document.querySelector('#lrCamB').disabled) && /الكاميرا تعمل/.test(await text(ip, '#lrCamB')) && !!(await ip.$('[data-cammode]')), 'زر الكاميرا يعمل في البث بالكاميرا مع توضيح مشاركة الشاشة');
+  await ip.click('#lrCamB'); await ip.waitForTimeout(200);
+  ok(/الكاميرا مغلقة/.test(await text(ip, '#lrCamB')) && await ip.evaluate(() => document.querySelector('#lrScreen').srcObject.getVideoTracks().every(t => !t.enabled)), 'إغلاق الكاميرا الرئيسية');
+  await ip.click('#lrCamB');
   await ip.click('#lrEnd'); await ip.waitForFunction(() => document.querySelector('#liveRoom')?.dataset.state === 'done', null, { timeout: 8000 });
   await ip.click('#lrClose'); await ip.waitForTimeout(1500); ok(!(await ip.$('#liveRoom')), 'زر الإغلاق يعمل'); await ip.close(); }
 ok(!errs.length, 'لا أخطاء' + (errs.length ? ': ' + errs.join(' | ') : ''));

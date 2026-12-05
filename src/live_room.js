@@ -119,8 +119,8 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
         : !screen ? (canScreen() ? `<button class="btn pri lr-go" id="lrShare">${ic('monitor')} مشاركة الشاشة وبدء البث</button>`
           : `<button class="btn pri lr-go" id="lrCamGo">${ic('cam')} بدء البث بالكاميرا</button><span class="hint">مشاركة الشاشة تحتاج حاسبًا بمتصفح Chrome أو Edge</span>`)
         : `<button class="btn ${micOn ? '' : 'danger soft'}" id="lrMic" aria-pressed="${micOn}">${ic(micOn ? 'mic' : 'micoff')} ${micOn ? 'المايك يعمل' : 'المايك مغلق'}</button>
-           <button class="btn ${camOn && cam ? '' : 'soft'}" id="lrCamB" aria-pressed="${camOn && !!cam}" ${cam ? '' : 'disabled'}>${ic('cam')} ${cam ? (camOn ? 'الكاميرا تعمل' : 'الكاميرا مغلقة') : 'لا كاميرا'}</button>
-           ${camMode ? '' : `<button class="btn" id="lrReshare">${ic('refresh')} تغيير الشاشة</button>`}
+           <button class="btn ${camOn && camVid() ? '' : 'soft'}" id="lrCamB" aria-pressed="${camOn && !!camVid()}" ${camVid() ? '' : 'disabled'}>${ic('cam')} ${camVid() ? (camOn ? 'الكاميرا تعمل' : 'الكاميرا مغلقة') : 'لا كاميرا'}</button>
+           ${camMode ? `<span class="hint" data-cammode>البث بكاميرا هذا الجهاز؛ مشاركة الشاشة تحتاج حاسبًا بمتصفح Chrome أو Edge</span>` : `<button class="btn" id="lrReshare">${ic('refresh')} تغيير الشاشة</button>`}
            <span class="lr-rec" id="lrRec">${L.recording ? '● يُسجَّل' : 'بلا تسجيل'}</span>`;
     } else {
       bar.innerHTML = s !== 'on' ? '' : `<button class="btn ${handUp ? 'pri' : ''}" id="lrHand" aria-pressed="${handUp}">${ic('hand')} ${handUp ? 'أنزل يدك' : 'ارفع يدك'}</button>
@@ -135,7 +135,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     if(b('lrReshare')) b('lrReshare').onclick = () => startShare(true);
     if(b('lrCamGo')) b('lrCamGo').onclick = () => startShare(false, true);
     if(b('lrMic')) b('lrMic').onclick = () => { micOn = !micOn; mic?.getAudioTracks().forEach(t => t.enabled = micOn); drawBar(); };
-    if(b('lrCamB')) b('lrCamB').onclick = () => { camOn = !camOn; cam?.getVideoTracks().forEach(t => t.enabled = camOn); $('#lrPip', box).classList.toggle('off', !camOn); drawBar(); };
+    if(b('lrCamB')) b('lrCamB').onclick = () => { camOn = !camOn; camVid()?.getVideoTracks().forEach(t => t.enabled = camOn); if(!camMode) $('#lrPip', box).classList.toggle('off', !camOn); drawBar(); };
     if(b('lrHand')) b('lrHand').onclick = async () => { try { await store.liveSend(L.id, handUp ? 'unhand' : 'hand'); handUp = !handUp; drawBar(); } catch(e){ toast(e.message); } };
     $$('.lr-e', box).forEach(x => x.onclick = async () => { x.disabled = true; setTimeout(() => x.disabled = false, 1500); try { await store.liveSend(L.id, 'react', { e: x.dataset.e }); } catch(e){ toast(e.message); } });
     if(b('lrMyMic')) b('lrMyMic').onclick = async () => {
@@ -145,6 +145,8 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
   }
 
   /* ---------- المدرب: مشاركة الشاشة = بدء البث ---------- */
+  /* في البث بالكاميرا (iPad/iPhone) الكاميرا هي الصورة الرئيسية، فزر الكاميرا يتحكم بها */
+  function camVid(){ return camMode ? screen : cam; }
   function fakeScreen(){ try { return store.liveMode() === 'local' && localStorage.getItem('sama_fake_screen') === '1'; } catch(e){ return false; } }
   function canScreen(){ return fakeScreen() || !!navigator.mediaDevices?.getDisplayMedia; }
   async function getScreen(){
