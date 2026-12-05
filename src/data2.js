@@ -1069,6 +1069,17 @@ export const LocalStore = {
   async liveUploadPart(id, idx, blob, seconds){ const {l}=await this._liveWho(id); if(!l.live_started_at) throw new Error('غير مصرح'); const D=this.data, path=`${id}/${idx}.webm`;
     try{ window.__samaLiveBlobs=window.__samaLiveBlobs||{}; window.__samaLiveBlobs[path]=URL.createObjectURL(blob); }catch(e){}
     D.lecture_parts=(D.lecture_parts||[]).filter(p=>!(p.lecture_id===id&&p.idx===idx)); D.lecture_parts.push({lecture_id:id, idx, path, seconds:Math.max(1, Math.round(seconds)), bytes:blob.size||0}); this.save(); return {ok:true, path}; },
+  /* حذف البث (الخطوة CM): للمدرب صاحبه بعد الانتهاء أو قبل البدء؛ محاضرة الجدول يُحذف بثها وحده */
+  async deleteLecture(id){ const {l}=await this._liveWho(id).then(w=>{ if(w.role!=='teacher') throw new Error('غير مصرح'); return w; }), D=this.data;
+    if(l.youtube_id) throw new Error('هذه محاضرة يوتيوب؛ تُلغى من «محاضراتي»');
+    if(l.live_started_at&&!l.live_ended_at) throw new Error('البث جارٍ؛ أنهِ البث أولًا ثم احذفه');
+    const m=(typeof window!=='undefined'&&window.__samaLiveBlobs)||{}; (D.lecture_parts||[]).filter(p=>p.lecture_id===id).forEach(p=>{ delete m[p.path]; });
+    D.notifications=(D.notifications||[]).filter(n=>!String(n.dedupe_key||'').startsWith('liveon:'+id+':'));
+    for(const k of ['lecture_parts','live_events','live_mics','live_media','live_presence']) D[k]=(D[k]||[]).filter(x=>x.lecture_id!==id);
+    const kept=!!l.slot_id;
+    if(kept) Object.assign(l, {live_started_at:null, live_ended_at:null, mics_open:false, status:l.status==='ended'?'scheduled':l.status});
+    else D.lectures=D.lectures.filter(x=>x.id!==id);
+    this.audit('lectures.delete', id, {before:{title:l.title, kept}}); this.save(); return {ok:true, kept}; },
   async liveSignedUrls(paths){ const m=(typeof window!=='undefined'&&window.__samaLiveBlobs)||{}; return Object.fromEntries((paths||[]).filter(p=>m[p]).map(p=>[p, m[p]])); },
   async saveGroup(g){ const me=await this._me(), D=this.data, x=checkGroup(D, me, g); D.trainer_groups=D.trainer_groups||[];
     if(g.id){ const ex=D.trainer_groups.find(y=>y.id===g.id&&y.teacher_id===me.id); if(!ex) throw new Error('غير مصرح'); Object.assign(ex, x); }
@@ -1358,6 +1369,11 @@ export const CloudStore = {
   async liveUploadPart(id, idx, blob, seconds){ const path=`${id}/${idx}.webm`;
     const {error}=await this.sb.storage.from('lectures').upload(path, blob, {contentType:'video/webm', upsert:true}); if(error) throw new Error('تعذّر رفع جزء التسجيل');
     return this._e(await this.sb.rpc('teacher_live_part',{p_id:id, p_idx:idx, p_seconds:Math.max(1, Math.round(seconds)), p_bytes:blob.size||0})); },
+  async deleteLecture(id){
+    /* ملفات التسجيل أولًا (سياسة lectures_delete تسمح بها للمدرب صاحب البث بعد انتهائه)، ثم البث نفسه */
+    const {data:files, error:le}=await this.sb.storage.from('lectures').list(id, {limit:100}); if(le) throw new Error('تعذّر الوصول إلى ملفات التسجيل');
+    if((files||[]).length){ const {error}=await this.sb.storage.from('lectures').remove(files.map(f=>`${id}/${f.name}`)); if(error) throw new Error('تعذّر حذف ملفات التسجيل'); }
+    return this._e(await this.sb.rpc('teacher_delete_lecture',{p_id:id})); },
   async liveSignedUrls(paths){ if(!(paths||[]).length) return {}; const {data, error}=await this.sb.storage.from('lectures').createSignedUrls(paths, 6*3600); if(error) throw new Error('تعذّر تحميل التسجيل');
     return Object.fromEntries((data||[]).filter(x=>x.signedUrl).map(x=>[x.path, x.signedUrl])); },
   async saveGroup(g){ return this._e(await this.sb.rpc('teacher_save_group',{p:{id:g.id||null, name:String(g.name||'').trim(), trainee_ids:g.trainee_ids||[]}})); },
