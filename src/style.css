@@ -1851,3 +1851,6 @@ body.lr-lock{overflow:hidden}
 .lr-rec{font-size:.88em;color:#fca5a5}
 @media (max-width:760px){.lr-body{flex-direction:column}.lr-stage{flex:0 0 auto;aspect-ratio:16/9;width:100%}.lr-side{width:100%;max-width:none;flex:1;border-inline-start:0;border-top:1px solid rgba(255,255,255,.1)}.lr-title b{max-width:50vw}}
 @media (prefers-reduced-motion:reduce){.live-dot,.lr-state.on{animation:none}.lr-fly{animation-duration:.01s}}
+/* طي قسم في «حضور اليوم» */
+.td-fold .ic{transition:transform .2s var(--ease)}.td-sec.folded .td-fold .ic{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.td-fold .ic{transition:none}}
