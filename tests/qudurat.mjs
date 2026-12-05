@@ -102,6 +102,26 @@ ok(after === before + 1, 'تعديل يوم غياب إلى حضور من الس
 ok(await S(() => window.__SAMA__.LocalStore.data.audit_logs.some(a => a.action === 'attendance.manual')), 'التعديل اليدوي مسجّل في سجل التدقيق');
 await p.click('#sdX').catch(() => {});
 
+// «حضور اليوم»: ترتيب الأقسام بوقت الجلسة (السبت مشترك: البنون أولًا)، وطي كل قسم على حدة
+await S(() => { const S2 = window.__SAMA__.LocalStore, D = S2.data, d = window.__SAMA__.riyadhNow().date;
+  D.schedule_exceptions = (D.schedule_exceptions || []).filter(x => !String(x.id).startsWith('tdo'));
+  D.schedule_exceptions.push({ id:'tdo1', section:'boys', date:d, type:'makeup', start:'08:00', end:'10:00', note:'' }, { id:'tdo2', section:'girls', date:d, type:'makeup', start:'10:30', end:'12:30', note:'' }); S2.save(); });
+await go('admin-qudurat', 600); await p.click('[data-qt=today]'); await p.waitForTimeout(500);
+const order = async () => p.$$eval('[data-tdsec]', a => a.map(x => x.dataset.tdsec).join());
+ok(await order() === 'boys,girls', 'حضور اليوم: البنون أولًا ثم البنات حسب وقت الجلسة');
+await p.click('[data-tdfold="girls"]'); await p.waitForTimeout(300);
+ok(await p.$eval('#tdb-girls', e => e.hidden) && !(await p.$eval('#tdb-boys', e => e.hidden)) && (await p.getAttribute('[data-tdfold="girls"]', 'aria-expanded')) === 'false', 'طي قسم البنات وإبقاء البنين');
+await p.click('[data-qt=plans]'); await p.waitForTimeout(300); await p.click('[data-qt=today]'); await p.waitForTimeout(400);
+ok(await p.$eval('#tdb-girls', e => e.hidden), 'الطي محفوظ عند العودة');
+await p.click('[data-tdfold="girls"]'); await p.click('[data-tdfold="boys"]'); await p.waitForTimeout(300);
+ok(await p.$eval('#tdb-boys', e => e.hidden) && !(await p.$eval('#tdb-girls', e => e.hidden)), 'طي البنين وإبقاء البنات');
+await p.click('[data-tdfold="boys"]');
+await S(() => { const S2 = window.__SAMA__.LocalStore, D = S2.data, d = window.__SAMA__.riyadhNow().date;
+  D.schedule_exceptions.find(x => x.id === 'tdo1').start = '13:00'; D.schedule_exceptions.find(x => x.id === 'tdo1').end = '14:00'; S2.save(); });
+await go('admin-qudurat', 600); await p.click('[data-qt=today]'); await p.waitForTimeout(500);
+ok(await order() === 'girls,boys', 'الترتيب يتبع وقت الجلسة');
+await S(() => { const S2 = window.__SAMA__.LocalStore; S2.data.schedule_exceptions = S2.data.schedule_exceptions.filter(x => !String(x.id).startsWith('tdo')); S2.save(); });
+
 // استثناء: إلغاء جلسة اليوم للبنين
 await go('admin-qudurat', 600); await p.click('[data-qt=schedule]'); await p.waitForTimeout(500);
 await p.click('#exAdd'); await p.waitForTimeout(300); await p.selectOption('#ex-sec', 'boys'); await p.selectOption('#ex-type', 'cancel'); await p.fill('#ex-note', 'اختبار'); await p.click('#exF button.pri'); await p.waitForTimeout(700);
