@@ -38,6 +38,9 @@ const T_TABS = [['today','calendar','كشف اليوم'],['people','user','مت�
 let sTab = 'dash', tTab = 'today', welcomed = false;
 const tabBar = (tabs, cur, attr, badges = {}) => tabs.length < 2 ? '' : `<div class="tabs ptabs" role="tablist">${tabs.map(([k, i, l]) => `<button class="tab" role="tab" ${attr}="${k}" aria-selected="${cur === k}">${ic(i)}${l}${badges[k] ? ` <span class="badge-n">${fmtNum(badges[k])}</span>` : ''}</button>`).join('')}</div>`;
 
+export const PORTAL_MIN_GAP = 6000, PORTAL_JITTER = 8000;
+export const PORTAL_IGNORE = new Set(['admins','admin_invites','activation_codes','activation_windows','device_sessions','policy_acceptances','profile_change_requests',
+  'daily_reports','custom_requests','absence_alerts','invoice_receipts','program_requests','partners','session_breaks','break_compensations']);
 const TITLES = { student:'بوابة المتدرب', teacher:'بوابة المدرب', guardian:'بوابة ولي الأمر' };
 const KIND_TXT = { absence:'غياب', late:'تأخر', reminder:'تذكير بالحضور', homework:'واجب', general:'رسالة' };
 let ROLE = 'student', timer = null;
@@ -49,7 +52,10 @@ export function bootPortal(role){
   $('#homeLink').href = publicBase() + '#home';
   window.addEventListener('hashchange', render);
   render();
-  startLiveRefresh(Store, render, { minGap: 4000, jitter: 1500 });   // الخطوة CF: تحديث شبه فوري؛ مسودات الاختبار لا ترفع الإصدار فلا عاصفة تحميل
+  // الخطوة CF: تحديث شبه فوري؛ مسودات الاختبار لا ترفع الإصدار. الخطوة CQ (تأخير 5 ديسمبر): البوابات المفتوحة كانت تطلب
+  // portal_data معًا بعد كل تحضير؛ صار التوزيع العشوائي حتى 8 ثوانٍ، وتغيّر جداول الإدارة وحدها لا يعيد تحميل البوابة
+  const cloud = Store.mode === 'cloud';   // الوضع التجريبي بلا قاعدة: يبقى التحديث كما كان
+  startLiveRefresh(Store, render, { minGap: cloud ? PORTAL_MIN_GAP : 4000, jitter: cloud ? PORTAL_JITTER : 1500, ignore: PORTAL_IGNORE });
   mountAssistant(Store);
   initPwa(); initBankMedia();
   mountGuide(role);

@@ -1,6 +1,6 @@
 import { watchData, refreshQueue } from './data_sync.js';
 
-export function startLiveRefresh(store, refresh, { minGap = 0, jitter = 0 } = {}) {
+export function startLiveRefresh(store, refresh, { minGap = 0, jitter = 0, ignore = null } = {}) {
   const dirtyForms = new Set();
   const edit = event => {
     const form = event.target.closest?.('form');
@@ -35,10 +35,15 @@ export function startLiveRefresh(store, refresh, { minGap = 0, jitter = 0 } = {}
   }, blocked, { minGap, jitter });
   document.addEventListener('input', edit);
   document.addEventListener('change', edit);
-  const stop = watchData(store, request);
+  // الخطوة CQ: تغيّر جداول لا تعرضها الصفحة (ignore) لا يعيد تحميلها
+  const stop = watchData(store, tables => { if (ignoreChange(tables, ignore)) return; request(); });
   return () => {
     stop(); request.stop();
     document.removeEventListener('input', edit);
     document.removeEventListener('change', edit);
   };
+}
+
+export function ignoreChange(tables, ignore) {
+  return Array.isArray(tables) && tables.length > 0 && !!ignore && tables.every(table => ignore.has(table));
 }
