@@ -987,6 +987,11 @@ export const LocalStore = {
     if(s) return {started_at:s.started_at, deadline:s.deadline, status:s.status, again:true};
     const at=new Date().toISOString(); s={id:uid(), assignment_id:a.id, trainee_id, answer:'', answers:{}, status:'draft', started_at:at, deadline:quizDeadline(at, a), late:false}; D.submissions.push(s); this.save();
     return {started_at:s.started_at, deadline:s.deadline, status:'draft'}; },
+  /* الخطوة CS ↔ student_quiz_begin: البدء ثم الأسئلة بلا الإجابات وتسليم المسودة، دون إعادة تحميل البوابة */
+  async beginQuiz(f){ const r=await this.startQuiz(f), D=this.data, a=D.assignments.find(x=>x.id===f.assignment_id), s=D.submissions.find(x=>x.assignment_id===f.assignment_id&&x.trainee_id===f.trainee_id);
+    if(!a||!s||s.status!=='draft') return r;
+    const keep=['id','assignment_id','trainee_id','status','answer','answers','started_at','deadline','attempt_no','best_score','late'];
+    return {...r, quiz:quizPublic(a).quiz||[], submission:JSON.parse(JSON.stringify(Object.fromEntries(keep.filter(k=>s[k]!==undefined).map(k=>[k,s[k]]))))}; },
   async saveQuizAnswer({trainee_id, assignment_id, question_id, value}){ await this._student(trainee_id); const D=this.data, a=D.assignments.find(x=>x.id===assignment_id), s=D.submissions.find(x=>x.assignment_id===assignment_id&&x.trainee_id===trainee_id);
     if(!a||!s||!quizOpen(s)) throw new Error('انتهى وقت الاختبار'); if(!a.quiz.some(q=>q.id===question_id)||![0,1,2,3].includes(+value)) throw new Error('إجابة غير صالحة');
     s.answers={...(s.answers||{}), [question_id]:+value}; this.save(); return {ok:true}; },
@@ -1364,7 +1369,7 @@ export const CloudStore = {
   async liveSend(id, kind, data={}){ return this._e(await this.sb.rpc('live_send',{p_id:id, p_kind:kind, p_data:data})); },
   async teacherLive(id, action, data={}){ return this._e(await this.sb.rpc('teacher_live',{p_id:id, p_action:action, p_data:data})); },
   async liveEventsSince(id, after){ return this._e(await this.sb.rpc('live_events_since',{p_id:id, p_after:after||0}))||[]; },
-  liveSubscribe(id, cb){ const ch=this.sb.channel('live-'+id).on('postgres_changes', {event:'INSERT', schema:'public', table:'live_events', filter:'lecture_id=eq.'+id}, p=>{ if(p.new) cb(p.new); }).subscribe();
+  liveSubscribe(id, cb){ const ch=this.sb.channel('live:'+id, {config:{private:true}}).on('broadcast', {event:'ev'}, m=>{ if(m.payload?.lecture_id===id) cb(m.payload); }).subscribe();   // الخطوة CS: بث خاص من مشغّل live_events
     return ()=>{ try{ this.sb.removeChannel(ch); }catch(e){} }; },
   async liveSfu(body){ const {data, error}=await this.sb.functions.invoke('live',{body}); if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّر الاتصال بخادم البث'); } return data; },
   liveMode(){ return 'cloud'; },
@@ -1381,6 +1386,7 @@ export const CloudStore = {
   async saveGroup(g){ return this._e(await this.sb.rpc('teacher_save_group',{p:{id:g.id||null, name:String(g.name||'').trim(), trainee_ids:g.trainee_ids||[]}})); },
   async deleteGroup(id){ return this._e(await this.sb.rpc('teacher_delete_group',{p_id:id})); },
   async startQuiz(f){ return this._e(await this.sb.rpc('student_start_quiz',{p:f})); },
+  async beginQuiz(f){ return this._e(await this.sb.rpc('student_quiz_begin',{p:f})); },   // الخطوة CS: البدء مع الأسئلة دون portal_data
   async saveQuizAnswer(f){ return this._e(await this.sb.rpc('student_save_quiz_answer',{p:f})); },
   async saveQuestion(q){ return this._e(await this.sb.rpc('teacher_save_question',{p:q})); },
   async adminSaveQuestion(q){ return this._e(await this.sb.rpc('admin_save_question',{p:q})); },

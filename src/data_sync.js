@@ -34,11 +34,11 @@ export function watchData(store, changed, { target = window, doc = document, pol
   };
   const same = () => changed(null);
   if (store.mode === 'cloud') {
-    channel = store.sb.channel('app-data-revision').on('postgres_changes', {
-      event: 'UPDATE', schema: 'public', table: 'app_data_revision', filter: 'id=eq.1'
-    }, payload => accept(payload.new?.version, payload.new?.tables)).subscribe(status => {
-      if (status === 'SUBSCRIBED') check();
-    });
+    // الخطوة CS: بث خاص من مشغّل القاعدة (realtime.send) بدل postgres_changes التي كانت تقرأ كل ما يُكتب في القاعدة؛
+    // القناة خاصة فلا يرسل إليها أحد من المتصفح، والاستطلاع كل 15ث يبقى احتياطًا
+    channel = store.sb.channel('app-data-revision', { config: { private: true } })
+      .on('broadcast', { event: 'rev' }, msg => accept(msg.payload?.version, msg.payload?.tables))
+      .subscribe(status => { if (status === 'SUBSCRIBED') check(); });
     check();
   }
   const timer = setInterval(check, pollMs);

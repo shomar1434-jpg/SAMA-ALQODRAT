@@ -52,9 +52,9 @@ ok(got.length === 29, 'يوم جديد = جلب كامل (نوافذ التوا�
     from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { version: 1, tables: { plans: 1 } } }) }) }) }) } };
   const stop = watchData(store, x => calls.push(x), { target, doc, pollMs: 100000 });
   await sleep(5);
-  onPayload({ new: { version: 2, tables: { plans: 1, sub_attendance: 2 } } });
+  onPayload({ payload: { version: 2, tables: { plans: 1, sub_attendance: 2 } } });
   ok(JSON.stringify(calls[0]) === '["sub_attendance"]', 'التغيير يحمل اسم الجدول المتغيّر');
-  onPayload({ new: { version: 3 } });
+  onPayload({ payload: { version: 3 } });
   ok(calls[1] === null, 'خادم بلا خريطة الجداول = تحديث كامل');
   target.dispatchEvent(new Event('sama-data-changed'));
   ok(calls[2] === null, 'كتابة في التبويب نفسه = تحديث كامل');

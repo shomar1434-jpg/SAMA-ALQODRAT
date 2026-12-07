@@ -47,6 +47,7 @@ let ROLE = 'student', timer = null;
 
 export function bootPortal(role){
   ROLE = role; setPage('portal'); initStore(); applyTheme(getTheme());
+  if(Store.mode === 'local') window.__SAMA_PORTAL__ = { Store };   // للاختبارات في الوضع التجريبي فقط
   $('#themeBtn').onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
   $('#portalTitle').textContent = TITLES[role];
   $('#homeLink').href = publicBase() + '#home';
@@ -374,7 +375,7 @@ function viewStudent(D){
   if(sTab === 'dash' && it && sDetail){ /* تفاصيل البطاقة مرسومة أعلاه */ }
   else if(sTab === 'dash'){ const mo = (D.orders || []).filter(o => o.trainee_id === pr.trainee.id); $('#sBody').insertAdjacentHTML('beforeend', ordersCardHtml(mo, pr.trainee.first_name, o => planOfOrder(D, o)) + trainersCardHtml(D, pr.trainee.id)); bindOrdersCard($('#sBody'), mo, reload); }
   else if(sTab === 'live'){ const v = studentLive(D); $('#sBody').innerHTML = v.html; v.bind(() => viewStudent(D), reload); }
-  else { const v = ({ hw:() => studentHomework(D, tr, reload), level:() => studentLevel(D, tr, it, reload), msg:() => studentMessages(D, tr, reload), rate:() => studentRating(D, tr, reload) })[sTab](); $('#sBody').innerHTML = v.html; v.bind(); }
+  else { const v = ({ hw:() => studentHomework(D, tr, reload, () => viewStudent(D)), level:() => studentLevel(D, tr, it, reload), msg:() => studentMessages(D, tr, reload), rate:() => studentRating(D, tr, reload) })[sTab](); $('#sBody').innerHTML = v.html; v.bind(); }
   $$('[data-st]').forEach(b => b.onclick = () => { sTab = b.dataset.st; sDetail = null; viewStudent(D); });
   $$('[data-ind]').forEach(b => b.onclick = () => { if(b.dataset.ind === 'hw'){ sTab = 'hw'; sDetail = null; } else sDetail = b.dataset.ind; attF = 'all'; viewStudent(D); scrollTo(0, ($('#sBody')?.offsetTop || 0) - 80); });
   $$('[data-ind-back]').forEach(b => b.onclick = () => { sDetail = null; viewStudent(D); });
