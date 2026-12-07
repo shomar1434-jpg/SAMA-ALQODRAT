@@ -1,19 +1,26 @@
 // Only a revision number is streamed. Each page refetches through its own authorized APIs.
 export function watchData(store, changed, { target = window, doc = document, pollMs = 15000 } = {}) {
-  let revision = null, channel = null, stopped = false, checking = false;
-  const accept = value => {
+  let revision = null, seen = null, channel = null, stopped = false, checking = false;
+  // الخطوة CQ: مع الرقم خريطة {جدول: آخر رقم غيّره}؛ يُمرَّر للصفحة أي الجداول تغيّرت (أو null إن تعذّر التحديد)
+  const diff = tables => {
+    if (!seen || !tables || typeof tables !== 'object') return null;
+    const list = Object.keys(tables).filter(table => String(tables[table]) !== String(seen[table] ?? ''));
+    return list.length ? list : null;
+  };
+  const accept = (value, tables) => {
     if (stopped || value == null) return;
     const next = String(value);
     if (revision !== null && BigInt(next) <= BigInt(revision)) return;
-    if (revision !== null && next !== revision) changed();
+    if (revision !== null && next !== revision) changed(diff(tables));
     revision = next;
+    seen = tables && typeof tables === 'object' ? tables : null;
   };
   const check = async () => {
     if (stopped || checking || doc.hidden || store.mode !== 'cloud') return;
     checking = true;
     try {
-      const result = await store.sb.from('app_data_revision').select('version').eq('id', 1).single();
-      if (!result.error) accept(result.data?.version);
+      const result = await store.sb.from('app_data_revision').select('*').eq('id', 1).single();   // '*': يعمل قبل تطبيق ترحيل الخطوة CQ وبعده
+      if (!result.error) accept(result.data?.version, result.data?.tables);
     } catch (_) { /* Reconnection and polling retry transient failures. */ }
     finally { checking = false; }
   };
@@ -23,21 +30,22 @@ export function watchData(store, changed, { target = window, doc = document, pol
   const local = event => {
     if (event.key !== store.key) return;
     store.load();
-    changed();
+    changed(null);
   };
+  const same = () => changed(null);
   if (store.mode === 'cloud') {
-    channel = store.sb.channel('app-data-revision').on('postgres_changes', {
-      event: 'UPDATE', schema: 'public', table: 'app_data_revision', filter: 'id=eq.1'
-    }, payload => accept(payload.new?.version)).subscribe(status => {
-      if (status === 'SUBSCRIBED') check();
-    });
+    // الخطوة CS: بث خاص من مشغّل القاعدة (realtime.send) بدل postgres_changes التي كانت تقرأ كل ما يُكتب في القاعدة؛
+    // القناة خاصة فلا يرسل إليها أحد من المتصفح، والاستطلاع كل 15ث يبقى احتياطًا
+    channel = store.sb.channel('app-data-revision', { config: { private: true } })
+      .on('broadcast', { event: 'rev' }, msg => accept(msg.payload?.version, msg.payload?.tables))
+      .subscribe(status => { if (status === 'SUBSCRIBED') check(); });
     check();
   }
   const timer = setInterval(check, pollMs);
   target.addEventListener('online', resume);
   target.addEventListener('focus', peek);
   target.addEventListener('storage', local);
-  target.addEventListener('sama-data-changed', changed);
+  target.addEventListener('sama-data-changed', same);
   doc.addEventListener('visibilitychange', resume);
   return () => {
     stopped = true;
@@ -46,7 +54,7 @@ export function watchData(store, changed, { target = window, doc = document, pol
     target.removeEventListener('online', resume);
     target.removeEventListener('focus', peek);
     target.removeEventListener('storage', local);
-    target.removeEventListener('sama-data-changed', changed);
+    target.removeEventListener('sama-data-changed', same);
     doc.removeEventListener('visibilitychange', resume);
   };
 }

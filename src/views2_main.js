@@ -513,7 +513,8 @@ export async function viewQRCheckin(){
   makeQR($('#qr'), url, 320);
   $('#cp').onclick=e=>copyText(url,'نُسخ رابط التحضير',e.currentTarget); $('#pr').onclick=()=>window.print();
   const tick=()=>{ const el=$('#dClock'); if(el) el.textContent=t12(riyadhNow().hm).replace(' ص',' AM').replace(' م',' PM'); }; tick(); timers.push(setInterval(tick,1000));
-  const feed=async()=>{ const d=await Store.adminData(), td=riyadhNow().date;
+  const feed=async()=>{ if(document.hidden) return;   // الخطوة CQ: الشاشة المخفية لا تطلب البيانات
+    const d=await Store.adminData(), td=riyadhNow().date;
     const rows=[...(d.sub_attendance||[]).filter(a=>a.att_date===td).map(a=>({t:a.time, who:a.trainee_id, st:a.status})), ...d.attendance.filter(a=>a.att_date===td).map(a=>({t:a.time, who:a.trainee_id, st:a.status}))].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,8);
     const el=$('#feed'); if(!el) return;
     el.innerHTML = rows.length ? rows.map(r=>`<div class="fi"><span class="pill dot ${r.st==='متأخر'?'warn':'ok'}">${esc(r.st)}</span><b>${esc((d.trainees.find(t=>t.id===r.who)?.full_name||'').split(' ').slice(0,2).join(' '))}</b><span class="num hint">${t12(r.t.slice(0,5))}</span></div>`).join('') : `<p class="hint">لم يُسجَّل حضور بعد اليوم.</p>`; };
@@ -547,7 +548,7 @@ export async function viewQR(code){
   if(st.require_code) Store.todayCode().then(x=>{ if($('#dCode')) $('#dCode').textContent=x; }).catch(()=>{});
   if(!c) return;
   let last=null;
-  const refresh=async()=>{ const d=await Store.adminData(); const td=riyadhNow().date; const att=d.attendance.filter(a=>a.cohort_id===c.id&&a.att_date===td).sort((a,b)=>b.time.localeCompare(a.time));
+  const refresh=async()=>{ if(document.hidden) return; const d=await Store.adminData(); const td=riyadhNow().date; const att=d.attendance.filter(a=>a.cohort_id===c.id&&a.att_date===td).sort((a,b)=>b.time.localeCompare(a.time));
     const k=$$('.kpi b')[1]; if(k) k.textContent=fmtNum(att.length);
     const ids=att.slice(0,8).map(a=>a.id).join(); if(ids===last) return; last=ids;
     $('#feed').innerHTML = att.slice(0,8).map((a,i)=>{ const t=d.trainees.find(x=>x.id===a.trainee_id); return `<div class="f" style="animation-delay:${i*60}ms"><b style="font-weight:600">${esc(t?.full_name.split(' ').slice(0,2).join(' ')||'—')}</b><span class="pill dot ${a.status==='متأخر'?'warn':'ok'} num">${t12(a.time.slice(0,5))}</span></div>`; }).join('') || emptyBox('لم يُسجَّل حضور اليوم بعد'); };

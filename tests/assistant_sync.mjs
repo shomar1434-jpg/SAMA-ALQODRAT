@@ -19,11 +19,11 @@ let changed = 0, value = 1, onPayload, onStatus, removed = false, reads = 0;
 const target = new EventTarget(), doc = new EventTarget();
 doc.hidden = false;
 const channel = {
-  on(event, filter, callback) { assert.equal(filter.table, 'app_data_revision'); onPayload = callback; return this; },
+  on(event, filter, callback) { assert.equal(event, 'broadcast'); assert.equal(filter.event, 'rev'); onPayload = callback; return this; },
   subscribe(callback) { onStatus = callback; return this; }
 };
 const store = { mode: 'cloud', sb: {
-  channel() { return channel; },
+  channel(name, cfg) { assert.equal(name, 'app-data-revision'); assert.equal(cfg?.config?.private, true); return channel; },
   removeChannel(result) { assert.equal(result, channel); removed = true; },
   from(table) {
     assert.equal(table, 'app_data_revision');
@@ -33,9 +33,9 @@ const store = { mode: 'cloud', sb: {
 const stop = watchData(store, () => changed++, { target, doc, pollMs: 20 });
 await sleep(5);
 assert.equal(changed, 0);
-onPayload({ new: { version: 2 } });
-onPayload({ new: { version: 2 } });
-onPayload({ new: { version: 1 } });
+onPayload({ payload: { version: 2 } });
+onPayload({ payload: { version: 2 } });
+onPayload({ payload: { version: 1 } });
 assert.equal(changed, 1, 'repeated or stale revisions cannot refresh the view again');
 value = 3;
 await sleep(30);
@@ -62,7 +62,7 @@ assert.equal(changed, 4, 'returning to a tab whose data changed refreshes it');
 target.dispatchEvent(new Event('sama-data-changed'));
 assert.equal(changed, 5, 'same-tab writes refresh other views');
 stop();
-onPayload({ new: { version: 9 } });
+onPayload({ payload: { version: 9 } });
 target.dispatchEvent(new Event('online'));
 assert.equal(changed, 5);
 assert.ok(removed);

@@ -25,6 +25,7 @@ import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG }
 import { PL_KINDS, PL_GRACE_SEC, plSet, plMinutes, plAvailable, plBuild, plPublicQ, plGrade, plCheckSettings, plLink, plFresh } from './placement_logic.js';
 import { catOk, simOpen, simExpired, simsToday, SIM_DAILY_MAX, sortSubjects, buildSim, cleanAnswers, CATEGORIES } from './sim_logic.js';
 import { SUBJECTS, validateAssignment, validateQuestion, buildAttempt, attemptPublic, gradeAttempt, canRate, ratingSummary, validateMessage, teacherCovers, teacherTeaches, studentHasScope, bankFor, period, demoLearning, backfillCategories, bankUnitsOf, buildQuiz, quizPublic, gradeQuiz, teacherBank, normalizeBundle, LETTERS, isTargeted, assignmentPublic, submissionPublic, checkTargets, checkExamKeys, quizDeadline, quizOpen , attemptsLeft, attemptsOf, snapOf, liveSubsOf } from './learning_logic.js';
+import { newAdminCache, refreshAdminCache } from './admin_cache.js';
 import { addDays, dowOf, fmtDate, fmtMoney, fmtNum, hash32, makeSaudiId, riyadhNow, t12, toMin, uid, validSaudiId } from './utils.js';
 
 /* =====================================================================
@@ -986,6 +987,11 @@ export const LocalStore = {
     if(s) return {started_at:s.started_at, deadline:s.deadline, status:s.status, again:true};
     const at=new Date().toISOString(); s={id:uid(), assignment_id:a.id, trainee_id, answer:'', answers:{}, status:'draft', started_at:at, deadline:quizDeadline(at, a), late:false}; D.submissions.push(s); this.save();
     return {started_at:s.started_at, deadline:s.deadline, status:'draft'}; },
+  /* الخطوة CS ↔ student_quiz_begin: البدء ثم الأسئلة بلا الإجابات وتسليم المسودة، دون إعادة تحميل البوابة */
+  async beginQuiz(f){ const r=await this.startQuiz(f), D=this.data, a=D.assignments.find(x=>x.id===f.assignment_id), s=D.submissions.find(x=>x.assignment_id===f.assignment_id&&x.trainee_id===f.trainee_id);
+    if(!a||!s||s.status!=='draft') return r;
+    const keep=['id','assignment_id','trainee_id','status','answer','answers','started_at','deadline','attempt_no','best_score','late'];
+    return {...r, quiz:quizPublic(a).quiz||[], submission:JSON.parse(JSON.stringify(Object.fromEntries(keep.filter(k=>s[k]!==undefined).map(k=>[k,s[k]]))))}; },
   async saveQuizAnswer({trainee_id, assignment_id, question_id, value}){ await this._student(trainee_id); const D=this.data, a=D.assignments.find(x=>x.id===assignment_id), s=D.submissions.find(x=>x.assignment_id===assignment_id&&x.trainee_id===trainee_id);
     if(!a||!s||!quizOpen(s)) throw new Error('انتهى وقت الاختبار'); if(!a.quiz.some(q=>q.id===question_id)||![0,1,2,3].includes(+value)) throw new Error('إجابة غير صالحة');
     s.answers={...(s.answers||{}), [question_id]:+value}; this.save(); return {ok:true}; },
@@ -1217,29 +1223,28 @@ export const CloudStore = {
   async setAdminRole(id, role, reason){ return this._e(await this.sb.rpc('admin_set_role',{p_id:id, p_role:role, p_reason:String(reason||'').trim()})); },
   async setAdminActive(id, active, reason=''){ return this._e(await this.sb.rpc('admin_set_active',{p_id:id, p_active:!!active, p_reason:reason})); },
   async adminAudit(f={}){ return this._e(await this.sb.rpc('admin_audit',{p:f})); },
-  async login(email, pass){ const r=await this.sb.auth.signInWithPassword({email,password:pass}); if(r.error) throw new Error('بيانات الدخول غير صحيحة'); await this.sb.rpc('claim_admin'); if(!(await this.isAdmin())){ await this.sb.auth.signOut(); throw new Error('هذا الحساب ليس مديرًا للنظام'); } return true; },
-  async logout(){ await this.sb.auth.signOut({scope:'local'}); },   // هذا الجهاز فقط
-  async logoutAll(){ await this.sb.auth.signOut({scope:'global'}); },   // كل أجهزة الحساب (عند فقد جهاز)
+  async login(email, pass){ this._adm=null; const r=await this.sb.auth.signInWithPassword({email,password:pass}); if(r.error) throw new Error('بيانات الدخول غير صحيحة'); await this.sb.rpc('claim_admin'); if(!(await this.isAdmin())){ await this.sb.auth.signOut(); throw new Error('هذا الحساب ليس مديرًا للنظام'); } return true; },
+  async logout(){ await this.sb.auth.signOut({scope:'local'}); this._adm=null; },   // هذا الجهاز فقط
+  async logoutAll(){ await this.sb.auth.signOut({scope:'global'}); this._adm=null; },   // كل أجهزة الحساب (عند فقد جهاز)
   async changePassword(cur, next){ if(String(next||'').length<8) throw new Error('كلمة المرور الجديدة 8 أحرف على الأقل'); if(cur===next) throw new Error('اختر كلمة مرور مختلفة عن الحالية');
     await this.reauth(cur); return this.setPassword(next); },
   async requestPasswordReset(email){ const e=String(email||'').trim().toLowerCase(); if(!/^\S+@\S+\.\S+$/.test(e)) throw new Error('اكتب بريدك الإلكتروني');
     try{ await this.sb.auth.resetPasswordForEmail(e,{redirectTo:adminBase()}); }catch(x){} return {ok:true}; },   // رد واحد سواء وُجد الحساب أم لا
   async resetAdminPassword(id){ const {data, error}=await this.sb.functions.invoke('admin-invite',{body:{action:'reset_password', user_id:id}});
     if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّرت إعادة التعيين؛ حاول مرة أخرى'); } return data; },
+  /* الخطوة CQ (تأخير 5 ديسمبر): لوحة الإدارة كانت تقرأ 29 جدولًا كاملًا في كل تحديث، وشاشة الباركود كل 8 ثوانٍ، فتنشغل اتصالات القاعدة.
+     الآن تُحفظ الجداول في الذاكرة ويُعاد جلب ما تغيّر رقمه فقط (`app_data_revision.tables` ↔ signal_data_change)،
+     والجداول بلا مشغّل (`ADMIN_UNTRACKED`) كل `ADMIN_UNTRACKED_MS` على الأكثر، و`archive_ended_cohorts` كل 5 دقائق. */
+  _admDrop(...keys){ if(this._adm) keys.forEach(k=>{ delete this._adm.rows[k]; }); },
   async adminData(){
-    await this.sb.rpc('archive_ended_cohorts');
-    const since = addDays(riyadhNow().date,-400), q=(t,f)=>f(this.sb.from(t).select('*'));
-    const [p,k,t,c,e,a,s,ce,pt,pl,tp,ex,su,sa,at,cr,te,gl,nt,dr,po,pa,pcr,qs,ord,oev,inv,prq,abs] = await Promise.all([
-      q('programs',x=>x.order('created_at')), q('packages',x=>x), q('trainees',x=>x.limit(10000)), q('cohorts',x=>x),
-      q('enrollments',x=>x.limit(20000)), q('attendance',x=>x.gte('att_date',since).limit(50000)), this.sb.from('settings').select('*').eq('id',1).single(), q('certificates',x=>x.limit(20000)), q('partners',x=>x.order('sort_order')),
-      q('plans',x=>x.order('sort')), q('schedule_templates',x=>x), q('schedule_exceptions',x=>x.gte('date',since)), q('subscriptions',x=>x.limit(20000)),
-      q('sub_attendance',x=>x.gte('att_date',since).limit(100000)), q('checkin_attempts',x=>x.gte('date',addDays(riyadhNow().date,-30)).limit(20000)), q('custom_requests',x=>x.order('created_at',{ascending:false}).limit(500)),
-      q('teachers',x=>x.order('full_name')), q('guardian_links',x=>x), q('notifications',x=>x.gte('date',addDays(riyadhNow().date,-30)).limit(5000)), q('daily_reports',x=>x.gte('date',addDays(riyadhNow().date,-60)).order('date',{ascending:false})), q('policies',x=>x.order('created_at')), q('policy_acceptances',x=>x.limit(50000)), q('profile_change_requests',x=>x.order('created_at',{ascending:false}).limit(500)), q('questions',x=>x.neq('status','deleted').limit(20000)), q('orders',x=>x.order('created_at',{ascending:false}).limit(5000)), q('order_events',x=>x.order('at').limit(50000)), q('invoices',x=>x.order('created_at',{ascending:false}).limit(20000)), q('program_requests',x=>x.order('created_at').limit(5000)), q('absence_alerts',x=>x.limit(50000))]);
+    const C=this._adm||(this._adm=newAdminCache());
+    await refreshAdminCache(this.sb, C, { today:riyadhNow().date, now:Date.now(), check:r=>this._e(r) });
+    const R=k=>structuredClone(C.rows[k]);   // نسخة لكل عرض: لا تُفسد الصفحات ما في الذاكرة
     const hm = v => String(v||'').slice(0,5), tm = r => ({...r, time:new Date(r.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})});
-    const att=this._e(a).map(x=>({...x, time:new Date(x.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})}));
-    return {programs:this._e(p), packages:this._e(k), trainees:this._e(t), cohorts:this._e(c), enrollments:this._e(e), attendance:att, settings:this._e(s), certificates:this._e(ce), partners:this._e(pt).map(x=>({...x, order:x.sort_order})),
-      plans:this._e(pl), schedule_templates:this._e(tp).map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})), schedule_exceptions:this._e(ex).map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})),
-      subscriptions:this._e(su), sub_attendance:this._e(sa).map(tm), checkin_attempts:this._e(at).map(x=>({...x, trainee_hint:x.trainee_hint})), custom_requests:this._e(cr), audit_logs:[], teachers:this._e(te), guardian_links:this._e(gl), notifications:this._e(nt), assignments:[], submissions:[], daily_reports:this._e(dr), policies:this._e(po), policy_acceptances:this._e(pa), profile_change_requests:this._e(pcr), questions:this._e(qs), orders:this._e(ord).map(o=>({...o, events:this._e(oev).filter(e=>e.order_id===o.id)})), invoices:this._e(inv).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))})), program_requests:this._e(prq), absence_alerts:abs.error?[]:(abs.data||[])};
+    const oev=R('order_events');
+    return {programs:R('programs'), packages:R('packages'), trainees:R('trainees'), cohorts:R('cohorts'), enrollments:R('enrollments'), attendance:R('attendance').map(tm), settings:R('settings'), certificates:R('certificates'), partners:R('partners').map(x=>({...x, order:x.sort_order})),
+      plans:R('plans'), schedule_templates:R('schedule_templates').map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})), schedule_exceptions:R('schedule_exceptions').map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})),
+      subscriptions:R('subscriptions'), sub_attendance:R('sub_attendance').map(tm), checkin_attempts:R('checkin_attempts'), custom_requests:R('custom_requests'), audit_logs:[], teachers:R('teachers'), guardian_links:R('guardian_links'), notifications:R('notifications'), assignments:[], submissions:[], daily_reports:R('daily_reports'), policies:R('policies'), policy_acceptances:R('policy_acceptances'), profile_change_requests:R('profile_change_requests'), questions:R('questions'), orders:R('orders').map(o=>({...o, events:oev.filter(e=>e.order_id===o.id)})), invoices:R('invoices').map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))})), program_requests:R('program_requests'), absence_alerts:R('absence_alerts')};
   },
   _strip(o, keys){ const r={...o}; keys.forEach(k=>delete r[k]); return r; },
   async saveProgram(p){ const row=this._strip(p,['id','created_at','cohort']); if(!row.code) row.code = p.accreditation_no ? 'p'+p.accreditation_no : 'px'+Math.random().toString(36).slice(2,8); this._e(p.id ? await this.sb.from('programs').update(row).eq('id',p.id) : await this.sb.from('programs').insert(row)); },
@@ -1327,7 +1332,7 @@ export const CloudStore = {
   async teacherNotify(p){ return this._e(await this.sb.rpc('teacher_notify',{p})); },
   runReminders(){ return 0; },   // في السحابة: run_session_reminders() عبر pg_cron كل دقيقة
   async inboxState(role){ return this._e(await this.sb.rpc('portal_inbox',{p_role:role})) || {items:[], unread:0}; },
-  async adminNotify(f){ return this._e(await this.sb.rpc('admin_notify',{p:f})); },
+  async adminNotify(f){ const r=this._e(await this.sb.rpc('admin_notify',{p:f})); this._admDrop('notifications'); return r; },
   async resolveProfileChange(id, approve){ return this._e(await this.sb.rpc('resolve_profile_change',{p_id:id, p_approve:!!approve})); },
   async publicPolicies(){ return this._e(await this.sb.rpc('public_policies'))||[]; },
   async savePolicy(p){ validatePolicy(p, false); const row={slug:p.slug, title:p.title.trim(), body:String(p.body).trim(), effective_date:p.effective_date, approved_by:String(p.approved_by||'').trim(), requires_acceptance:!!p.requires_acceptance};
@@ -1364,7 +1369,7 @@ export const CloudStore = {
   async liveSend(id, kind, data={}){ return this._e(await this.sb.rpc('live_send',{p_id:id, p_kind:kind, p_data:data})); },
   async teacherLive(id, action, data={}){ return this._e(await this.sb.rpc('teacher_live',{p_id:id, p_action:action, p_data:data})); },
   async liveEventsSince(id, after){ return this._e(await this.sb.rpc('live_events_since',{p_id:id, p_after:after||0}))||[]; },
-  liveSubscribe(id, cb){ const ch=this.sb.channel('live-'+id).on('postgres_changes', {event:'INSERT', schema:'public', table:'live_events', filter:'lecture_id=eq.'+id}, p=>{ if(p.new) cb(p.new); }).subscribe();
+  liveSubscribe(id, cb){ const ch=this.sb.channel('live:'+id, {config:{private:true}}).on('broadcast', {event:'ev'}, m=>{ if(m.payload?.lecture_id===id) cb(m.payload); }).subscribe();   // الخطوة CS: بث خاص من مشغّل live_events
     return ()=>{ try{ this.sb.removeChannel(ch); }catch(e){} }; },
   async liveSfu(body){ const {data, error}=await this.sb.functions.invoke('live',{body}); if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّر الاتصال بخادم البث'); } return data; },
   liveMode(){ return 'cloud'; },
@@ -1381,6 +1386,7 @@ export const CloudStore = {
   async saveGroup(g){ return this._e(await this.sb.rpc('teacher_save_group',{p:{id:g.id||null, name:String(g.name||'').trim(), trainee_ids:g.trainee_ids||[]}})); },
   async deleteGroup(id){ return this._e(await this.sb.rpc('teacher_delete_group',{p_id:id})); },
   async startQuiz(f){ return this._e(await this.sb.rpc('student_start_quiz',{p:f})); },
+  async beginQuiz(f){ return this._e(await this.sb.rpc('student_quiz_begin',{p:f})); },   // الخطوة CS: البدء مع الأسئلة دون portal_data
   async saveQuizAnswer(f){ return this._e(await this.sb.rpc('student_save_quiz_answer',{p:f})); },
   async saveQuestion(q){ return this._e(await this.sb.rpc('teacher_save_question',{p:q})); },
   async adminSaveQuestion(q){ return this._e(await this.sb.rpc('admin_save_question',{p:q})); },
