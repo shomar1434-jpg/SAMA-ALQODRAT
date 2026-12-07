@@ -6,6 +6,7 @@ import { ic } from './views2_head.js';
 import { Store } from './data2.js';
 import { KIND_TONE } from './inbox_logic.js';
 import { ringBell } from './moments.js';
+import { inboxPaused, pollDelay } from './load_guard.js';
 
 const POLL_MS = 10000;
 let st = null;   // { role, who, timer, items, seen, onOpen, onNew, flash, title }
@@ -85,6 +86,8 @@ const esc_ = e => { if(e.key === 'Escape'){ closePanel(); $('#bellBtn')?.focus()
 function closePanel(){ $('#inboxPanel')?.remove(); $('#bellBtn')?.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', esc_); }
 
 /* ---------- الاستطلاع ---------- */
+/* الخطوة CR: لا استطلاع والتبويب مخفي أو أثناء اختبار مفتوح، والفاصل موزَّع عشوائيًا */
+function schedule(){ if(!st) return; clearTimeout(st.timer); st.timer = setTimeout(() => { if(!st) return; if(!inboxPaused(document)) tick(); schedule(); }, pollDelay(POLL_MS)); }
 async function tick(){
   if(!st) return; let r; try { r = await Store.inboxState(st.role); } catch(_) { return; } if(!st) return;
   st.items = r.items || []; badge(r.unread || 0);
@@ -106,9 +109,9 @@ export function mountInbox(role, who, { onOpen, onNew } = {}){
   }
   document.addEventListener('pointerdown', unlockAudio, { once:true }); document.addEventListener('keydown', unlockAudio, { once:true });
   document.addEventListener('visibilitychange', onVis);
-  tick(); st.timer = setInterval(tick, POLL_MS);   // المتصفح يبطئه تلقائيًا في الخلفية
+  tick(); schedule();
 }
 function loadSeenFor(role, who){ const tmp = st; st = { role, who }; const v = loadSeen(); st = tmp; return v; }
 const onVis = () => { if(!document.hidden){ stopFlash(); tick(); } };
-export function unmountInbox(){ if(!st) return; clearInterval(st.timer); stopFlash(); closePanel(); document.removeEventListener('visibilitychange', onVis); $('#bellBtn')?.remove(); $('#inboxToast')?.remove(); badge(0); st = null; }
+export function unmountInbox(){ if(!st) return; clearTimeout(st.timer); stopFlash(); closePanel(); document.removeEventListener('visibilitychange', onVis); $('#bellBtn')?.remove(); $('#inboxToast')?.remove(); badge(0); st = null; }
 export const inboxRefresh = () => tick();

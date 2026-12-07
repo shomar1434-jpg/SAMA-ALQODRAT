@@ -5,15 +5,19 @@
 import { Store } from './data2.js';
 import { assetUrl } from './learning_logic.js';
 import { esc } from './utils.js';
+import { signCache } from './load_guard.js';
 
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const SIGNED_BASE = /\/storage\/v1\/object\/(public|sign|authenticated)\/bank\/?$/;
-const cache = new Map();   // المسار ← { url, until }
 const TTL = 5 * 3600e3;    // الرابط صالح 6 ساعات؛ يُجدَّد بعد 5
+/* الخطوة CR: طلب واحد لكل مسار وإن تكررت الرسمة، والروابط محفوظة في الجلسة */
+let sc = null;
+const cache = () => sc || (sc = signCache({ ttl: TTL, sign: paths => Store.signBankAssets(paths),
+  storage: (() => { try { return typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch(_) { return null; } })() }));
 
 /* هل يلزم التوقيع؟ في السحابة حين يكون مسار الصور حاوية «bank» في Supabase */
 export const needsSign = base => Store.mode === 'cloud' && SIGNED_BASE.test(String(base || '').trim());
-const fresh = p => { const c = cache.get(p); return c && c.until > Date.now() ? c.url : ''; };
+const fresh = p => cache().get(p);
 
 /* خاصية الصورة أو الرابط: src="…" أو href="…" مباشرة، أو data-bank للتوقيع */
 export function bankAttr(path, base, attr = 'src'){
@@ -27,10 +31,7 @@ let pending = false;
 export async function hydrateBank(root = document){
   const els = [...root.querySelectorAll('[data-bank]:not([data-bank-done])')]; if(!els.length) return;
   els.forEach(e => e.setAttribute('data-bank-done', '1'));
-  const need = [...new Set(els.map(e => e.dataset.bank).filter(p => !fresh(p)))];
-  for(let i = 0; i < need.length; i += 100){
-    try { const m = await Store.signBankAssets(need.slice(i, i + 100)); Object.entries(m || {}).forEach(([p, url]) => url && cache.set(p, { url, until:Date.now() + TTL })); } catch(_){}
-  }
+  await cache().ensure(els.map(e => e.dataset.bank));
   els.forEach(e => { const u = fresh(e.dataset.bank); if(u) e.setAttribute(e.dataset.bankAttr || 'src', u); else e.closest('.qimg')?.classList.add('img-missing'); });
 }
 
