@@ -54,5 +54,23 @@ ok(await p.$('[data-st="msg"][aria-selected="true"]'), 'الضغط على الل
 await login('teacher', '0501000003'); await tick();
 await p.click('#bellBtn'); await p.waitForTimeout(600);
 ok(/تبدأ الجلسة قريبًا/.test(await p.innerText('#inboxPanel')) && /قسم البنون/.test(await p.innerText('#inboxPanel')), 'المدرب يستلم تنبيه جلسة قسمه');
+
+// 5) الخطوة CR: الاستطلاع كل 30ث، والصفحة المخفية لا تستطلع (إشعارات الجهاز غير مفعّلة)، والعودة تحدّث فورًا
+const q = await ctx.newPage(); q.on('pageerror', e => errs.push(e.message)); await q.clock.install();
+await q.goto(U + 'teacher/'); await q.clock.runFor(3000); await q.waitForTimeout(300); await q.clock.runFor(3000);
+const qToast = async () => /رسالة من/.test(await q.$eval('#inboxToast.on', e => e.innerText).catch(() => ''));
+const msgIn = id => main.evaluate(id => { const D = window.__SAMA__.LocalStore.data, t = D.trainees.find(x => x.phone === '0550000001'), te = D.teachers.find(x => x.phone === '0501000003');
+  D.messages.push({ id, trainee_id:t.id, teacher_id:te.id, from:'student', text:'سؤال عن الواجب', at:new Date().toISOString(), read_at:null }); window.__SAMA__.LocalStore.save(); }, id);
+ok(await q.$('#bellBtn'), 'جرس المدرب في الصفحة الموقوتة');
+await msgIn('mq1'); await q.clock.runFor(12000); await q.waitForTimeout(300);
+ok(!(await qToast()), 'لا استطلاع بعد 10ث (صار كل 30ث)');
+let polled = false; for (let i = 0; i < 12 && !polled; i++) { await q.clock.runFor(2000); await q.waitForTimeout(150); polled = await qToast(); }   // اللافتة تختفي بعد 7ث
+ok(polled, 'الاستطلاع بعد 30ث يجلب الرسالة الجديدة');
+await q.evaluate(() => { document.querySelector('#inboxToast')?.classList.remove('on'); Object.defineProperty(document, 'hidden', { configurable:true, get:() => true }); });
+await msgIn('mq2'); await q.clock.runFor(65000); await q.waitForTimeout(400);
+ok(!(await qToast()), 'الصفحة المخفية لا تستطلع ما لم تُفعَّل إشعارات الجهاز');
+await q.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable:true, get:() => false }); document.dispatchEvent(new Event('visibilitychange')); });
+await q.clock.runFor(500); await q.waitForTimeout(400);
+ok(await qToast(), 'العودة إلى الصفحة تحدّث فورًا');
 ok(!errs.length, 'لا أخطاء' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close(); process.exit(failed() ? 1 : 0);

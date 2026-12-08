@@ -7,7 +7,10 @@ import { Store } from './data2.js';
 import { KIND_TONE } from './inbox_logic.js';
 import { ringBell } from './moments.js';
 
-const POLL_MS = 10000;
+/* الخطوة CR (حادثة 7 ديسمبر، قرار المالك 8 ديسمبر): الاستطلاع كل 30ث بدل 10ث، فـ`portal_inbox` كان أكبر مستهلك
+   لوقت القاعدة أثناء الاختبارات. والصفحة المخفية لا تستطلع إلا إن فُعّلت إشعارات الجهاز (لتصل وهي في الخلفية)،
+   والعودة إلى الصفحة أو فتح اللائحة يحدّثان فورًا. إشارة بدء البث الخضراء من بيانات البوابة لا من هنا. */
+export const POLL_MS = 30000;
 let st = null;   // { role, who, timer, items, seen, onOpen, onNew, flash, title }
 
 /* ---------- الصوت ---------- */
@@ -106,8 +109,11 @@ export function mountInbox(role, who, { onOpen, onNew } = {}){
   }
   document.addEventListener('pointerdown', unlockAudio, { once:true }); document.addEventListener('keydown', unlockAudio, { once:true });
   document.addEventListener('visibilitychange', onVis);
-  tick(); st.timer = setInterval(tick, POLL_MS);   // المتصفح يبطئه تلقائيًا في الخلفية
+  tick(); st.timer = setInterval(poll, POLL_MS);
 }
+/* الاستطلاع الدوري: الصفحة المخفية تتخطاه إلا إن كانت إشعارات الجهاز مفعّلة */
+export const shouldPoll = (hidden, notify) => !hidden || notify === 'granted';
+function poll(){ if(shouldPoll(document.hidden, notifyState())) tick(); }
 function loadSeenFor(role, who){ const tmp = st; st = { role, who }; const v = loadSeen(); st = tmp; return v; }
 const onVis = () => { if(!document.hidden){ stopFlash(); tick(); } };
 export function unmountInbox(){ if(!st) return; clearInterval(st.timer); stopFlash(); closePanel(); document.removeEventListener('visibilitychange', onVis); $('#bellBtn')?.remove(); $('#inboxToast')?.remove(); badge(0); st = null; }
