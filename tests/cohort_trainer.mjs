@@ -15,7 +15,11 @@ const login = async (role, phone) => { await p.goto(U + role + '/'); await p.wai
 await p.goto(U); await p.waitForTimeout(800);
 let D = await data();
 const kid = D.trainees.find(t => t.phone === '0550000003');                       // متدرب برنامج تدريبي تجريبي
-const enr = D.enrollments.find(e => e.trainee_id === kid.id && e.status !== 'ملغى'), co = D.cohorts.find(c => c.id === enr.cohort_id);
+// البيانات التجريبية عشوائية: قد يكون للمتدرب تسجيل سابق في دفعة مؤرشفة لا تظهر في «النشطة» ولا يُعدَّل مدربها، فنختار تسجيله في دفعة غير مؤرشفة
+const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // توقيت الرياض
+const liveEnr = d => { const arch = id => { const c = d.cohorts.find(x => x.id === id); return !c || !!c.archived_at || (c.end_date && c.end_date < today); };
+  const es = d.enrollments.filter(e => e.trainee_id === kid.id && e.status !== 'ملغى'); return es.find(e => !arch(e.cohort_id)) || es[0]; };
+const enr = liveEnr(D), co = D.cohorts.find(c => c.id === enr.cohort_id);
 const T = D.teachers.find(t => t.phone === '0501000003');
 
 // مدرب جديد للبرامج فقط (بلا مقررات)، ثم إسناد الدفعة
@@ -25,7 +29,7 @@ await p.click('#tAdd'); await p.waitForTimeout(300); await p.check('#tf [name=ki
 D = await data(); const PT = D.teachers.find(t => t.phone === '0501000077');
 ok(PT && PT.active !== false && !PT.subjects.length, 'إضافة مدرب برامج بلا مقررات');
 await p.goto(U + 'admin/#admin-cohorts'); await p.waitForSelector('[data-ec], [data-cv]', { timeout: 15000 }).catch(() => {});
-{ const D2 = await data(); const e2 = D2.enrollments.find(e => e.trainee_id === kid.id && e.status !== 'ملغى'); if (e2) co.id = e2.cohort_id; }   // المعرّفات كما في الصفحة الآن
+{ const D2 = await data(); const e2 = liveEnr(D2); if (e2) co.id = e2.cohort_id; }   // المعرّفات كما في الصفحة الآن
 // فتح نموذج الدفعة بانتظار العناصر لا بمهلة ثابتة (CI أبطأ)
 for (let i = 0; i < 20 && !(await p.$('#cm [name=teacher_id]')); i++) {
   await p.evaluate(id => { const b = document.querySelector(`[data-ec="${id}"]`); if (b) b.click(); else document.querySelector(`[data-cv="${id}"]`)?.click(); }, co.id);
