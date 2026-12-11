@@ -5,6 +5,7 @@
    - buildRegistered: يبني عبارة «registered» وفق دليل ملف NELC، ويعيد ما ينقصها (issues) قبل أي إرسال.
    لا إرسال هنا: الإرسال من الخادم فقط في خطوة لاحقة، بعد أن يمنح المركز الوطني بيانات الربط.
    ===================================================================== */
+import { attendedSeconds, creditNeeded } from './live_attendance.js';
 export const FX_MODES = { preview:'معاينة (لا إرسال)', sandbox:'بيئة الاختبار', production:'الإنتاج' };
 export const FX_STATUS = { preview:'معاينة', pending:'بانتظار الإرسال', sent:'أُرسلت', failed:'فشلت', skipped:'متجاوزة' };
 export const NATIONALITIES = ['السعودية','اليمن','مصر','السودان','الأردن','سوريا','فلسطين','باكستان','الهند','بنغلاديش','الفلبين','إندونيسيا','إثيوبيا','إريتريا','الصومال','تشاد','نيجيريا','أخرى'];
@@ -49,6 +50,21 @@ export function xapiOutboxLocal(D, limit = 300){
     if(!p?.elearning_licensed || !t || t.is_test) return;
     rows.push({ id:'x-' + x.id, verb:'registered', status:st, attempts:0, last_error:null, occurred_at:x.created_at, created_at:x.created_at, sent_at:null, ref_kind:'plan', trainee:person(t),
       object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:null } }); });
+  /* attended ↔ live_credit: محاضرة بلغ فيها المتدرب نسبة الحضور، في دفعة برنامج مرخّص أو لمقرر باقة مرخّصة */
+  const segs = D.live_attendance || [], pct = +s.live_att_min_pct || 50, teacherOf = id => (D.teachers || []).find(x => x.id === id);
+  const pairs = [...new Set(segs.map(x => x.lecture_id + '|' + x.trainee_id))].map(k => k.split('|'));
+  pairs.forEach(([lid, tid]) => { const l = (D.lectures || []).find(x => x.id === lid), t = tOf(tid); if(!l || !t || t.is_test) return;
+    const secs = attendedSeconds(segs, lid, tid); if(!creditNeeded(l, secs, pct)) return;
+    const at = segs.filter(x => x.lecture_id === lid && x.trainee_id === tid).map(x => x.left_at).sort().at(-1), te = teacherOf(l.teacher_id), ins = { name:te?.full_name || '', email:te ? contact(te.id) : '' };
+    const lecture = { id:l.id, title:l.title, starts_at:l.starts_at, minutes:l.minutes, seconds:secs };
+    if(l.cohort_id){ const c = (D.cohorts || []).find(x => x.id === l.cohort_id), p = c && (D.programs || []).find(x => x.id === c.program_id);
+      if(!p?.elearning_licensed || !(D.enrollments || []).some(e => e.cohort_id === c.id && e.trainee_id === tid && e.status !== 'ملغى')) return;
+      rows.push({ id:'xa-' + lid + '-' + tid, verb:'attended', status:st, attempts:0, last_error:null, occurred_at:at, created_at:at, sent_at:null, ref_kind:'program', trainee:person(t), lecture,
+        object:{ id:p.id, code:p.code || ('p' + (p.accreditation_no || p.id)), name:p.name, description:p.description || '', hours:p.hours ?? null, instructor:ins } }); return; }
+    const sub = (D.subscriptions || []).find(x => x.trainee_id === tid && ['pending', 'active'].includes(x.status) && x.section === l.section && (x.subjects || []).includes(l.subject) && (D.plans || []).find(y => y.id === x.plan_id)?.elearning_licensed);
+    const p = sub && (D.plans || []).find(y => y.id === sub.plan_id); if(!p) return;
+    rows.push({ id:'xa-' + lid + '-' + tid, verb:'attended', status:st, attempts:0, last_error:null, occurred_at:at, created_at:at, sent_at:null, ref_kind:'plan', trainee:person(t), lecture,
+      object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:ins } }); });
   rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return { futurex:fx, lms_url:fx.lms_url || s.checkin_url || '', rows:rows.slice(0, Math.max(1, Math.min(limit, 2000))) };
 }
@@ -60,6 +76,19 @@ export const intlMobile = p => /^05\d{8}$/.test(String(p || '')) ? '+966' + Stri
 export const dmy = d => /^\d{4}-\d{2}-\d{2}/.test(String(d || '')) ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
 export const lmsBase = u => { const s = String(u || '').trim(); if(!/^https:\/\//.test(s)) return ''; return s.endsWith('/') ? s : s + '/'; };
 export const activityId = (base, row) => base ? `${base}course/${row.ref_kind === 'plan' ? 'plan-' + row.object.code : row.object.code}` : '';
+export const isoSeconds = s => { s = Math.max(0, Math.round(+s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `PT${h}H${String(m).padStart(2, '0')}M${String(x).padStart(2, '0')}S`; };
+/* حضور محاضرة البث (virtual classroom) ↔ attended: كائن الجلسة تحت البرنامج، والمدة الفعلية في result.duration */
+export function buildAttended(row, cfg = {}){
+  const { statement:base, issues } = buildRegistered(row, cfg), lec = row.lecture || {}, pid = base.object.id;
+  if(!lec.id) issues.push('المحاضرة غير معروفة');
+  const statement = { ...base,
+    verb:{ id:'http://adlnet.gov/expapi/verbs/attended', display:{ 'en-US':'attended' } },
+    object:{ objectType:'Activity', id:pid ? `${pid}/session/${lec.id}` : '', definition:{ type:'https://w3id.org/xapi/virtual-classroom/activity-types/virtual-classroom', name:{ 'ar-SA':lec.title || '' } } },
+    result:{ duration:isoSeconds(lec.seconds), completion:true },
+    context:{ ...base.context, contextActivities:{ parent:[{ id:pid, objectType:'Activity', definition:{ type:'https://w3id.org/xapi/cmi5/activitytype/course' } }] } } };
+  return { statement, issues };
+}
+export const buildStatement = (row, cfg = {}) => row.verb === 'attended' ? buildAttended(row, cfg) : buildRegistered(row, cfg);
 export function buildRegistered(row, cfg = {}){
   const fx = cfg.futurex || {}, base = lmsBase(cfg.lms_url), t = row.trainee || {}, o = row.object || {}, ins = o.instructor;
   const issues = [];
@@ -72,7 +101,8 @@ export function buildRegistered(row, cfg = {}){
   if(!isoHours(o.hours)) issues.push('عدد ساعات البرنامج غير محدد');
   if(row.ref_kind === 'program' && !ins?.name) issues.push('لا مدرب مربوط بالدفعة');
   if(row.ref_kind === 'program' && ins?.name && !EMAIL_RX.test(ins.email || '')) issues.push('بريد المدرب ناقص');
-  if(row.ref_kind === 'plan') issues.push('الباقة بلا مدرب واحد: يُحدَّد مدرب الباقة قبل الإرسال');
+  if(row.ref_kind === 'plan' && !ins?.name) issues.push('الباقة بلا مدرب واحد: يُحدَّد مدرب الباقة قبل الإرسال');
+  if(row.ref_kind === 'plan' && ins?.name && !EMAIL_RX.test(ins.email || '')) issues.push('بريد المدرب ناقص');
   const ext = {
     'https://nelc.gov.sa/extensions/lms_url': base,
     'https://nelc.gov.sa/extensions/program_url': activityId(base, row),

@@ -86,6 +86,8 @@ ok(/البث المباشر بدأ الآن/.test(await text(sp, '.live-banner')
 await sp.click('.live-banner [data-livejoin]'); await sp.waitForSelector('#liveRoom');
 await sp.waitForFunction(() => { const v = document.querySelector('#lrScreen'); return v && v.srcObject && v.videoWidth > 0; }, null, { timeout: 15000 }).then(() => ok(true, 'المتدرب يشاهد شاشة المدرب')).catch(() => ok(false, 'المتدرب يشاهد شاشة المدرب'));
 ok(await sp.evaluate(() => !!document.querySelector('#lrMyMic')?.disabled), 'مايك المتدرب مغلق افتراضيًا');
+// سجل حضور البث (الخطوة CR): انضمام المتدرب يفتح فترة حضور له في المحاضرة
+ok((await data()).live_attendance?.some(a => a.lecture_id === lec.id && a.trainee_id === st.id), 'انضمام المتدرب مسجّل في سجل حضور البث');
 
 // محادثة ويد وتفاعل
 await sp.fill('#lrMsg', 'سؤال عن النسبة'); await sp.click('#lrSend'); await sp.waitForTimeout(500);
