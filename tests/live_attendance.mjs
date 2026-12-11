@@ -1,7 +1,7 @@
 // الخطوة CR: سجل حضور البث، والحضور من البث للبرامج المرخّصة إلكترونيًا، وجدولة محاضرات الدفعات، وكشف حضور البث للمدرب، وحدث attended
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
-import { logPresence, attendedSeconds, attendanceSheet, cohortLectures, creditNeeded, needSeconds, durTxt, PRESENCE_GAP_S } from '../src/live_attendance.js';
+import { logPresence, attendedSeconds, attendanceSheet, cohortLectures, creditNeeded, needSeconds, durTxt, PRESENCE_GAP_S, liveMinPct } from '../src/live_attendance.js';
 import { buildAttended, isoSeconds } from '../src/xapi_logic.js';
 const { server, origin: U } = serveDist();
 const { ok, failed } = reporter();
@@ -16,7 +16,7 @@ ok(S.filter(x => x.trainee_id === 'b').length === 2, 'انقطاع أطول من
 logPresence(S, 'L', 'a', at(20));
 ok(attendedSeconds(S, 'L', 'a') === 35 * 60, 'نبضة متأخرة الوصول لا تُنقص المدة');
 const lec = { id:'L', minutes:60, title:'جلسة' };
-ok(needSeconds(lec, 50) === 1800 && creditNeeded(lec, 2100, 50) && !creditNeeded(lec, 1700, 50) && !creditNeeded({ ...lec, test_only:true }, 3600, 50), 'نسبة الاحتساب، والبث التجريبي لا يُحتسب');
+ok(needSeconds(lec) === 2700 && liveMinPct({ cert_threshold: 80 }) === 80 && liveMinPct({}) === 75 && needSeconds(lec, 50) === 1800 && creditNeeded(lec, 2100, 50) && !creditNeeded(lec, 1700, 50) && !creditNeeded({ ...lec, test_only:true }, 3600, 50), 'نسبة الاحتساب، والبث التجريبي لا يُحتسب');
 const sheet = attendanceSheet(S, lec, [{ id:'a', full_name:'أحمد' }, { id:'b', full_name:'بدر' }, { id:'c', full_name:'جابر' }], ['a', 'b', 'c'], 50);
 ok(sheet.length === 3 && sheet.find(r => r.trainee_id === 'a').credited && !sheet.find(r => r.trainee_id === 'b').credited && sheet.find(r => r.trainee_id === 'c').segments === 0, 'الكشف: الحاضر، والمتقطع دون النسبة، والغائب');
 ok(durTxt(2100) === '35 د' && durTxt(3900) === '1 س 5 د' && isoSeconds(2105) === 'PT0H35M05S', 'صيغ المدة');
@@ -49,13 +49,17 @@ const setup = await p.evaluate(() => { const S = window.__SAMA__.LocalStore, D =
   if(c.end_time <= c.start_time){ c.start_time = '22:00'; c.end_time = '23:00'; }
   S.ensureLectures(); const l = D.lectures.find(x => x.pkg_key === `coh:${c.id}:${t}`);
   const e = D.enrollments.find(x => x.cohort_id === c.id && x.status !== 'ملغى'); const tr = D.trainees.find(x => x.id === e.trainee_id);
-  l.live_started_at = new Date(Date.now() - 50 * 60000).toISOString(); D.live_attendance = D.live_attendance || [];
-  const base = Date.now() - 45 * 60000; D.live_attendance.push({ id:1, lecture_id:l.id, trainee_id:tr.id, joined_at:new Date(base).toISOString(), left_at:new Date(base + 40 * 60000).toISOString() });
-  const before = D.attendance.filter(a => a.enrollment_id === e.id).length; S._liveCredit(l, tr.id); const after = D.attendance.filter(a => a.enrollment_id === e.id).length;
-  S._liveCredit(l, tr.id); const again = D.attendance.filter(a => a.enrollment_id === e.id).length; S.save();
-  return { te:te.phone, lec:l.id, lecTitle:l.title, minutes:l.minutes, tr:tr.full_name, credited:after === before + 1 || D.attendance.some(a => a.enrollment_id === e.id && a.att_date === t), once:again === after }; });
+  l.live_started_at = new Date(Date.now() - 58 * 60000).toISOString(); D.live_attendance = D.live_attendance || []; D.settings = { ...(D.settings || {}), cert_threshold: 75 };
+  const base = Date.now() - 56 * 60000, cnt = () => D.attendance.filter(a => a.enrollment_id === e.id && a.att_date === t).length, had = cnt();
+  // 40 دقيقة (دون 75٪ من 60) لا تُحتسب، ثم 10 دقائق أخرى بعد انقطاع: 50 دقيقة تبلغ حد الاجتياز الموحّد
+  D.live_attendance.push({ id:1, lecture_id:l.id, trainee_id:tr.id, joined_at:new Date(base).toISOString(), left_at:new Date(base + 40 * 60000).toISOString() });
+  S._liveCredit(l, tr.id); const short = cnt();
+  D.live_attendance.push({ id:2, lecture_id:l.id, trainee_id:tr.id, joined_at:new Date(base + 42 * 60000).toISOString(), left_at:new Date(base + 52 * 60000).toISOString() });
+  S._liveCredit(l, tr.id); const after = cnt(); S._liveCredit(l, tr.id); const again = cnt(); S.save();
+  return { te:te.phone, lec:l.id, lecTitle:l.title, minutes:l.minutes, tr:tr.full_name, below:short === had && had === 0, credited:after === 1, once:again === 1 }; });
 ok(!!setup.lec && setup.lecTitle.includes('الدفعة'), 'محاضرة اليوم مجدولة تلقائيًا لدفعة البرنامج المرخّص');
-ok(setup.credited && setup.once, 'الحضور من البث يُسجَّل حضور اليوم مرة واحدة');
+ok(setup.below, '40 دقيقة من 60 (دون حد الاجتياز 75٪) لا تُحتسب حضورًا');
+ok(setup.credited && setup.once, 'بلوغ 75٪ يسجّل حضور اليوم مرة واحدة');
 // المدرب يرى الكشف
 await p.goto(U + 'teacher/'); await p.waitForTimeout(700);
 if (await p.$('#logoutBtn:not([hidden])')) { await p.click('#logoutBtn'); await p.waitForTimeout(400); }
@@ -63,7 +67,7 @@ await p.fill('#pl-phone', setup.te); await p.click('#plB'); await p.waitForTimeo
 await p.click('[data-tt="live"]'); await p.waitForSelector(`[data-lvatt="${setup.lec}"]`);
 await p.click(`[data-lvatt="${setup.lec}"]`); await p.waitForSelector('[data-lvattbox]');
 const box = await text('[data-lvattbox]');
-ok(box.includes(setup.tr) && /(40|٤٠) د/.test(box) && /بلغ (1|١)/.test(box), 'كشف حضور البث: الاسم والمدة ومن بلغ النسبة');
+ok(box.includes(setup.tr) && /(50|٥٠) د/.test(box) && /(75|٧٥)٪/.test(box) && /بلغ (1|١)/.test(box), 'كشف حضور البث: الاسم والمدة ومن بلغ النسبة');
 ok(!(await p.$eval('[data-lvattbox]', el => /[12]\d{9}|05\d{8}/.test(el.textContent))), 'الكشف بلا هوية ولا جوال');
 // الطابور
 await p.goto(U + 'admin/#admin-futurex'); await p.waitForTimeout(500);

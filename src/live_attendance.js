@@ -6,7 +6,9 @@
    - cohortLectures ↔ ensure_cohort_lectures: محاضرات دفعات البرامج المرخّصة إلكترونيًا من أيام الدفعة وموعدها.
    ===================================================================== */
 export const PRESENCE_GAP_S = 70;
-export const LIVE_ATT_MIN_PCT = 50;
+export const LIVE_ATT_MIN_PCT = 75;
+/* نسبة موحّدة (الخطوة CS، قرار المالك): يوم البث يُحتسب حضورًا ببلوغ حد الاجتياز نفسه ↔ live_min_pct() */
+export const liveMinPct = s => Math.min(100, Math.max(1, +(s && s.cert_threshold) || LIVE_ATT_MIN_PCT));
 const addD = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const hmMin = s => { const [h, m] = String(s || '00:00').split(':').map(Number); return h * 60 + (m || 0); };
 const riyadhIso = (date, hm) => new Date(`${date}T${String(hm).slice(0, 5)}:00+03:00`).toISOString();

@@ -31,13 +31,16 @@ begin
     insert into trainees(national_id, full_name, phone, gender) values ('1888777662', 'متقطع علي محمد', '0557773002', 'ذكر') returning id into v_t2;
     insert into enrollments(ref, cohort_id, program_id, trainee_id) values ('CR-1', v_coh, v_prog, v_t1), ('CR-2', v_coh, v_prog, v_t2);
     assert (select count(*) = 1 from xapi_outbox where trainee_id = v_t1 and verb = 'registered'), 'registered بعد تغيير التفرّد';
-    update lectures set live_started_at = now() - interval '40 minutes' where id = v_lec;
+    update lectures set live_started_at = now() - interval '55 minutes' where id = v_lec;
 
-    -- 3) نبضات متصلة 35 دقيقة للأول: فترة واحدة، ويُحتسب حاضرًا عند بلوغ 50٪ (30 دقيقة)
-    insert into live_presence(lecture_id, uid, trainee_id, name, seen_at) values (v_lec, v_u1, v_t1, 'حاضر', now() - interval '35 minutes');
-    for i in 1..35 loop update live_presence set seen_at = now() - interval '35 minutes' + (i * interval '1 minute') where lecture_id = v_lec and uid = v_u1; end loop;
+    -- 3) نبضات متصلة 50 دقيقة للأول: فترة واحدة، ويُحتسب حاضرًا عند بلوغ حد الاجتياز الموحّد 75٪ (45 دقيقة؛ الخطوة CS)
+    insert into live_presence(lecture_id, uid, trainee_id, name, seen_at) values (v_lec, v_u1, v_t1, 'حاضر', now() - interval '50 minutes');
+    for i in 1..50 loop
+      update live_presence set seen_at = now() - interval '50 minutes' + (i * interval '1 minute') where lecture_id = v_lec and uid = v_u1;
+      if i = 40 then assert not exists (select 1 from attendance where trainee_id = v_t1), '40 دقيقة دون 75٪: لا حضور بعد'; end if;
+    end loop;
     assert (select count(*) = 1 from live_attendance where lecture_id = v_lec and trainee_id = v_t1), 'فترة واحدة للنبضات المتصلة';
-    assert live_attended_seconds(v_lec, v_t1) between 2090 and 2110, 'المدة 35 دقيقة';
+    assert live_attended_seconds(v_lec, v_t1) between 2990 and 3010, 'المدة 50 دقيقة';
     assert exists (select 1 from attendance where cohort_id = v_coh and trainee_id = v_t1 and att_date = d and not manual), 'حضور اليوم من البث';
     assert (select count(*) = 1 from xapi_outbox where trainee_id = v_t1 and verb = 'attended' and ctx_id = v_lec and status = 'preview'), 'attended في الطابور مرة واحدة';
 
@@ -55,13 +58,19 @@ begin
     insert into auth.users(id, email) values (v_adm, 'cr-admin@test'); insert into admins(user_id, role, name) values (v_adm, 'staff', 'موظف');
     perform set_config('app.uid', v_adm::text, true);
     r := teacher_live_attendance(v_lec);
+    assert (r->>'min_pct')::int = (select cert_threshold from settings where id = 1), 'الكشف بالنسبة الموحّدة';
     assert (select count(*) = 2 from jsonb_array_elements(r->'rows')), 'الكشف بالمتوقَّعين';
     assert (select (x->>'segments')::int = 2 from jsonb_array_elements(r->'rows') x where x->>'trainee_id' = v_t2::text), 'عدد مرات الدخول';
     assert not exists (select 1 from jsonb_array_elements(r->'rows') x where x ? 'national_id' or x ? 'phone'), 'بلا هوية ولا جوال';
     r := admin_xapi_outbox(50);
-    assert (select (x->'lecture'->>'seconds')::int between 2090 and 2110 and x->'object'->'instructor'->>'name' = 'مدرب البرنامج عن بعد'
+    assert (select (x->'lecture'->>'seconds')::int between 2990 and 3010 and x->'object'->'instructor'->>'name' = 'مدرب البرنامج عن بعد'
               from jsonb_array_elements(r->'rows') x where x->>'verb' = 'attended' and x->'trainee'->>'national_id' = '1888777661'), 'سياق attended بالمدة والمدرب';
     perform set_config('app.uid', '', true);
+
+    -- النسبة الموحّدة: مصدرها حد الاجتياز وحده (الخطوة CS)
+    assert live_min_pct() = (select cert_threshold from settings where id = 1), 'نسبة البث = حد الاجتياز';
+    assert not exists (select 1 from information_schema.columns where table_name = 'settings' and column_name = 'live_att_min_pct'), 'لا نسبة مستقلة للبث';
+    assert not has_function_privilege('anon', 'live_min_pct()', 'execute'), 'live_min_pct داخلية';
 
     -- 6) الصلاحيات وRLS
     assert (select relrowsecurity from pg_class where relname = 'live_attendance'), 'RLS';

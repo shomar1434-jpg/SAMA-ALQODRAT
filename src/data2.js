@@ -11,7 +11,7 @@ import { makeReport, isPastReportTime } from './report_logic.js';
 import { buildInvoice, validReceipt } from './invoice_logic.js';
 import { PUB_STATES } from './courses.js';
 import { checkLecture, lecturesForTrainees, ytId, checkSlot, slotLectures, pkgLectures, assignVideos, zoomOk, channelOk } from './studio_logic.js';
-import { logPresence, attendedSeconds, creditNeeded, attendanceSheet, cohortLectures } from './live_attendance.js';
+import { logPresence, attendedSeconds, creditNeeded, attendanceSheet, cohortLectures, liveMinPct } from './live_attendance.js';
 import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber, r2 } from './billing_logic.js';
 import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
@@ -1046,7 +1046,7 @@ export const LocalStore = {
     if(/\/teacher\//.test(location.pathname)){ const me=await this._me(); if(l.teacher_id!==me.id) throw new Error('غير مصرح'); return {role:'teacher', l, me}; }   // البوابة من مسار الصفحة (محليًا فقط)
     const s=await this.portalSession('student'), t=s&&l.status!=='cancelled'&&lectureTrainees(D, l).find(x=>normPhone(x.phone)===s.phone); if(!t) throw new Error('غير مصرح'); return {role:'student', l, t}; },
   /* ↔ live_credit: بلوغ النسبة في محاضرة دفعة برنامج مرخّص يسجّل حضور اليوم مرة واحدة (وحدث attended يُشتق في xapiOutboxLocal) */
-  _liveCredit(l, tid){ const D=this.data, pct=+D.settings?.live_att_min_pct||50; if(!creditNeeded(l, attendedSeconds(D.live_attendance||[], l.id, tid), pct) || !l.cohort_id) return;
+  _liveCredit(l, tid){ const D=this.data, pct=liveMinPct(D.settings); if(!creditNeeded(l, attendedSeconds(D.live_attendance||[], l.id, tid), pct) || !l.cohort_id) return;
     const c=D.cohorts.find(x=>x.id===l.cohort_id), p=c&&D.programs.find(x=>x.id===c.program_id); if(!p?.elearning_licensed) return;
     const e=D.enrollments.find(x=>x.cohort_id===c.id&&x.trainee_id===tid&&x.status!=='ملغى'); if(!e) return;
     const d=new Date(Date.parse(l.starts_at)+3*3600e3).toISOString().slice(0,10); if(D.attendance.some(a=>a.enrollment_id===e.id&&a.att_date===d)) return;
@@ -1054,7 +1054,7 @@ export const LocalStore = {
   /* ↔ teacher_live_attendance: لمدرب المحاضرة (بوابته) أو المسؤول */
   async liveAttendance(id){ this.load(); const D=this.data, l=(D.lectures||[]).find(x=>x.id===id); if(!l) throw new Error('غير مصرح');
     if(!this.admin){ const me=await this._me().catch(()=>null); if(!me || me.id!==l.teacher_id) throw new Error('غير مصرح'); }
-    const pct=+D.settings?.live_att_min_pct||50;
+    const pct=liveMinPct(D.settings);
     return {lecture:{id:l.id, title:l.title, starts_at:l.starts_at, minutes:l.minutes, live_started_at:l.live_started_at||null, live_ended_at:l.live_ended_at||null, cohort_id:l.cohort_id||null}, min_pct:pct,
       rows:attendanceSheet(D.live_attendance||[], l, D.trainees, lectureTrainees(D, l).map(t=>t.id), pct).map(({pct:_p, credited:_c, ...r})=>r)}; },
   _liveEmit(l, kind, sender, trainee_id, name, data){ const D=this.data; D.live_events=D.live_events||[];
