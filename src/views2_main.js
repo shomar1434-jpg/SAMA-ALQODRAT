@@ -16,6 +16,7 @@ import { viewPlanPage } from './qudurat_views.js';
 import { planOpen, sessionOn, SECTIONS, subStatus, DURATION_TXT, planTotal } from './qudurat.js';
 import { placeRing, copyFeedback } from './moments.js';
 import { ageOn, isMinor, isChild, MIN_AGE, isKidsProgram, CONSENT_TEXT } from './identity_logic.js';
+import { NATIONALITIES, NAT_MAX } from './xapi_logic.js';
 import { waLink, WA_LOGO, viewContact, viewManarGuide } from './landing.js';
 import { orderPanelHtml, bindOrderPanel } from './order_panel.js';
 import { viewPolicies, viewPolicy, bindPolicyConsent } from './policy_views.js';
@@ -53,7 +54,7 @@ export function cohortPublicState(c, today=riyadhNow().date){
 /* =====================================================================
    التوجيه
    ===================================================================== */
-export const ROUTES = ['placement','admin-assistant','admin-join','admin-audit','admin-admins','home','register','enroll','contact','me','manar-guide','checkin','portals','policies','display','admin','admin-attendance','admin-studio','admin-archive','admin-cohorts','admin-followup','admin-rules','admin-qudurat','admin-users','admin-bank','admin-orders','admin-invoices','admin-data','admin-access','admin-daily','admin-absence','admin-policies','admin-notify','admin-trainees','admin-programs','admin-reports','admin-partners','admin-settings'];
+export const ROUTES = ['placement','admin-assistant','admin-join','admin-audit','admin-admins','home','register','enroll','contact','me','manar-guide','checkin','portals','policies','display','admin','admin-attendance','admin-studio','admin-archive','admin-cohorts','admin-followup','admin-rules','admin-qudurat','admin-users','admin-bank','admin-orders','admin-invoices','admin-data','admin-access','admin-daily','admin-absence','admin-policies','admin-notify','admin-trainees','admin-programs','admin-reports','admin-partners','admin-settings','admin-futurex'];
 export let charts = [], timers = [];
 export function cleanup(){ charts.forEach(c=>c.destroy()); charts=[]; timers.forEach(clearInterval); timers=[]; }
 /* حالة قاعدة البيانات: أيقونة خضراء متصلة، حمراء غير متصلة (لا شبكة)، ذهبية للبيانات التجريبية */
@@ -216,7 +217,7 @@ export async function viewEnroll(pre=''){
   $$('[name=en_kind]').forEach(r=>r.onchange=()=>{ kind=r.value; item=''; sel.innerHTML=opts(); $('#en-lbl').innerHTML=`${kind==='program'?'البرنامج التدريبي':'الباقة'} <i>*</i>`; cards(); info(); $('#rf').applyMode?.(); });
   sel.onchange=()=>{ item=sel.value; $('[data-e=en_item]').textContent=''; const r=box.querySelector(`input[value="${item}"]`); if(r&&!r.checked) r.checked=true; if(!box.hidden) placeRing(box); info(); $('#rf').applyMode?.(); }; cards(); info();
   if(typeof ResizeObserver!=='undefined') new ResizeObserver(()=>{ if(box.isConnected&&!box.hidden) placeRing(box,false); }).observe(box);
-  bindRegForm(()=> !item ? null : kind==='program' ? {program_id:item, _mode:isKidsProgram(progs.find(x=>x.id===item))?'kids':'program'} : {plan_id:item}, ()=>{ const p=progs.find(x=>x.id===item); return p&&isOpen(p)?[p.cohort]:[]; });
+  bindRegForm(()=> !item ? null : kind==='program' ? progTarget(progs.find(x=>x.id===item)) : {plan_id:item, _el:!!plans.find(x=>x.id===item)?.elearning_licensed}, ()=>{ const p=progs.find(x=>x.id===item); return p&&isOpen(p)?[p.cohort]:[]; });
 }
 
 /* =====================================================================
@@ -224,6 +225,8 @@ export async function viewEnroll(pre=''){
    ===================================================================== */
 /* شاشة التعليمات الإلزامية قبل أي نموذج تسجيل (البند 17): لا تجمع بيانات، و«قرأت التعليمات وأرغب بالمتابعة» يُظهر النموذج نفسه دون فقد الخدمة المختارة.
    في الوضع التجريبي فقط يتخطاها مفتاح الاختبارات sama_skip_reg_intro */
+/* هدف التسجيل في برنامج: برامج الأطفال والبرامج المرخّصة إلكترونيًا تطلب تاريخ الميلاد (وضع kids)، والمرخّصة تطلب الجنسية والبريد أيضًا (_el، الخطوة CQ ↔ reg_elearning_check) */
+export const progTarget = p => !p ? null : {program_id:p.id, _mode:(isKidsProgram(p)||p.elearning_licensed)?'kids':'program', _el:!!p.elearning_licensed};
 export const regIntroHtml = () => `<div class="card pad rv reg-intro" id="regIntro" role="region" aria-labelledby="regIntroT"><h2 class="sec-title" id="regIntroT">${ic('alert')} تنبيه مهم قبل التسجيل</h2>
   <p>عزيزي المتدرب / عزيزتي المتدربة، يرجى التأكد من صحة بياناتك عند التسجيل في مركز سما القدرات للتدريب، لأن البيانات المسجلة تُستخدم في إجراءات البرامج والشهادات لدى الجهات المختصة، وفي إشعارات المركز ومراسلاته عبر رقم الجوال والبريد الإلكتروني المسجلين.</p>
   <ul class="reg-intro-l"><li><b>الاسم الرباعي</b> كما في الهوية.</li><li><b>رقم الهوية / السجل المدني</b>.</li><li><b>رقم الجوال</b> و<b>البريد الإلكتروني</b> الصحيحان.</li><li><b>تاريخ الميلاد</b> إن كان مطلوبًا لبرنامجك.</li><li><b>جوال ولي الأمر</b> في خانته المستقلة إن طُلب، ولا يُنسخ من جوال المتدرب.</li><li>راجع جميع البيانات الأخرى قبل الإرسال.</li></ul>
@@ -238,6 +241,7 @@ export function regFormHtml(title, sub, chooser=''){
       ${fld('national_id','رقم السجل المدني أو الإقامة',true,`<input class="inp num" name="national_id" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" dir="ltr" style="text-align:right" placeholder="1XXXXXXXXX" autocomplete="off">`,'أرقام فقط: 10 أرقام تبدأ بـ 1 للمواطن أو 2 للمقيم.')}
       ${fld('phone','رقم الجوال',true,`<input class="inp num" name="phone" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="10" dir="ltr" style="text-align:right" placeholder="05XXXXXXXX" autocomplete="tel-national">`,'أرقام فقط: 10 أرقام تبدأ بـ 05.')}
       ${fld('email','البريد الإلكتروني',false,`<input class="inp" name="email" type="email" inputmode="email" maxlength="100" dir="ltr" style="text-align:right" placeholder="name@example.com" autocomplete="email" autocapitalize="off" spellcheck="false">`,'يجب أن يحوي علامة @ ونطاقًا، مثل name@gmail.com')}
+      <div id="rfNat" style="grid-column:1/-1" hidden>${fld('nationality','الجنسية',true,`<input class="inp" name="nationality" list="natList" maxlength="${NAT_MAX}" placeholder="اختر أو اكتب الجنسية" autocomplete="off"><datalist id="natList">${NATIONALITIES.filter(x=>x!=='أخرى').map(x=>`<option value="${x}">`).join('')}</datalist>`,'مطلوبة لهذا البرنامج لأنه يُقدَّم عن بُعد ويُرفع للمركز الوطني للتعليم الإلكتروني.')}</div>
       ${fld('gender','الجنس',true,`<select class="inp" name="gender"><option value="">اختر</option><option>ذكر</option><option>أنثى</option></select>`)}
       ${fld('birth_date','تاريخ الميلاد',true,`<input class="inp" name="birth_date" type="date" min="1930-01-01" max="${riyadhNow().date}" autocomplete="bday">`,'لمن هم دون 19 سنة يُطلب جوال ولي الأمر.')}
       <p id="rfChild" class="alert t-info" style="grid-column:1/-1;margin:0" hidden><span class="aic">${ic('users')}</span><span>تسجيل طفل دون 13 سنة: اكتب <b>جوال ولي الأمر</b> في خانة «رقم الجوال». به يدخل ولي الأمر بوابته ويتابع حضور الطفل وتقدّمه.</span></p>
@@ -267,8 +271,13 @@ export function bindRegForm(target, cohortsFn){
   const modeOf=()=>{ const t=tgOf(); return t?._mode || (t?.plan_id ? 'plan' : 'program'); };
   const fieldOf=n=>$(`[name=${n}]`,f)?.closest('.field');
   const gLabel=$('label',fieldOf('guardian_phone'));
-  const applyMode=()=>{ const m=modeOf();
-    fieldOf('birth_date').hidden = m!=='kids'; if(m!=='kids'){ bd.value=''; bd.classList.remove('err'); bd.removeAttribute('aria-invalid'); $('[data-e=birth_date]',f).textContent=''; }
+  const elOf=()=>!!tgOf()?._el;
+  const emLabel=$('label',fieldOf('email')), emHint=$('.hint',fieldOf('email'));
+  const applyMode=()=>{ const m=modeOf(), el=elOf();
+    $('#rfNat',f).hidden=!el; if(!el){ const n=$('[name=nationality]',f); n.value=''; n.classList.remove('err'); n.removeAttribute('aria-invalid'); $('[data-e=nationality]',f).textContent=''; }
+    emLabel.innerHTML = el ? 'البريد الإلكتروني <i>*</i>' : 'البريد الإلكتروني'; if(emHint) emHint.textContent = el ? (m==='kids' ? 'مطلوب لهذا البرنامج. للطفل اكتب بريد ولي الأمر.' : 'مطلوب لهذا البرنامج، ويُرفع مع بيانات التعلم للمركز الوطني للتعليم الإلكتروني.') : 'يجب أن يحوي علامة @ ونطاقًا، مثل name@gmail.com';
+    const needBirth = m==='kids' || el;
+    fieldOf('birth_date').hidden = !needBirth; if(!needBirth){ bd.value=''; bd.classList.remove('err'); bd.removeAttribute('aria-invalid'); $('[data-e=birth_date]',f).textContent=''; }
     ['city','education','employer'].forEach(n=>{ const x=fieldOf(n); if(x) x.hidden = m==='plan'; });
     $('#rfMinor',f).hidden = m!=='plan'; if(m!=='plan') $$('[name=minor]',f).forEach(r=>{ r.checked=false; });
     if(m==='plan'){ $('#rfGuard',f).hidden=false; $('#rfChild',f).hidden=true; planGuardLabel(); }
@@ -276,12 +285,13 @@ export function bindRegForm(target, cohortsFn){
     syncConsent(); };
   /* موافقة ولي الأمر (الخطوة BG): الباقة بسؤال «دون 18؟»، وبرامج الأطفال من تاريخ الميلاد ↔ checkMinorConsent/reg_minor_consent */
   const minorYes=()=>$('[name=minor]:checked',f)?.value==='yes';
-  const planGuardLabel=()=>{ gLabel.innerHTML = minorYes() ? 'جوال ولي الأمر <i>*</i>' : 'جوال ولي الأمر <small class="hint">(اختياري؛ مستقل عن جوال المتدرب)</small>'; };
-  const consentNeeded=()=>{ const m=modeOf(); return m==='plan' ? minorYes() : m==='kids' ? minor() : false; };
+  const planGuardLabel=()=>{ gLabel.innerHTML = planMinor() ? 'جوال ولي الأمر <i>*</i>' : 'جوال ولي الأمر <small class="hint">(اختياري؛ مستقل عن جوال المتدرب)</small>'; };
+  const planMinor=()=>minorYes() || (elOf() && minor());   // الباقة المرخّصة إلكترونيًا فيها تاريخ ميلاد ↔ reg_minor_consent
+  const consentNeeded=()=>{ const m=modeOf(); return m==='plan' ? planMinor() : m==='kids' ? minor() : false; };
   const syncConsent=()=>{ const need=consentNeeded(), box=$('#rfConsentL',f); box.hidden=!need; if(!need) $('[name=guardian_consent]',f).checked=false; };
   $$('[name=minor]',f).forEach(r=>r.addEventListener('change',()=>{ $('[data-e=minor]',f).textContent=''; planGuardLabel(); syncConsent(); const g=$('[name=guardian_phone]',f); if(g.dataset.touched) g.dispatchEvent(new Event('blur')); }));
   const syncGuard=()=>{ if(modeOf()==='plan') return; queueMicrotask(()=>syncConsent()); const m=minor()&&!child(); $('#rfGuard',f).hidden=!m; $('#rfChild',f).hidden=!child(); if(!m){ const g=$('[name=guardian_phone]',f); g.value=''; g.classList.remove('err','ok'); g.removeAttribute('aria-invalid'); $('[data-e=guardian_phone]',f).textContent=''; } };
-  bd.addEventListener('change',()=>{ const m=birthMsg(bd.value); $('[data-e=birth_date]',f).textContent=m; bd.classList.toggle('err',!!m); m?bd.setAttribute('aria-invalid','true'):bd.removeAttribute('aria-invalid'); syncGuard(); }); bd.addEventListener('input',syncGuard);
+  bd.addEventListener('change',()=>{ const m=birthMsg(bd.value); $('[data-e=birth_date]',f).textContent=m; bd.classList.toggle('err',!!m); m?bd.setAttribute('aria-invalid','true'):bd.removeAttribute('aria-invalid'); syncGuard(); if(modeOf()==='plan'){ planGuardLabel(); syncConsent(); } }); bd.addEventListener('input',syncGuard);
   /* التحقق من نوع المحتوى في كل خانة: تصفية فورية أثناء الكتابة + تحقق عند مغادرة الخانة + تحقق شامل عند الإرسال */
   const NAME_RX=/[^\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670\u0671\u067E\u0686\u06A4\u06AF\u06CCa-zA-Z\s]/g;
   const filters = {
@@ -297,8 +307,8 @@ export function bindRegForm(target, cohortsFn){
       if(/[a-zA-Z]/.test(v) && /[\u0621-\u06FF]/.test(v)) return 'اكتب الاسم بلغة واحدة: العربية أو الإنجليزية.'; if(parts.length<3) return 'اكتب الاسم الثلاثي على الأقل.'; if(parts.some(x=>x.replace(/[\u064B-\u0652]/g,'').length<2)) return 'كل مقطع في الاسم حرفان على الأقل.'; return ''; },
     national_id: v => !v ? 'اكتب رقم السجل المدني.' : !/^\d+$/.test(v) ? blocked.national_id : v.length!==10 ? `الرقم ${fmtNum(v.length)} من 10 أرقام.` : !/^[12]/.test(v) ? 'يبدأ رقم السجل بـ 1 أو 2.' : !validSaudiId(v) ? 'رقم السجل غير صحيح. تحقق من الأرقام.' : '',
     phone: v => !v ? 'اكتب رقم الجوال.' : !/^\d+$/.test(v) ? blocked.phone : !/^05/.test(v) ? 'يبدأ رقم الجوال بـ 05.' : v.length!==10 ? `الرقم ${fmtNum(v.length)} من 10 أرقام.` : '',
-    guardian_phone: v => modeOf()==='plan' ? (!v ? (minorYes() ? 'اكتب جوال ولي الأمر.' : '') : !/^05/.test(v) ? 'يبدأ رقم الجوال بـ 05.' : v.length!==10 ? `الرقم ${fmtNum(v.length)} من 10 أرقام.` : '') : !minor()||child() ? '' : !v ? 'اكتب جوال ولي الأمر.' : !/^05/.test(v) ? 'يبدأ رقم الجوال بـ 05.' : v.length!==10 ? `الرقم ${fmtNum(v.length)} من 10 أرقام.` : '',
-    email: v => !v ? '' : !v.includes('@') ? 'البريد يجب أن يحوي علامة @' : (v.match(/@/g)||[]).length>1 ? 'البريد يحوي علامة @ واحدة فقط.' : !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v) ? 'صيغة البريد غير صحيحة، مثل name@gmail.com' : ''
+    guardian_phone: v => modeOf()==='plan' ? (!v ? (planMinor() ? 'اكتب جوال ولي الأمر.' : '') : !/^05/.test(v) ? 'يبدأ رقم الجوال بـ 05.' : v.length!==10 ? `الرقم ${fmtNum(v.length)} من 10 أرقام.` : '') : !minor()||child() ? '' : !v ? 'اكتب جوال ولي الأمر.' : !/^05/.test(v) ? 'يبدأ رقم الجوال بـ 05.' : v.length!==10 ? `الرقم ${fmtNum(v.length)} من 10 أرقام.` : '',
+    email: v => !v ? (elOf() ? 'اكتب البريد الإلكتروني؛ مطلوب لهذا البرنامج.' : '') : !v.includes('@') ? 'البريد يجب أن يحوي علامة @' : (v.match(/@/g)||[]).length>1 ? 'البريد يحوي علامة @ واحدة فقط.' : !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v) ? 'صيغة البريد غير صحيحة، مثل name@gmail.com' : ''
   };
   const setState=(el,msg)=>{ const n=el.name, e=$(`[data-e=${n}]`,f); e.textContent=msg; el.classList.toggle('err',!!msg); el.classList.toggle('ok',!msg && !!el.value); msg?el.setAttribute('aria-invalid','true'):el.removeAttribute('aria-invalid'); };
   Object.keys(filters).forEach(n=>{ const el=$(`[name=${n}]`,f); let t=0;
@@ -316,7 +326,10 @@ export function bindRegForm(target, cohortsFn){
     $$('.errtxt',f).forEach(x=>x.textContent=''); $$('.inp',f).forEach(x=>{ x.classList.remove('err'); x.removeAttribute('aria-invalid'); }); $('#rfE').textContent='';
     Object.keys(checks).forEach(n=>{ F[n]=filters[n](F[n]||'').trim(); $(`[name=${n}]`,f).dataset.touched='1'; const m=checks[n](F[n]); if(m) err(n,m); else if(F[n]) $(`[name=${n}]`,f).classList.add('ok'); });
     const md=modeOf(); (md==='plan'?['gender']:['gender','city','education']).forEach(k=>{ if(!F[k]) err(k,'اختر قيمة لهذا الحقل.'); });
-    if(md==='plan'){ delete F.birth_date; delete F.city; delete F.education; delete F.employer; if(!F.guardian_phone) delete F.guardian_phone; if(!F.minor) err('minor','اختر نعم أو لا.'); }
+    const el=elOf();
+    if(el){ F.nationality=String(F.nationality||'').trim(); if(!F.nationality) err('nationality','اختر الجنسية أو اكتبها.'); else if(F.nationality.length>NAT_MAX) err('nationality','الجنسية غير صحيحة.'); } else delete F.nationality;
+    if(md==='plan' && el){ const m=birthMsg(F.birth_date||''); if(m) err('birth_date',m); }
+    if(md==='plan'){ if(!el) delete F.birth_date; delete F.city; delete F.education; delete F.employer; if(!F.guardian_phone) delete F.guardian_phone; if(!F.minor) err('minor','اختر نعم أو لا.'); }
     else if(md==='kids'){ const m=birthMsg(F.birth_date||''); if(m) err('birth_date',m); if(!minor()||child()) delete F.guardian_phone; if(child()) F.guardian_phone=F.phone; }
     else { delete F.birth_date; delete F.guardian_phone; }
     if(md==='kids') F.minor = minor() ? 'yes' : 'no'; else if(md!=='plan') delete F.minor;
@@ -474,8 +487,8 @@ export async function viewProgramPage(code, tab){
   $$('.tabs .tab').forEach(b=>b.onclick=()=>{ cleanup(); viewProgramPage(code, b.dataset.t); });
   const body=$('#pBody');
   if(tab==='att'){ body.innerHTML=attendanceBoxHtml(st); bindAttendance(st, code, ()=>viewProgramPage(code,'att')); return; }
-  if(ps.k==='open'){ body.innerHTML=regFormHtml(`التسجيل في ${cohortLabel(c)}`, `تبدأ ${fmtDate(c.start_date)}`); bindRegForm({program_id:p.id, _mode:isKidsProgram(p)?'kids':'program'}, ()=>[c]); }
-  else { body.innerHTML = regFormHtml('التسجيل المبدئي في البرنامج', ps.k==='running'?`${cohortLabel(c)} منعقدة الآن؛ سجّل مبدئيًا للدفعة القادمة ويتواصل معك المركز عند فتحها`:'لا توجد دفعة مفتوحة الآن؛ سجّل مبدئيًا ويتواصل معك المركز عند فتح الدفعة، ولا يُطلب منك سداد قبل ذلك'); bindRegForm({program_id:p.id, _mode:isKidsProgram(p)?'kids':'program'}, ()=>[]); }
+  if(ps.k==='open'){ body.innerHTML=regFormHtml(`التسجيل في ${cohortLabel(c)}`, `تبدأ ${fmtDate(c.start_date)}`); bindRegForm(progTarget(p), ()=>[c]); }
+  else { body.innerHTML = regFormHtml('التسجيل المبدئي في البرنامج', ps.k==='running'?`${cohortLabel(c)} منعقدة الآن؛ سجّل مبدئيًا للدفعة القادمة ويتواصل معك المركز عند فتحها`:'لا توجد دفعة مفتوحة الآن؛ سجّل مبدئيًا ويتواصل معك المركز عند فتح الدفعة، ولا يُطلب منك سداد قبل ذلك'); bindRegForm(progTarget(p), ()=>[]); }
 }
 export async function viewGeneralCheckin(){
   const app=$('#app'); let st={require_code:false}; try{ st=await Store.publicSettings(); }catch(e){}

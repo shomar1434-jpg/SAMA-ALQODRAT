@@ -15,13 +15,14 @@ import { absenceBanner } from './absence_alerts.js';
 import { bindAbsenceAlerts } from './absence_alert_views.js';
 import { regFormHtml, bindRegForm, titleBar, kpiCard } from './views2_main.js';
 import { siteFooter } from './landing.js';
-import { modal, closeModal, confirmBox } from './views2_programs.js';
+import { modal, closeModal, confirmBox, swRow } from './views2_programs.js';
 import { receiveModal } from './billing_views.js';
 import { AD, reloadAD } from './views2_admin.js';
 import { setBusy, toLatin } from './features.js';
 import { shrinkImage } from './partners.js';
 import { exportCSV } from './print.js';
 import { absenceModal } from './absence_notify.js';
+import { fxReady } from './xapi_views.js';
 
 const TIER_TONE = { basic:'basic', silver:'silver', gold:'gold', diamond:'diamond', custom:'custom' };
 const priceLine = p => p.tier === 'custom' && p.installments === 1 ? `على دفعتين: ${fmtNum(p.reg_fee)} ريال كل شهر` : p.installments ? `${fmtNum(p.reg_fee)} تسجيل + ${fmtNum(p.installments)} ${p.installments === 2 ? 'قسطان' : 'أقساط'} × ${fmtNum(p.installment_amount)}` : `${fmtNum(p.reg_fee)} ريال`;
@@ -479,6 +480,7 @@ function planModal(p){
     <div class="field"><label for="pm-amt">قيمة القسط (ريال)</label><input class="inp num" id="pm-amt" name="installment_amount" type="number" min="0" value="${p.installment_amount}"></div>
     <div class="field" style="grid-column:1/-1"><label for="pm-sum">النبذة</label><input class="inp" id="pm-sum" name="summary" value="${esc(p.summary || '')}"></div>
     <div class="field" style="grid-column:1/-1"><label for="pm-feat">المزايا (ميزة في كل سطر)</label><textarea class="inp" id="pm-feat" name="features" rows="6" style="padding:10px 14px;line-height:1.8">${esc((p.features || []).join('\n'))}</textarea></div>
+    ${fxReady(AD) ? `<div style="grid-column:1/-1">${swRow('elearning_licensed', 'مرخّصة إلكترونيًا (عن بُعد)', !!p.elearning_licensed, 'يُرفع نشاط مشتركيها للمركز الوطني للتعليم الإلكتروني، ويطلب نموذجها الجنسية والبريد وتاريخ الميلاد.')}</div>` : ''}
     <div class="field" style="grid-column:1/-1"><label>صورة الباقة</label><div class="pt-up"><span class="pt-logo"><img id="pmPrev" src="${image}" alt="" style="${image ? '' : 'opacity:.2'}"></span>
       <label class="btn sm" style="cursor:pointer">${ic('plus')} رفع صورة<input type="file" id="pmFile" accept="image/*" class="sr-only"></label>${image ? '<button type="button" class="btn sm" id="pmRm">إزالة</button>' : ''}</div></div>
     <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="pmC">إلغاء</button><button class="btn pri" id="pmS">${ic('check')} حفظ</button></div></form>`);
@@ -488,6 +490,7 @@ function planModal(p){
   $('#pmF').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
     const o = { ...p, name:f.name.trim() || p.name, status: p.mode === 'remote' ? 'coming_soon' : f.status, hours:+f.hours || p.hours, reg_fee:+f.reg_fee || 0, installments:+f.installments || 0, installment_amount:+f.installment_amount || 0,
       summary:f.summary.trim(), features:f.features.split(/\n+/).map(x => x.trim()).filter(Boolean), image };
+    if(fxReady(AD)) o.elearning_licensed = !!f.elearning_licensed;
     const b = $('#pmS'); setBusy(b, true, 'جارٍ الحفظ');
     try { await Store.savePlan(o); await reloadAD(); closeModal(); toast('حُفظت الباقة'); pageQudurat(); } catch(x){ setBusy(b, false); toast(x.message); } };
 }
