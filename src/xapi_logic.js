@@ -5,7 +5,7 @@
    - buildRegistered: يبني عبارة «registered» وفق دليل ملف NELC، ويعيد ما ينقصها (issues) قبل أي إرسال.
    لا إرسال هنا: الإرسال من الخادم فقط في خطوة لاحقة، بعد أن يمنح المركز الوطني بيانات الربط.
    ===================================================================== */
-import { attendedSeconds, creditNeeded } from './live_attendance.js';
+import { attendedSeconds, creditNeeded, liveMinPct } from './live_attendance.js';
 export const FX_MODES = { preview:'معاينة (لا إرسال)', sandbox:'بيئة الاختبار', production:'الإنتاج' };
 export const FX_STATUS = { preview:'معاينة', pending:'بانتظار الإرسال', sent:'أُرسلت', failed:'فشلت', skipped:'متجاوزة' };
 export const NATIONALITIES = ['السعودية','اليمن','مصر','السودان','الأردن','سوريا','فلسطين','باكستان','الهند','بنغلاديش','الفلبين','إندونيسيا','إثيوبيا','إريتريا','الصومال','تشاد','نيجيريا','أخرى'];
@@ -51,7 +51,7 @@ export function xapiOutboxLocal(D, limit = 300){
     rows.push({ id:'x-' + x.id, verb:'registered', status:st, attempts:0, last_error:null, occurred_at:x.created_at, created_at:x.created_at, sent_at:null, ref_kind:'plan', trainee:person(t),
       object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:null } }); });
   /* attended ↔ live_credit: محاضرة بلغ فيها المتدرب نسبة الحضور، في دفعة برنامج مرخّص أو لمقرر باقة مرخّصة */
-  const segs = D.live_attendance || [], pct = +s.live_att_min_pct || 50, teacherOf = id => (D.teachers || []).find(x => x.id === id);
+  const segs = D.live_attendance || [], pct = liveMinPct(s), teacherOf = id => (D.teachers || []).find(x => x.id === id);
   const pairs = [...new Set(segs.map(x => x.lecture_id + '|' + x.trainee_id))].map(k => k.split('|'));
   pairs.forEach(([lid, tid]) => { const l = (D.lectures || []).find(x => x.id === lid), t = tOf(tid); if(!l || !t || t.is_test) return;
     const secs = attendedSeconds(segs, lid, tid); if(!creditNeeded(l, secs, pct)) return;
