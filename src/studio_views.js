@@ -11,6 +11,7 @@ import { LEC_STATE, LEC_TONE, LEC_MIN, LIVE_EARLY_MIN, embedUrl, lectureState, y
 import { liveState, canStart, untilTxt, LIVE_TXT } from './live_logic.js';
 import { openDeviceCheck } from './live_check.js';
 import { openRoom, playParts, partsTime } from './live_room.js';
+import { durTxt, pctOf, needSeconds } from './live_attendance.js';
 
 /* توقيت الرياض: الإدخال datetime-local يُفهم بتوقيت الرياض، والعرض كذلك */
 const riyadhParts = iso => { const r = new Date(Date.parse(iso) + 3 * 3600e3).toISOString(); return { date:r.slice(0, 10), hm:r.slice(11, 16) }; };
@@ -28,6 +29,12 @@ function bindFullscreen(root = document){
 }
 
 /* ======================= المدرب ======================= */
+const hmOf = iso => iso ? t12(new Date(iso).toLocaleTimeString('en-GB', { timeZone:'Asia/Riyadh', hour:'2-digit', minute:'2-digit' })) : '—';
+export function liveAttHtml(d){
+  const L = d.lecture, rows = d.rows || [], need = needSeconds(L, d.min_pct), came = rows.filter(r => r.seconds > 0 || r.segments > 0).length, ok = rows.filter(r => r.seconds >= need).length;
+  return `<div class="lv-att-box" data-lvattbox><p class="hint" style="margin:8px 0">حضر ${fmtNum(came)} من ${fmtNum(rows.length)} · بلغ ${fmtNum(ok)} نسبة الاحتساب (${fmtNum(d.min_pct)}٪ من ${fmtNum(L.minutes)} دقيقة)${L.cohort_id ? '؛ في البرنامج المرخّص إلكترونيًا يُسجَّل حضور اليوم لمن بلغها' : ''}.</p>
+    ${rows.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>أول دخول</th><th>آخر خروج</th><th>المدة</th><th>النسبة</th></tr></thead><tbody>${rows.map(r => `<tr data-lvattrow><td>${esc(r.name)}${r.segments > 1 ? `<div class="hint">${fmtNum(r.segments)} مرات دخول</div>` : ''}</td><td>${hmOf(r.first)}</td><td>${hmOf(r.last)}</td><td>${r.segments ? durTxt(r.seconds) : '<span class="pill g">لم يحضر</span>'}</td><td><span class="pill ${r.seconds >= need ? 'ok' : r.segments ? 'warn' : 'g'}">${fmtNum(pctOf(r.seconds, L.minutes))}٪</span></td></tr>`).join('')}</tbody></table></div>` : emptyBox('لا متدربين متوقعين لهذه المحاضرة')}</div>`;
+}
 export function teacherLive(D, reload){
   const me = D.me, L = D.lectures || [], now = Date.now(), cohorts = D.cohorts || [];
   const scopes = [...(me.subjects || []).map(s => [`s:${s}`, `${s} · قسم ${SECTIONS[me.section] || ''}`]), ...cohorts.map(c => [`c:${c.id}`, `${(D.programs || []).find(p => p.id === c.program_id)?.name || 'برنامج'} · الدفعة ${fmtNum(c.number)}`])];
@@ -36,8 +43,8 @@ export function teacherLive(D, reload){
   const delOk = l => !l.youtube_id && ((l.live_started_at && l.live_ended_at) || (l.test_only && !l.live_started_at));
   const row = l => { const st = lectureState(l, now);
     return `<li class="lv-row" data-lr="${l.id}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b> <span class="pill dot ${LEC_TONE[st]}">${LEC_STATE[st]}</span>${l.test_only ? ' <span class="pill warn">للحسابات التجريبية</span>' : ''}
-      <div class="hint">${esc(scopeOf(D, l))} · ${when(l)}${st === 'ended' ? ` · ${l.recording ? 'التسجيل متاح لمتدربيك' : 'التسجيل غير متاح'}` : ''}</div></div>
-      <div class="lv-btns">${st !== 'cancelled' ? `<button class="btn sm" data-le="${l.id}">${ic('edit')} تعديل</button>` : ''}${st === 'live' ? `<button class="btn sm" data-ls="${l.id}:ended">${ic('check')} إنهاء البث</button>` : ''}${st === 'upcoming' ? `<button class="btn sm danger soft" data-ls="${l.id}:cancelled">${ic('x')} إلغاء</button>` : ''}${delOk(l) ? `<button class="btn sm danger soft" data-lvdel="${l.id}">${ic('trash')} حذف البث</button>` : ''}</div></li>`; };
+      <div class="hint">${esc(scopeOf(D, l))} · ${when(l)}${st === 'ended' ? ` · ${l.recording ? 'التسجيل متاح لمتدربيك' : 'التسجيل غير متاح'}` : ''}</div><div class="lv-att" id="lvAtt-${l.id}"></div></div>
+      <div class="lv-btns">${l.live_started_at && !l.youtube_id ? `<button class="btn sm" data-lvatt="${l.id}">${ic('users')} كشف حضور البث</button>` : ''}${st !== 'cancelled' ? `<button class="btn sm" data-le="${l.id}">${ic('edit')} تعديل</button>` : ''}${st === 'live' ? `<button class="btn sm" data-ls="${l.id}:ended">${ic('check')} إنهاء البث</button>` : ''}${st === 'upcoming' ? `<button class="btn sm danger soft" data-ls="${l.id}:cancelled">${ic('x')} إلغاء</button>` : ''}${delOk(l) ? `<button class="btn sm danger soft" data-lvdel="${l.id}">${ic('trash')} حذف البث</button>` : ''}</div></li>`; };
   const form = (l = {}) => `<form class="card pad rv" id="lvF" novalidate><h3 class="ctitle">${ic('tv')}${l.id ? 'تعديل محاضرة' : 'محاضرة إضافية خارج الجدول'}</h3>
       <div class="grid g2"><div class="field" style="grid-column:1/-1"><label for="lv-t">عنوان المحاضرة</label><input class="inp" id="lv-t" maxlength="120" value="${esc(l.title || '')}"></div>
       <div class="field"><label for="lv-s">المقرر أو الدفعة</label><select class="inp" id="lv-s">${scopes.map(([k, v]) => `<option value="${k}" ${(l.cohort_id ? `c:${l.cohort_id}` : `s:${l.subject}`) === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
@@ -87,6 +94,9 @@ export function teacherLive(D, reload){
     wire();
     $$('[data-le]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.le); $('#lvF').outerHTML = form(l); wire(); $('#lvF').scrollIntoView({ behavior:'smooth', block:'start' }); });
     if($('#lvCheck')) $('#lvCheck').onclick = () => openDeviceCheck();
+    /* كشف حضور البث (الخطوة CR): الدخول والخروج والمدة والنسبة لكل متدرب، بالأسماء فقط */
+    $$('[data-lvatt]').forEach(b => b.onclick = async () => { const el = $('#lvAtt-' + b.dataset.lvatt); if(el.innerHTML){ el.innerHTML = ''; return; }
+      setBusy(b, true, '…'); try { el.innerHTML = liveAttHtml(await Store.liveAttendance(b.dataset.lvatt)); } catch(x){ toast(x.message); } finally { setBusy(b, false); } });
     $$('[data-lvroom]').forEach(b => b.onclick = () => { const l = L.find(x => x.id === b.dataset.lvroom); if(l) openRoom(Store, l, 'teacher', { onClose: reload }); });
     $$('[data-lvplay]').forEach(b => b.onclick = () => { const el = $('#lvRec-' + b.dataset.lvplay); if(el.innerHTML){ el.innerHTML = ''; return; } playParts(Store, el, (D.lecture_parts || []).filter(p => p.lecture_id === b.dataset.lvplay).sort((a, c) => a.idx - c.idx)); });
     $$('[data-lvdel]').forEach(b => b.onclick = async () => {
