@@ -33,6 +33,7 @@ import { bindAbsenceAlerts } from './absence_alert_views.js';
 import { requestsHtml, bindRequests } from './request_views.js';
 import { PUB_STATES, PUB_TONE, pubState } from './courses.js';
 import { pageStudio } from './studio_views.js';
+import { pageFuturex } from './xapi_views.js';
 
 /* =====================================================================
    5) لوحة الإدارة
@@ -50,7 +51,7 @@ export async function viewAdmin(r){
     ['المتدربون والتعليم',[['admin-trainees','id','المتدربون'],['admin-data','search','مراجعة البيانات'],['admin-users','user','المدربون وأولياء الأمور'],['admin-bank','database','بنوك الأسئلة'],['admin-studio','tv','استوديو البث'],['admin-access','key','تفعيل الأجهزة'],['admin-notify','bell','الإشعارات والرسائل']]],
     ['المالية',[['admin-orders','wallet','طلبات الشراء'],['admin-invoices','receipt','الفوترة والمدفوعات']]],
     ['المحتوى والتقارير',[['admin-programs','book','البرامج والباقات'],['admin-assistant','chat','المساعد الذكي'],['admin-reports','printer','التقارير والطباعة'],['admin-policies','shield','مركز السياسات'],['admin-partners','handshake','النبذة والشركاء']]],
-    ['الضبط والحوكمة',[['admin-rules','pie','آلية الاحتساب'],['admin-admins','lock','إدارة المسؤولين'],['admin-audit','history','أرشيف الحركات'],['admin-archive','inbox','بيانات مؤرشفة'],['admin-settings','settings','الإعدادات']]]]
+    ['الضبط والحوكمة',[['admin-rules','pie','آلية الاحتساب'],['admin-admins','lock','إدارة المسؤولين'],['admin-audit','history','أرشيف الحركات'],['admin-archive','inbox','بيانات مؤرشفة'],['admin-futurex','shield','الربط مع FutureX'],['admin-settings','settings','الإعدادات']]]]
     .map(([g,ps])=>[g,ps.filter(([h])=>canSeePage(me?.role, h))]).filter(([,ps])=>ps.length);
   app.innerHTML = `<div class="admin"><aside class="side">
       <div class="ws"><img src="${LOGO}" alt=""><b>مركز سما القدرات<br><span style="color:var(--hero-muted);font-weight:400;font-size:12.5px">لوحة الإدارة${me?.role?` · ${ADMIN_ROLES[me.role]}`:''}</span></b></div>
@@ -70,7 +71,7 @@ export async function viewAdmin(r){
   const fu=$('.side a[href="#admin-followup"]'); if(fu){ const n=followupRows().filter(x=>x.level==='bad').length; if(n) fu.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} حالة حرجة">${fmtNum(n)}</span>`); }
   { const oa=$('.side a[href="#admin-orders"]'), n=openOrdersCount(AD); if(oa && n) oa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} طلبًا يحتاج إجراء">${fmtNum(n)}</span>`); }
   { const aa=$('.side a[href="#admin-assistant"]'); if(aa) Store.adminInterests().then(d=>{ const n=(d.demand||[]).filter(x=>x.alerted_at&&!x.handled_at).length; if(n && aa.isConnected && !aa.querySelector('.badge-n')) aa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} إقبال مرتفع يحتاج إبلاغ المهتمين">${fmtNum(n)}</span>`); }).catch(()=>{}); }
-  return ({ 'admin-assistant':pageAssistant, 'admin-archive':()=>pageArchive(titleBar, +AD.settings?.archive_retention_days||90), 'admin-studio':()=>pageStudio(titleBar), 'admin-followup':pageFollowup, 'admin-rules':pageRules, 'admin-qudurat':pageQudurat, 'admin-users':pageUsers, 'admin-daily':pageDaily, 'admin-absence':pageAbsence, 'admin-policies':pagePolicies, 'admin-notify':pageNotify, 'admin-bank':pageBank, 'admin-orders':pageOrders, 'admin-invoices':pageInvoices, 'admin-data':pageData, 'admin-access':pageAccess, 'admin':pageDashboard, 'admin-attendance':pageAttendance, 'admin-cohorts':pageCohorts, 'admin-trainees':pageTrainees, 'admin-programs':pagePrograms, 'admin-reports':pageReports, 'admin-partners':pagePartners, 'admin-settings':pageSettings, 'admin-admins':pageAdmins, 'admin-audit':pageAudit })[r]();
+  return ({ 'admin-assistant':pageAssistant, 'admin-archive':()=>pageArchive(titleBar, +AD.settings?.archive_retention_days||90), 'admin-studio':()=>pageStudio(titleBar), 'admin-followup':pageFollowup, 'admin-rules':pageRules, 'admin-qudurat':pageQudurat, 'admin-users':pageUsers, 'admin-daily':pageDaily, 'admin-absence':pageAbsence, 'admin-policies':pagePolicies, 'admin-notify':pageNotify, 'admin-bank':pageBank, 'admin-orders':pageOrders, 'admin-invoices':pageInvoices, 'admin-data':pageData, 'admin-access':pageAccess, 'admin':pageDashboard, 'admin-attendance':pageAttendance, 'admin-cohorts':pageCohorts, 'admin-trainees':pageTrainees, 'admin-programs':pagePrograms, 'admin-reports':pageReports, 'admin-partners':pagePartners, 'admin-settings':pageSettings, 'admin-admins':pageAdmins, 'admin-audit':pageAudit, 'admin-futurex':pageFuturex })[r]();
 }
 export async function reloadAD(){ AD = await Store.adminData(); }
 

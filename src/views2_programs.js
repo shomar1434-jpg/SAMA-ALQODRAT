@@ -6,6 +6,7 @@ import { $, $$, esc, fmtMoney, fmtNum, fmtShort, riyadhNow, matchQ } from './uti
 import { AD, allCats, bindCohortActions, cohortModal, reloadAD, setAD, setCohortView } from './views2_admin.js';
 import { countUp, emptyBox, ic, toast } from './views2_head.js';
 import { catSort, cohortLabel, daysTxt, hoursTxt, kpiCard, short, titleBar } from './views2_main.js';
+import { fxReady } from './xapi_views.js';
 
 /* ---------- البرامج والباقات ---------- */
 export let pgQ='', pgC='all', pgS='all';
@@ -79,6 +80,7 @@ export function programModal(p, presetCat){
     <div class="field"><label>رسوم البرنامج (ر.س)</label><input class="inp" name="price" type="number" min="0" value="${Number(p.price)>0?p.price:''}" placeholder="فارغ = السعر عند التواصل"></div>
     <div class="field" style="grid-column:1/-1"><label>وصف مختصر</label><input class="inp" name="description" value="${esc(p.description||'')}" placeholder="يظهر للمتدرب في صفحة البرنامج"></div>
     <div style="grid-column:1/-1">${swRow('active','متاح في دليل البرامج',p.active)}</div>
+    ${fxReady(AD) ? `<div style="grid-column:1/-1">${swRow('elearning_licensed','مرخّص إلكترونيًا (عن بُعد)',!!p.elearning_licensed,'يُرفع نشاط متدربيه للمركز الوطني للتعليم الإلكتروني، ويطلب نموذج تسجيله الجنسية والبريد وتاريخ الميلاد. فعّله بعد صدور ترخيص البرنامج بنمط التعليم الإلكتروني.')}</div>` : ''}
     <p class="hint" style="grid-column:1/-1;margin:0">مواعيد الانعقاد والمقاعد والقاعة تُحدَّد لكل دفعة عند فتح التسجيل.</p>
     <div class="errtxt" id="pmE" style="grid-column:1/-1"></div>
     <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="pmC">إلغاء</button><button class="btn pri">${ic('check')} حفظ البرنامج</button></div></form>`);
@@ -87,6 +89,7 @@ export function programModal(p, presetCat){
   f.onsubmit=async e=>{ e.preventDefault(); const fd=new FormData(f); const num=v=>v===''||v==null?null:Number(v), E=m=>$('#pmE').textContent=m;
     const o={...p, name:fd.get('name').trim(), category:fd.get('category').trim(), accreditation_no:fd.get('accreditation_no').trim().replace(/\D/g,''), hours:num(fd.get('hours')), duration_days:num(fd.get('duration_days')),
       description:fd.get('description').trim(), price:num(fd.get('price')), active:!!fd.get('active')};
+    if(fxReady(AD)) o.elearning_licensed=!!fd.get('elearning_licensed');
     delete o.cohort; if(isNew) delete o.code;
     if(!o.name) return E('اكتب اسم البرنامج.');
     if(!o.category) return E('اختر المجال أو اكتب مجالًا جديدًا.');
