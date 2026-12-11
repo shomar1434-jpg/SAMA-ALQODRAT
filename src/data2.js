@@ -11,7 +11,7 @@ import { makeReport, isPastReportTime } from './report_logic.js';
 import { buildInvoice, validReceipt } from './invoice_logic.js';
 import { PUB_STATES } from './courses.js';
 import { checkLecture, lecturesForTrainees, ytId, checkSlot, slotLectures, pkgLectures, assignVideos, zoomOk, channelOk } from './studio_logic.js';
-import { logPresence, attendedSeconds, creditNeeded, attendanceSheet, cohortLectures, liveMinPct } from './live_attendance.js';
+import { logPresence, attendedSeconds, creditNeeded, attendanceSheet, cohortLectures, liveMinPct, watchStep, watchNeed } from './live_attendance.js';
 import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber, r2 } from './billing_logic.js';
 import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
@@ -1051,12 +1051,20 @@ export const LocalStore = {
     const e=D.enrollments.find(x=>x.cohort_id===c.id&&x.trainee_id===tid&&x.status!=='ملغى'); if(!e) return;
     const d=new Date(Date.parse(l.starts_at)+3*3600e3).toISOString().slice(0,10); if(D.attendance.some(a=>a.enrollment_id===e.id&&a.att_date===d)) return;
     D.attendance.push({id:uid(), enrollment_id:e.id, cohort_id:e.cohort_id, program_id:e.program_id, trainee_id:tid, att_date:d, time:new Date(Date.now()+3*3600e3).toISOString().slice(11,19), checkin_at:new Date().toISOString(), status:'حاضر', manual:false, live:true}); },
+  /* ↔ student_watch_progress (الخطوة CT): ما شاهده المتدرب من التسجيل؛ watched يُشتق في xapiOutboxLocal */
+  async watchProgress(id, seconds){ const w=await this._liveWho(id), {l}=w, D=this.data; if(w.role!=='student' || !l.recording) throw new Error('غير مصرح');
+    const total=(D.lecture_parts||[]).filter(p=>p.lecture_id===id).reduce((a, p)=>a+(+p.seconds||0), 0); if(!total) return {ok:true, seconds:0, total:0, watched:false};
+    D.recording_views=D.recording_views||[]; let v=D.recording_views.find(x=>x.lecture_id===id&&x.trainee_id===w.t.id);
+    const sec=watchStep(v, seconds, total); if(!v){ v={lecture_id:id, trainee_id:w.t.id}; D.recording_views.push(v); }
+    Object.assign(v, {seconds:sec, total, updated_at:new Date().toISOString()}); this.save(); return {ok:true, seconds:sec, total, watched:sec>=watchNeed(total)}; },
   /* ↔ teacher_live_attendance: لمدرب المحاضرة (بوابته) أو المسؤول */
   async liveAttendance(id){ this.load(); const D=this.data, l=(D.lectures||[]).find(x=>x.id===id); if(!l) throw new Error('غير مصرح');
     if(!this.admin){ const me=await this._me().catch(()=>null); if(!me || me.id!==l.teacher_id) throw new Error('غير مصرح'); }
     const pct=liveMinPct(D.settings);
-    return {lecture:{id:l.id, title:l.title, starts_at:l.starts_at, minutes:l.minutes, live_started_at:l.live_started_at||null, live_ended_at:l.live_ended_at||null, cohort_id:l.cohort_id||null}, min_pct:pct,
-      rows:attendanceSheet(D.live_attendance||[], l, D.trainees, lectureTrainees(D, l).map(t=>t.id), pct).map(({pct:_p, credited:_c, ...r})=>r)}; },
+    const rec_total=(D.lecture_parts||[]).filter(p=>p.lecture_id===id).reduce((a, p)=>a+(+p.seconds||0), 0), views=(D.recording_views||[]).filter(v=>v.lecture_id===id);
+    const ids=[...new Set([...lectureTrainees(D, l).map(t=>t.id), ...views.map(v=>v.trainee_id)])];
+    return {lecture:{id:l.id, title:l.title, starts_at:l.starts_at, minutes:l.minutes, live_started_at:l.live_started_at||null, live_ended_at:l.live_ended_at||null, cohort_id:l.cohort_id||null, rec_total}, min_pct:pct,
+      rows:attendanceSheet(D.live_attendance||[], l, D.trainees, ids, pct).map(({pct:_p, credited:_c, ...r})=>({...r, watched:views.find(v=>v.trainee_id===r.trainee_id)?.seconds||0}))}; },
   _liveEmit(l, kind, sender, trainee_id, name, data){ const D=this.data; D.live_events=D.live_events||[];
     const e={id:(D.live_events.reduce((m, x)=>Math.max(m, x.id), 0))+1, lecture_id:l.id, kind, sender, trainee_id:trainee_id||null, name:name||'', data:data||{}, at:new Date().toISOString()};
     D.live_events.push(e); this.save(); try{ const bc=new BroadcastChannel('sama-live'); bc.postMessage({lecture_id:l.id, event:e}); bc.close(); }catch(x){} return e.id; },
@@ -1392,6 +1400,7 @@ export const CloudStore = {
   /* قاعة البث الداخلية (الخطوة CH) */
   async liveJoin(id){ return this._e(await this.sb.rpc('live_join',{p_id:id})); },
   async liveAttendance(id){ return this._e(await this.sb.rpc('teacher_live_attendance',{p_id:id})); },
+  async watchProgress(id, seconds){ return this._e(await this.sb.rpc('student_watch_progress',{p_lecture:id, p_seconds:Math.max(0, Math.round(+seconds||0))})); },
   async liveSend(id, kind, data={}){ return this._e(await this.sb.rpc('live_send',{p_id:id, p_kind:kind, p_data:data})); },
   async teacherLive(id, action, data={}){ return this._e(await this.sb.rpc('teacher_live',{p_id:id, p_action:action, p_data:data})); },
   async liveEventsSince(id, after){ return this._e(await this.sb.rpc('live_events_since',{p_id:id, p_after:after||0}))||[]; },
