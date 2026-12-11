@@ -67,7 +67,9 @@ await p.waitForSelector('[data-fxmode]');
 ok((await p.getAttribute('[data-fxmode]', 'data-fxmode')) === 'preview' && /لا يُرسل شيء/.test(await text('[data-fxmode]')), 'الوضع معاينة ولا إرسال');
 ok(await p.$(`[data-fxrow]`) && /سالم فهد علي الشهري/.test(await text('#main table')), 'التسجيل في الطابور');
 ok(/رمز المنصة/.test(await text('[data-fxissues]')), 'النواقص تظهر (رمز المنصة لم يُمنح بعد)');
-await p.click('[data-fxv]'); await p.waitForSelector('[data-fxjson]');
+// معاينة عبارة تسجيل هذا المتدرب نفسه (الطابور قد يضم أحداثًا أخرى للبيانات التجريبية، الخطوة CT)
+await p.evaluate(() => { const tr = [...document.querySelectorAll('tr[data-fxrow]')].find(r => /سالم فهد علي الشهري/.test(r.textContent) && /registered/.test(r.textContent)); (tr?.querySelector('[data-fxv]') || document.querySelector('[data-fxv]')).click(); });
+await p.waitForSelector('[data-fxjson]');
 const js = JSON.parse(await text('[data-fxjson]'));
 ok(js.actor.name === nid && js.context.extensions['https://nelc.gov.sa/extensions/learner_nationality'] === 'السعودية', 'معاينة العبارة بالهوية والجنسية');
 await p.click('#fxX');
