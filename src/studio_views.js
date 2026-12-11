@@ -11,7 +11,7 @@ import { LEC_STATE, LEC_TONE, LEC_MIN, LIVE_EARLY_MIN, embedUrl, lectureState, y
 import { liveState, canStart, untilTxt, LIVE_TXT } from './live_logic.js';
 import { openDeviceCheck } from './live_check.js';
 import { openRoom, playParts, partsTime } from './live_room.js';
-import { durTxt, pctOf, needSeconds } from './live_attendance.js';
+import { durTxt, pctOf, needSeconds, watchNeed } from './live_attendance.js';
 
 /* توقيت الرياض: الإدخال datetime-local يُفهم بتوقيت الرياض، والعرض كذلك */
 const riyadhParts = iso => { const r = new Date(Date.parse(iso) + 3 * 3600e3).toISOString(); return { date:r.slice(0, 10), hm:r.slice(11, 16) }; };
@@ -31,9 +31,9 @@ function bindFullscreen(root = document){
 /* ======================= المدرب ======================= */
 const hmOf = iso => iso ? t12(new Date(iso).toLocaleTimeString('en-GB', { timeZone:'Asia/Riyadh', hour:'2-digit', minute:'2-digit' })) : '—';
 export function liveAttHtml(d){
-  const L = d.lecture, rows = d.rows || [], need = needSeconds(L, d.min_pct), came = rows.filter(r => r.seconds > 0 || r.segments > 0).length, ok = rows.filter(r => r.seconds >= need).length;
-  return `<div class="lv-att-box" data-lvattbox><p class="hint" style="margin:8px 0">حضر ${fmtNum(came)} من ${fmtNum(rows.length)} · بلغ ${fmtNum(ok)} نسبة الاحتساب (${fmtNum(d.min_pct)}٪ من ${fmtNum(L.minutes)} دقيقة)${L.cohort_id ? '؛ في البرنامج المرخّص إلكترونيًا يُسجَّل حضور اليوم لمن بلغها' : ''}.</p>
-    ${rows.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>أول دخول</th><th>آخر خروج</th><th>المدة</th><th>النسبة</th></tr></thead><tbody>${rows.map(r => `<tr data-lvattrow><td>${esc(r.name)}${r.segments > 1 ? `<div class="hint">${fmtNum(r.segments)} مرات دخول</div>` : ''}</td><td>${hmOf(r.first)}</td><td>${hmOf(r.last)}</td><td>${r.segments ? durTxt(r.seconds) : '<span class="pill g">لم يحضر</span>'}</td><td><span class="pill ${r.seconds >= need ? 'ok' : r.segments ? 'warn' : 'g'}">${fmtNum(pctOf(r.seconds, L.minutes))}٪</span></td></tr>`).join('')}</tbody></table></div>` : emptyBox('لا متدربين متوقعين لهذه المحاضرة')}</div>`;
+  const L = d.lecture, rows = d.rows || [], rec = +L.rec_total || 0, need = needSeconds(L, d.min_pct), came = rows.filter(r => r.seconds > 0 || r.segments > 0).length, ok = rows.filter(r => r.seconds >= need).length;
+  return `<div class="lv-att-box" data-lvattbox><p class="hint" style="margin:8px 0">حضر ${fmtNum(came)} من ${fmtNum(rows.length)} · بلغ ${fmtNum(ok)} نسبة الاحتساب (${fmtNum(d.min_pct)}٪ من ${fmtNum(L.minutes)} دقيقة)${L.cohort_id ? '؛ في البرنامج المرخّص إلكترونيًا يُسجَّل حضور اليوم لمن بلغها' : ''}.${rec ? ` مشاهدة التسجيل (${durTxt(rec)}) تُعدّ مكتملة عند ٩٠٪.` : ''}</p>
+    ${rows.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>أول دخول</th><th>آخر خروج</th><th>المدة</th><th>النسبة</th>${rec ? '<th>مشاهدة التسجيل</th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr data-lvattrow><td>${esc(r.name)}${r.segments > 1 ? `<div class="hint">${fmtNum(r.segments)} مرات دخول</div>` : ''}</td><td>${hmOf(r.first)}</td><td>${hmOf(r.last)}</td><td>${r.segments ? durTxt(r.seconds) : '<span class="pill g">لم يحضر</span>'}</td><td><span class="pill ${r.seconds >= need ? 'ok' : r.segments ? 'warn' : 'g'}">${fmtNum(pctOf(r.seconds, L.minutes))}٪</span></td>${rec ? `<td><span class="pill ${(r.watched || 0) >= watchNeed(rec) ? 'ok' : r.watched ? 'warn' : 'g'}" data-lvwatch>${fmtNum(Math.min(100, Math.round(100 * (r.watched || 0) / rec)))}٪</span></td>` : ''}</tr>`).join('')}</tbody></table></div>` : emptyBox('لا متدربين متوقعين لهذه المحاضرة')}</div>`;
 }
 export function teacherLive(D, reload){
   const me = D.me, L = D.lectures || [], now = Date.now(), cohorts = D.cohorts || [];
@@ -129,7 +129,7 @@ export function studentLive(D){
       ${pick ? `<div style="margin-bottom:12px"><h4 style="margin:0 0 4px">${esc(pick.title)}</h4><p class="hint" style="margin:0 0 8px">${meta(pick)}${(pick.parts || []).length ? ' · ' + partsTime(pick.parts) : ''}</p>${pick.youtube_id ? player(pick) : '<div id="lvParts" class="lv-parts-play"></div>'}</div>` : ''}
       ${lib.length ? groups.map(([g, ls], gi) => `<details class="lv-grp" ${gi === 0 || ls.some(l => l.id === pick?.id) ? 'open' : ''}><summary><b>${esc(g)}</b> <span class="hint">(${fmtNum(ls.length)})</span></summary><ul class="lv-list">${ls.map(l => `<li class="lv-row ${pick?.id === l.id ? 'on' : ''}"><div style="flex:1;min-width:0"><b>${esc(l.title)}</b><div class="hint">${meta(l)}</div></div><button class="btn sm ${pick?.id === l.id ? 'pri' : ''}" data-lvw="${l.id}">${ic('tv')} مشاهدة</button></li>`).join('')}</ul></details>`).join('') : emptyBox('لا تسجيلات متاحة بعد')}</div>`;
   const bind = (rerender, refetch) => { bindFullscreen();
-    if(pick && !pick.youtube_id && $('#lvParts')) playParts(Store, $('#lvParts'), pick.parts);
+    if(pick && !pick.youtube_id && $('#lvParts')) playParts(Store, $('#lvParts'), pick.parts, { report: s => Store.watchProgress(pick.id, s) });
     if(refetch && D.yt_channel && L.some(l => !l.youtube_id && ['live', 'ended'].includes(lectureState(l, now)) && now - Date.parse(l.starts_at) < 86400e3) && Date.now() - (window.__ytSyncAt || 0) > 60000){
       window.__ytSyncAt = Date.now(); Store.ytSync().then(r => { if(r && r.assigned > 0) refetch(); }).catch(() => {}); } $$('[data-lvw]').forEach(b => b.onclick = () => { lvPick = b.dataset.lvw; rerender(); $('#lvLib')?.scrollIntoView({ behavior:'smooth', block:'start' }); }); };
   return { html, bind, liveCount:live.length };

@@ -7,6 +7,15 @@
    ===================================================================== */
 export const PRESENCE_GAP_S = 70;
 export const LIVE_ATT_MIN_PCT = 75;
+/* مشاهدة التسجيل (الخطوة CT): «مُشاهَد» عند 90٪ من مدته (حد NELC) ↔ student_watch_progress */
+export const WATCH_PCT = 90;
+export const watchNeed = total => Math.ceil((+total || 0) * WATCH_PCT / 100);
+/* ↔ student_watch_progress: لا تزيد أكثر من الوقت المنقضي + 30ث، ولا تنقص، ولا تتجاوز المدة */
+export function watchStep(prev, reported, total, nowMs = Date.now()){
+  const sec0 = +(prev && prev.seconds) || 0, at = prev && prev.updated_at ? Date.parse(prev.updated_at) : nowMs - 60000;
+  const cap = sec0 + Math.ceil((nowMs - at) / 1000) + 30;
+  return Math.min(total, Math.max(sec0, Math.min(Math.max(+reported || 0, 0), cap)));
+}
 /* نسبة موحّدة (الخطوة CS، قرار المالك): يوم البث يُحتسب حضورًا ببلوغ حد الاجتياز نفسه ↔ live_min_pct() */
 export const liveMinPct = s => Math.min(100, Math.max(1, +(s && s.cert_threshold) || LIVE_ATT_MIN_PCT));
 const addD = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };

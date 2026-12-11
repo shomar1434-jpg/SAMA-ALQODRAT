@@ -5,7 +5,7 @@
    - buildRegistered: يبني عبارة «registered» وفق دليل ملف NELC، ويعيد ما ينقصها (issues) قبل أي إرسال.
    لا إرسال هنا: الإرسال من الخادم فقط في خطوة لاحقة، بعد أن يمنح المركز الوطني بيانات الربط.
    ===================================================================== */
-import { attendedSeconds, creditNeeded, liveMinPct } from './live_attendance.js';
+import { attendedSeconds, creditNeeded, liveMinPct, watchNeed } from './live_attendance.js';
 export const FX_MODES = { preview:'معاينة (لا إرسال)', sandbox:'بيئة الاختبار', production:'الإنتاج' };
 export const FX_STATUS = { preview:'معاينة', pending:'بانتظار الإرسال', sent:'أُرسلت', failed:'فشلت', skipped:'متجاوزة' };
 export const NATIONALITIES = ['السعودية','اليمن','مصر','السودان','الأردن','سوريا','فلسطين','باكستان','الهند','بنغلاديش','الفلبين','إندونيسيا','إثيوبيا','إريتريا','الصومال','تشاد','نيجيريا','أخرى'];
@@ -65,6 +65,33 @@ export function xapiOutboxLocal(D, limit = 300){
     const p = sub && (D.plans || []).find(y => y.id === sub.plan_id); if(!p) return;
     rows.push({ id:'xa-' + lid + '-' + tid, verb:'attended', status:st, attempts:0, last_error:null, occurred_at:at, created_at:at, sent_at:null, ref_kind:'plan', trainee:person(t), lecture,
       object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:ins } }); });
+  /* ↔ xapi_lecture_ref: سياق الترخيص لمتدرب في محاضرة (دفعة برنامج مرخّص أو باقة مرخّصة للمقرر) */
+  const refOf = (l, tid) => { const ins = (te => ({ name:te?.full_name || '', email:te ? contact(te.id) : '' }))(teacherOf(l.teacher_id));
+    if(l.cohort_id){ const c = (D.cohorts || []).find(x => x.id === l.cohort_id), p = c && (D.programs || []).find(x => x.id === c.program_id);
+      if(!p?.elearning_licensed || !(D.enrollments || []).some(e => e.cohort_id === c.id && e.trainee_id === tid && e.status !== 'ملغى')) return null;
+      return { ref_kind:'program', object:{ id:p.id, code:p.code || ('p' + (p.accreditation_no || p.id)), name:p.name, description:p.description || '', hours:p.hours ?? null, instructor:ins } }; }
+    const sub = (D.subscriptions || []).find(x => x.trainee_id === tid && ['pending', 'active'].includes(x.status) && x.section === l.section && (x.subjects || []).includes(l.subject) && (D.plans || []).find(y => y.id === x.plan_id)?.elearning_licensed);
+    const p = sub && (D.plans || []).find(y => y.id === sub.plan_id);
+    return p ? { ref_kind:'plan', object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:ins } } : null; };
+  /* watched ↔ student_watch_progress: 90٪ من مدة التسجيل */
+  (D.recording_views || []).forEach(v => { const l = (D.lectures || []).find(x => x.id === v.lecture_id), t = tOf(v.trainee_id);
+    if(!l || !t || t.is_test || l.test_only || !v.total || v.seconds < watchNeed(v.total)) return; const ctx = refOf(l, t.id); if(!ctx) return;
+    rows.push({ id:'xw-' + l.id + '-' + t.id, verb:'watched', status:st, attempts:0, last_error:null, occurred_at:v.updated_at, created_at:v.updated_at, sent_at:null, trainee:person(t), ...ctx,
+      lecture:{ id:l.id, title:l.title, starts_at:l.starts_at, minutes:l.minutes, seconds:v.seconds, total:v.total } }); });
+  /* attempted ↔ xapi_enqueue_attempt: اختبار مصحَّح لمتدرب في باقة مرخّصة لمقرره */
+  (D.submissions || []).forEach(x => { const a = (D.assignments || []).find(y => y.id === x.assignment_id), t = tOf(x.trainee_id);
+    if(x.status !== 'graded' || !a || a.kind !== 'quiz' || !t || t.is_test) return;
+    const sub = (D.subscriptions || []).find(y => y.trainee_id === t.id && ['pending', 'active'].includes(y.status) && y.section === a.section && (y.subjects || []).includes(a.subject) && (D.plans || []).find(z => z.id === y.plan_id)?.elearning_licensed);
+    const p = sub && (D.plans || []).find(z => z.id === sub.plan_id); if(!p) return; const te = teacherOf(a.teacher_id), at = x.graded_at || x.submitted_at;
+    rows.push({ id:'xq-' + x.id, verb:'attempted', status:st, attempts:0, last_error:null, occurred_at:at, created_at:at, sent_at:null, ref_kind:'plan', trainee:person(t),
+      object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:{ name:te?.full_name || '', email:te ? contact(te.id) : '' } },
+      result:{ id:x.id, assignment_id:a.id, title:a.title, score:x.best_score ?? x.score, max_score:a.max_score, questions:Array.isArray(a.quiz) ? a.quiz.length : 0, started_at:x.started_at || null, submitted_at:x.submitted_at || null, attempt_no:x.attempt_no || 1 } }); });
+  /* completed ↔ xapi_enqueue_completed: إفادة في دفعة برنامج مرخّص */
+  (D.certificates || []).forEach(ce => { const p = (D.programs || []).find(x => x.id === ce.program_id), t = tOf(ce.trainee_id); if(ce.revoked || !p?.elearning_licensed || !t || t.is_test) return;
+    const c = (D.cohorts || []).find(x => x.id === ce.cohort_id), te = c && teacherOf(c.teacher_id);
+    rows.push({ id:'xc-' + ce.id, verb:'completed', status:st, attempts:0, last_error:null, occurred_at:ce.issued_at, created_at:ce.issued_at, sent_at:null, ref_kind:'program', trainee:person(t),
+      object:{ id:p.id, code:p.code || ('p' + (p.accreditation_no || p.id)), name:p.name, description:p.description || '', hours:p.hours ?? null, instructor:{ name:te?.full_name || c?.trainer || '', email:te ? contact(te.id) : '' } },
+      completion:{ rate:ce.rate, serial:ce.serial, issued_at:ce.issued_at } }); });
   rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return { futurex:fx, lms_url:fx.lms_url || s.checkin_url || '', rows:rows.slice(0, Math.max(1, Math.min(limit, 2000))) };
 }
@@ -82,13 +109,45 @@ export function buildAttended(row, cfg = {}){
   const { statement:base, issues } = buildRegistered(row, cfg), lec = row.lecture || {}, pid = base.object.id;
   if(!lec.id) issues.push('المحاضرة غير معروفة');
   const statement = { ...base,
-    verb:{ id:'http://adlnet.gov/expapi/verbs/attended', display:{ 'en-US':'attended' } },
+    verb:verbOf('attended'),
     object:{ objectType:'Activity', id:pid ? `${pid}/session/${lec.id}` : '', definition:{ type:'https://w3id.org/xapi/virtual-classroom/activity-types/virtual-classroom', name:{ 'ar-SA':lec.title || '' } } },
     result:{ duration:isoSeconds(lec.seconds), completion:true },
     context:{ ...base.context, contextActivities:{ parent:[{ id:pid, objectType:'Activity', definition:{ type:'https://w3id.org/xapi/cmi5/activitytype/course' } }] } } };
   return { statement, issues };
 }
-export const buildStatement = (row, cfg = {}) => row.verb === 'attended' ? buildAttended(row, cfg) : buildRegistered(row, cfg);
+/* معرّفات الأفعال (تُطابَق مع دليل NELC عند منح بيانات الربط) */
+export const VERB_IRI = {
+  registered:'http://adlnet.gov/expapi/verbs/registered', attended:'http://adlnet.gov/expapi/verbs/attended',
+  watched:'https://w3id.org/xapi/acrossx/verbs/watched', attempted:'http://adlnet.gov/expapi/verbs/attempted', completed:'http://adlnet.gov/expapi/verbs/completed' };
+const verbOf = v => ({ id:VERB_IRI[v], display:{ 'en-US':v } });
+const parentOf = (base, pid) => ({ ...base.context, contextActivities:{ parent:[{ id:pid, objectType:'Activity', definition:{ type:'https://w3id.org/xapi/cmi5/activitytype/course' } }] } });
+/* مشاهدة تسجيل محاضرة ↔ watched: الفيديو تحت البرنامج، والمدة المشاهَدة ونسبتها */
+export function buildWatched(row, cfg = {}){
+  const { statement:base, issues } = buildRegistered(row, cfg), lec = row.lecture || {}, pid = base.object.id;
+  if(!lec.id) issues.push('المحاضرة غير معروفة');
+  const progress = lec.total ? Math.min(1, (+lec.seconds || 0) / lec.total) : 0;
+  return { issues, statement:{ ...base, verb:verbOf('watched'),
+    object:{ objectType:'Activity', id:pid ? `${pid}/video/${lec.id}` : '', definition:{ type:'https://w3id.org/xapi/video/activity-type/video', name:{ 'ar-SA':lec.title || '' } } },
+    result:{ duration:isoSeconds(lec.seconds), completion:true, extensions:{ 'https://w3id.org/xapi/video/extensions/progress':Math.round(progress * 100) / 100 } },
+    context:parentOf(base, pid) } };
+}
+/* محاولة اختبار ↔ attempted: الدرجة الخام والقصوى والنسبة، والمدة من البدء إلى التسليم */
+export function buildAttempted(row, cfg = {}){
+  const { statement:base, issues } = buildRegistered(row, cfg), r = row.result || {}, pid = base.object.id;
+  if(!r.assignment_id) issues.push('الاختبار غير معروف');
+  const raw = +r.score || 0, max = +r.max_score || 0, dur = r.started_at && r.submitted_at ? (Date.parse(r.submitted_at) - Date.parse(r.started_at)) / 1000 : 0;
+  return { issues, statement:{ ...base, verb:verbOf('attempted'),
+    object:{ objectType:'Activity', id:pid ? `${pid}/assessment/${r.assignment_id}` : '', definition:{ type:'http://adlnet.gov/expapi/activities/assessment', name:{ 'ar-SA':r.title || '' } } },
+    result:{ score:{ raw, min:0, ...(max ? { max, scaled:Math.round(1000 * raw / max) / 1000 } : {}) }, completion:true, ...(dur > 0 ? { duration:isoSeconds(dur) } : {}) },
+    context:{ ...parentOf(base, pid), extensions:{ ...base.context.extensions, 'https://nelc.gov.sa/extensions/attempt_id':r.attempt_no || 1 } } } };
+}
+/* إتمام البرنامج ↔ completed: نسبة الحضور المحققة (حد الاجتياز الموحّد) */
+export function buildCompleted(row, cfg = {}){
+  const { statement:base, issues } = buildRegistered(row, cfg), c = row.completion || {};
+  return { issues, statement:{ ...base, verb:verbOf('completed'), result:{ completion:true, success:true, score:{ scaled:Math.round(+c.rate || 0) / 100 } } } };
+}
+const BUILDERS = { attended:buildAttended, watched:buildWatched, attempted:buildAttempted, completed:buildCompleted };
+export const buildStatement = (row, cfg = {}) => (BUILDERS[row.verb] || buildRegistered)(row, cfg);
 export function buildRegistered(row, cfg = {}){
   const fx = cfg.futurex || {}, base = lmsBase(cfg.lms_url), t = row.trainee || {}, o = row.object || {}, ins = o.instructor;
   const issues = [];

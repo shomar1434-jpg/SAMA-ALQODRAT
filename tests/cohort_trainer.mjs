@@ -29,7 +29,7 @@ await p.goto(U + 'admin/#admin-cohorts'); await p.waitForSelector('[data-ec], [d
 // فتح نموذج الدفعة بانتظار العناصر لا بمهلة ثابتة (CI أبطأ)
 for (let i = 0; i < 20 && !(await p.$('#cm [name=teacher_id]')); i++) {
   await p.evaluate(id => { const b = document.querySelector(`[data-ec="${id}"]`); if (b) b.click(); else document.querySelector(`[data-cv="${id}"]`)?.click(); }, co.id);
-  await p.waitForTimeout(500);
+  await p.waitForSelector('#cm [name=teacher_id]', { timeout:5000 }).catch(() => {});   // انتظار النموذج بدل مهلة ثابتة
 }
 if (!(await p.$('#cm [name=teacher_id]'))) console.log('DEBUG cohort', co.id, await p.$$eval('[data-ec],[data-cv]', a => a.map(x => (x.dataset.ec || x.dataset.cv)).slice(0, 12)).catch(() => []), await p.url());
 ok(await p.$('#cm [name=teacher_id]'), 'نموذج الدفعة فيه قائمة المدربين المسجلين');
