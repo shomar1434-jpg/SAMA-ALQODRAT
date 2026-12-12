@@ -9,3 +9,5 @@ dist/
 !.env.example
 .guide/
 guide-shots/
+scripts/private/
+guide-private/

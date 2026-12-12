@@ -1213,6 +1213,7 @@ img,svg,video,canvas{max-width:100%}
 .guide-fab{position:fixed;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:var(--radius-pill);background:var(--surface-card);color:var(--brand-strong);border:1px solid var(--border);box-shadow:var(--shadow-card);font-size:14px;font-weight:500;text-decoration:none}
 .guide-fab:hover{background:var(--brand-tint)}.guide-fab:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
 .guide-fab svg{width:18px;height:18px}
+button.guide-fab{font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 body.has-guide{padding-bottom:72px}
 @media print{.guide-fab{display:none}body.has-guide{padding-bottom:0}}
 /* شاشة الترحيب في بوابة المتدرب (الخطوة AK) */
