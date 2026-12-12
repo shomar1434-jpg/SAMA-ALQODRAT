@@ -35,6 +35,18 @@ import { addDays, dowOf, fmtDate, fmtMoney, fmtNum, hash32, makeSaudiId, riyadhN
    الدفعة ← كشف المسجلين (enrollments) ← سجل الحضور اليومي
    المتدرب (trainee) شخص واحد بسجله المدني، يمكن أن يسجّل في دفعات عدة
    ===================================================================== */
+/* دليل المالك ومدير النظام: ملف HTML واحد (يبنيه scripts/build_guide.mjs من scripts/private/) */
+export const GUIDE_DENIED='دليل الاستخدام هذا للمالك ومدير النظام فقط';
+export const GUIDE_MAX=10*1024*1024;
+export async function guideFileText(file){
+  if(!file) throw new Error('اختر ملف الدليل');
+  if(file.size>GUIDE_MAX) throw new Error('الملف أكبر من 10 ميجابايت');
+  const h=await file.text();
+  if(!/^\s*<!DOCTYPE html>/i.test(h)||!/دليل المالك ومدير النظام/.test(h)) throw new Error('الملف ليس دليل المالك ومدير النظام');
+  if(/<script|\son[a-z]+\s*=|javascript:/i.test(h)) throw new Error('الملف يحوي شيفرة؛ ارفع الملف المبني من أداة الدليل فقط');
+  return h;
+}
+
 export const progCode = p => p.code || ('p' + (p.accreditation_no || String(p.id).replace(/[^a-z0-9]/gi,'').slice(0,8)));
 export const cohortArchived = (c, today=riyadhNow().date) => !!c.archived_at || (c.end_date && c.end_date < today);
 export const cohortState = (c, today=riyadhNow().date) => cohortArchived(c,today) ? 'archived' : (c.start_date<=today ? 'running' : 'upcoming');
@@ -738,6 +750,11 @@ export const LocalStore = {
   async adminSignup(){ throw new Error('حسابات المسؤولين تعمل مع قاعدة البيانات فقط؛ ادخل هنا برمز الدخول التجريبي'); },
   async authReady(){ return false; }, async mustChangePassword(){ return false; }, async setPassword(){ return true; },
   async adminMe(){ if(!this.admin) return null; const a=(await this.listAdmins()).find(x=>x.id==='demo-admin'); return {id:a.id, email:a.email, name:a.name, role:a.role}; },
+  /* دليل المالك ومدير النظام (الخطوة CU): ليس عامًّا؛ القراءة للمالك ومدير النظام الكامل، والرفع للمالك وحده. تجريبيًا في مفتاح مستقل */
+  async adminGuide(){ const me=await this.adminMe(); if(!['owner','full'].includes(me?.role)) throw new Error(GUIDE_DENIED);
+    let h=null; try{ h=localStorage.getItem('sama_admin_guide'); }catch(e){} return h?new Blob([h],{type:'text/html'}):null; },
+  async uploadAdminGuide(file){ const me=await this.adminMe(); if(me?.role!=='owner') throw new Error('رفع الدليل للمالك وحده');
+    const h=await guideFileText(file); try{ localStorage.setItem('sama_admin_guide', h); }catch(e){ throw new Error('الملف أكبر من مساحة الوضع التجريبي'); } return true; },
   async reauth(pass){ if(pass!==this.data.settings.admin_pin) throw new Error('كلمة المرور غير صحيحة'); this._reauthAt=Date.now(); return true; },
   _recent(){ return !!this._reauthAt && Date.now()-this._reauthAt < 600000; },
   async setAdminRole(id, role, reason){ const D=this.data, me=await this.adminMe(); await this.listAdmins(); const a=D.admins.find(x=>x.id===id&&!x.pending); if(!a) throw new Error('الحساب غير موجود');
@@ -1251,6 +1268,12 @@ export const CloudStore = {
   async todayCode(){ return this._e(await this.sb.rpc('daily_code')); },
   async isAdmin(){ const {data:{session}} = await this.sb.auth.getSession(); if(!session) return false; return !!(await this.adminMe()); },
   async adminMe(){ const r=await this.sb.rpc('admin_me'); return r.error?null:(r.data||null); },
+  async adminGuide(){ const {data, error}=await this.sb.storage.from('guides').download('admin.html');
+    if(error){ const m=String(error.message||error.statusCode||''); if(/not.?found|404|400/i.test(m)) { const me=await this.adminMe(); if(!['owner','full'].includes(me?.role)) throw new Error(GUIDE_DENIED); return null; } throw new Error('تعذّر تحميل الدليل'); }
+    return new Blob([await data.text()],{type:'text/html'}); },
+  async uploadAdminGuide(file){ const h=await guideFileText(file);
+    const {error}=await this.sb.storage.from('guides').upload('admin.html', new Blob([h],{type:'text/html'}), {contentType:'text/html', upsert:true, cacheControl:'0'});
+    if(error) throw new Error('تعذّر رفع الدليل (للمالك وحده)'); return true; },
   async reauth(pass){ const {data:{session}}=await this.sb.auth.getSession(); const r=await this.sb.auth.signInWithPassword({email:session?.user?.email||'', password:pass}); if(r.error) throw new Error('كلمة المرور غير صحيحة'); return true; },
   async setAdminRole(id, role, reason){ return this._e(await this.sb.rpc('admin_set_role',{p_id:id, p_role:role, p_reason:String(reason||'').trim()})); },
   async setAdminActive(id, active, reason=''){ return this._e(await this.sb.rpc('admin_set_active',{p_id:id, p_active:!!active, p_reason:reason})); },
