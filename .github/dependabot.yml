@@ -1,0 +1,31 @@
+# Dependabot (الخطوة CV): طلبات تحديث أسبوعية لمكتبات npm وإجراءات GitHub Actions.
+# كل طلب يمر على CI (npm run check) ولا يُدمج إلا بمراجعة المالك.
+# المكتبات المثبّتة يدويًا في public/vendor/ خارج نطاقه وتُحدَّث يدويًا.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "sunday"
+      time: "05:00"
+      timezone: "Asia/Riyadh"
+    open-pull-requests-limit: 5
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "deps"
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      timezone: "Asia/Riyadh"
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
