@@ -1,4 +1,5 @@
 import { defaultResponses, validateResponse } from './assistant_logic.js';
+import { aiSettingsOf, checkAiSettings, maskQuestion, AI_KEEP_DAYS } from './assistant_ai.js';
 import { checkInterest, DEMAND_THRESHOLD } from './interest_logic.js';
 import { sessionReminders, inboxOf, adminRecipients } from './inbox_logic.js';
 import { checkAcceptance, validatePolicy, nextVersion, demoPolicies } from './policy_logic.js';
@@ -472,6 +473,24 @@ export const LocalStore = {
       linked:A.filter(a=>a.trainee_id&&tn(a.trainee_id)).sort((a,b)=>String(b.linked_at).localeCompare(String(a.linked_at))).map(a=>({trainee_id:a.trainee_id, name:tn(a.trainee_id).full_name, kind:a.kind, day:a.day, linked_at:a.linked_at, pct:a.result?.pct??null, tiers:a.result?.tiers||[], weak:a.result?.weak||[]})) }; },
   async savePlacementSettings(p){ const x=plCheckSettings(p); Object.assign(this.data.settings, x); this.audit('settings.placement', 'placement', x); this.save(); return x; },
   async assistantResponses(){ return structuredClone(this.data.assistant_responses || []); },
+  /* الخطوة CW: الطبقة الثانية للمساعد ↔ assistant_ai_status / الدالة assistant-ai / admin_assistant_ai_*.
+     الوضع التجريبي لا يتصل بأي نموذج: يرد ردًّا تجريبيًا فقط بمفتاح الاختبار sama_ai_stub ('1' أو 'redirect'). */
+  _aiLog(){ const D=this.data; D.assistant_ai_log=(D.assistant_ai_log||[]).filter(x=>Date.parse(x.created_at)>Date.now()-AI_KEEP_DAYS*864e5); return D.assistant_ai_log; },
+  async assistantAiStatus(){ return { enabled: !!aiSettingsOf(this.data.settings).assistant_ai_enabled }; },
+  async assistantAsk(q){ const S=aiSettingsOf(this.data.settings), text=String(q||'').trim(); if(!S.assistant_ai_enabled) return {ok:false, reason:'disabled'};
+    let stub=null; try{ stub=localStorage.getItem('sama_ai_stub'); }catch(e){}
+    if(text.length<2||text.length>650) return {ok:false, reason:'invalid'};
+    const L=this._aiLog(), day=riyadhNow().date, dev=regDevice(), mine=L.filter(x=>x.day===day);
+    if(mine.filter(x=>x.device===dev).length>=S.assistant_ai_per_device || mine.length>=S.assistant_ai_daily_cap) return {ok:false, reason:'limit'};
+    const redirect=stub==='redirect', row={id:uid(), day, device:dev, question:maskQuestion(text), sources:0, answered:stub?!redirect:null, redirect, mood:redirect?'confused':'neutral', reviewed_at:null, created_at:new Date().toISOString()};
+    L.push(row); this.save();
+    if(!stub) return {ok:false, reason:'disabled'};
+    return {ok:true, response:redirect?'لم أجد في محتوى المركز ما يجيب عن سؤالك. تواصل مع المركز عبر واتساب وسيخدمونك.':'(رد تجريبي) هذا مثال لرد الطبقة الثانية من محتوى المركز المنشور.', suggested_questions:redirect?[]:['كيف أسجل؟'], mood:row.mood, redirect:{should:redirect, reason:redirect?'لا مصادر':''}, product:null, answered:!redirect}; },
+  async adminAssistantAi(){ const L=this._aiLog(), day=riyadhNow().date, S=aiSettingsOf(this.data.settings);
+    return { settings:Object.fromEntries(Object.keys(S).map(k=>[k,S[k]])), today:L.filter(x=>x.day===day).length, total:L.length,
+      rows:L.filter(x=>(x.answered!==true||x.redirect)&&!x.reviewed_at).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,200).map(({device,...x})=>x) }; },
+  async reviewAssistantAi(id){ const r=this._aiLog().find(x=>x.id===id); if(r){ r.reviewed_at=new Date().toISOString(); this.save(); } return {ok:true}; },
+  async saveAssistantAiSettings(p){ const x=checkAiSettings(p); Object.assign(this.data.settings, x); this.audit('settings.assistant_ai','assistant_ai',x); this.save(); return x; },
   /* الخطوة BE: المهتمون والطلب والحملات ↔ assistant_note_inquiry / assistant_register_interest / admin_assistant_* */
   _ai(){ const D=this.data; ['assistant_inquiries','assistant_demand','assistant_interests','assistant_campaigns','assistant_sends'].forEach(k=>{ D[k]=D[k]||[]; }); return D; },
   _prodName(kind, id){ const D=this.data; if(kind==='program'){ const p=D.programs.find(x=>x.id===id&&x.active!==false); return p?p.name:null; } if(kind==='plan'){ const p=(D.plans||[]).find(x=>x.id===id&&x.active!==false); return p?planName(p):null; } return null; },
@@ -1247,6 +1266,11 @@ export const CloudStore = {
   async setInterestActive(id, active){ return this._e(await this.sb.rpc('admin_assistant_interest_set',{p_id:id, p_active:!!active})); },
   async newDemandCycle(kind, ref){ return this._e(await this.sb.rpc('admin_assistant_new_cycle',{p_kind:kind, p_ref:ref})); },
   async assistantResponses(){ return this._e(await this.sb.from('assistant_responses').select('*').order('created_at').order('id')); },
+  async assistantAiStatus(){ try{ return this._e(await this.sb.rpc('assistant_ai_status')) || {enabled:false}; }catch(e){ return {enabled:false}; } },
+  async assistantAsk(q){ try{ const {data, error}=await this.sb.functions.invoke('assistant-ai',{body:{q:String(q||'').slice(0,650), device:regDevice()}}); return error||!data ? {ok:false, reason:'error'} : data; }catch(e){ return {ok:false, reason:'error'}; } },
+  async adminAssistantAi(){ return this._e(await this.sb.rpc('admin_assistant_ai_data')); },
+  async reviewAssistantAi(id){ return this._e(await this.sb.rpc('admin_assistant_ai_review',{p_id:id})); },
+  async saveAssistantAiSettings(p){ return this._e(await this.sb.rpc('admin_assistant_ai_settings',{p:checkAiSettings(p)})); },
   async saveAssistantResponse(input){
     const row=validateResponse(input);
     const query=input.version == null

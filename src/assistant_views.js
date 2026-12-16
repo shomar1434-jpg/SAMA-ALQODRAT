@@ -5,16 +5,21 @@ import { ic, toast, emptyBox } from './views2_head.js';
 import { matchResponse } from './assistant_logic.js';
 import { interestsTab } from './interest_views.js';
 import { placementTab } from './placement_admin.js';
+import { aiTab } from './assistant_ai_views.js';
 
-const state = { query: '', selected: null, tab: 'lib' };
+const state = { query: '', selected: null, tab: 'lib', prefill: null };
 
-const tabsHtml = () => `<div class="tabs" role="tablist" style="margin:0 0 14px">${[['lib', 'book', 'مكتبة الردود'], ['int', 'users', 'المهتمون والطلب'], ['pl', 'target', 'اختبار تحديد المستوى']].map(([k, i, t]) => `<button class="tab" role="tab" data-ast="${k}" aria-selected="${state.tab === k}">${ic(i)}${t}</button>`).join('')}</div>`;
+const tabsHtml = () => `<div class="tabs" role="tablist" style="margin:0 0 14px">${[['lib', 'book', 'مكتبة الردود'], ['int', 'users', 'المهتمون والطلب'], ['pl', 'target', 'اختبار تحديد المستوى'], ['ai', 'inbox', 'أسئلة بلا رد']].map(([k, i, t]) => `<button class="tab" role="tab" data-ast="${k}" aria-selected="${state.tab === k}">${ic(i)}${t}</button>`).join('')}</div>`;
 const bindTabs = () => document.querySelectorAll('[data-ast]').forEach(b => b.onclick = () => { state.tab = b.dataset.ast; pageAssistant(); });
 export async function pageAssistant() {
   const main = $('#main');
   if (state.tab === 'pl') {
     main.innerHTML = titleBar(`${ic('chat')} المساعد الذكي`, 'اختبار تحديد المستوى', 'اختبار مجاني للزوار من بنك المركز يقترح الباقة المناسبة؛ بلا بيانات شخصية.') + tabsHtml() + '<div id="asPl" aria-busy="true"></div>';
     bindTabs(); await placementTab($('#asPl'), pageAssistant); $('#asPl')?.removeAttribute('aria-busy'); return;
+  }
+  if (state.tab === 'ai') {
+    main.innerHTML = titleBar(`${ic('chat')} المساعد الذكي`, 'أسئلة بلا رد', 'أسئلة الزوار التي لم تجد لها المكتبة ردًّا، وإعدادات الطبقة الثانية من المحتوى المنشور.') + tabsHtml() + '<div id="asAi"></div>';
+    bindTabs(); await aiTab($('#asAi'), q => { state.tab = 'lib'; state.selected = null; state.prefill = q; pageAssistant(); }); return;
   }
   if (state.tab === 'int') {
     main.innerHTML = titleBar(`${ic('chat')} المساعد الذكي`, 'المهتمون والطلب', 'من طلب الإشعار من المساعد، وعدد الاستفسارات عن كل برنامج وباقة، وحملات الإبلاغ والعروض من واتساب المركز.') + tabsHtml() + '<div id="asInt"></div>';
@@ -44,7 +49,9 @@ export async function pageAssistant() {
     editor(rows.find(row => row.id === id));
   };
   const editor = row => {
-    const item = row || { id: uid(), title: '', category: 'عام', keywords: [], answer: '', actions: [], active: true };
+    const pre = !row && state.prefill ? String(state.prefill).slice(0, 120) : '';
+    if (!row) state.prefill = null;
+    const item = row || { id: uid(), title: pre, category: 'عام', keywords: pre ? [pre] : [], answer: '', actions: [], active: true };
     $('#asEditor').innerHTML = `<h3>${row ? 'تحسين الرد' : 'رد جديد'}</h3><form id="asForm" class="grid" novalidate>
       <div class="field"><label for="asTitle">عنوان الرد</label><input class="inp" id="asTitle" maxlength="120" value="${esc(item.title)}" required></div>
       <div class="field"><label for="asCategory">التصنيف</label><input class="inp" id="asCategory" maxlength="80" value="${esc(item.category)}" required></div>
@@ -84,5 +91,5 @@ export async function pageAssistant() {
     $('#asResult').textContent = reply ? `مساعد سما الذكي\n${reply.answer}` : 'لا يتوفر رد مطابق في المكتبة.';
   };
   list();
-  editor(rows.find(row => row.id === state.selected) || rows[0]);
+  editor(state.prefill ? null : (rows.find(row => row.id === state.selected) || rows[0]));
 }
