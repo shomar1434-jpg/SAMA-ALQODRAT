@@ -50,6 +50,7 @@ const setup = await p.evaluate(() => { const S = window.__SAMA__.LocalStore, D =
   S.ensureLectures(); const l = D.lectures.find(x => x.pkg_key === `coh:${c.id}:${t}`);
   const e = D.enrollments.find(x => x.cohort_id === c.id && x.status !== 'ملغى'); const tr = D.trainees.find(x => x.id === e.trainee_id);
   l.live_started_at = new Date(Date.now() - 58 * 60000).toISOString(); D.live_attendance = D.live_attendance || []; D.settings = { ...(D.settings || {}), cert_threshold: 75 };
+  D.attendance = D.attendance.filter(a => !(a.enrollment_id === e.id && a.att_date === t));   // البيانات التجريبية قد تضم حضور اليوم حسب الساعة؛ نبدأ بلا حضور
   const base = Date.now() - 56 * 60000, cnt = () => D.attendance.filter(a => a.enrollment_id === e.id && a.att_date === t).length, had = cnt();
   // 40 دقيقة (دون 75٪ من 60) لا تُحتسب، ثم 10 دقائق أخرى بعد انقطاع: 50 دقيقة تبلغ حد الاجتياز الموحّد
   D.live_attendance.push({ id:1, lecture_id:l.id, trainee_id:tr.id, joined_at:new Date(base).toISOString(), left_at:new Date(base + 40 * 60000).toISOString() });
