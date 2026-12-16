@@ -1,11 +1,14 @@
 import { matchResponse } from './assistant_logic.js';
 import { productsOf, matchProduct, centerChat } from './interest_logic.js';
 import { planName } from './qudurat.js';
+import { AI_NOTE } from './assistant_ai.js';
 
 /* =====================================================================
    مساعد سما الذكي (الخطوة BD): زر عائم أسفل يمين الشاشة بأيقونة واحدة بثلاث حالات (تصميم المالك 17 نوفمبر):
    جاهز = المصباح · يكتب الرد = دوائر سما تتحرك · أجاب = الشرارة، ثم يعود إلى المصباح.
-   الردود من مكتبة المركز المعتمدة (assistant_responses) بمطابقة الكلمات، لا نموذج لغوي ولا بيانات شخصية.
+   الردود من مكتبة المركز المعتمدة (assistant_responses) بمطابقة الكلمات، بلا بيانات شخصية.
+   الخطوة CW: إن لم تجد المكتبة ردًّا والطبقة الثانية مفعّلة، يُسأل النموذج من المحتوى المنشور وحده (store.assistantAsk)،
+   ويُعلَّم ردّه بملاحظة «رد آلي»، ومع التحويل زر واتساب المركز.
    ===================================================================== */
 const BUBBLE = '<path d="M10 16c0-4.4 3.6-8 8-8h28c4.4 0 8 3.6 8 8v20c0 4.4-3.6 8-8 8H30l-10 9v-9h-2c-4.4 0-8-3.6-8-8z" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/>';
 const ICONS = {
@@ -42,11 +45,12 @@ export function mountAssistant(store) {
     if (s === 'done' && !panel.hidden) doneTimer = setTimeout(() => setState('idle'), DONE_MS);
   };
   const paintFab = () => { const s = state; state = ''; setState(s || 'idle'); };
-  const message = (who, text, actions = [], extras = []) => {
+  const message = (who, text, actions = [], extras = [], note = '') => {
     const bubble = document.createElement('div');
     bubble.className = 'assistant-message ' + (who === 'me' ? 'me' : 'bot');
     const body = document.createElement('p'); body.textContent = text;
     bubble.append(body);
+    if (note) { const n = document.createElement('small'); n.className = 'as-note'; n.dataset.asai = '1'; n.textContent = note; bubble.append(n); }
     if (actions.length || extras.length) {
       const acts = document.createElement('div'); acts.className = 'as-acts';
       for (const action of actions.slice(0, 4)) {
@@ -68,7 +72,8 @@ export function mountAssistant(store) {
     find('assistantMessages').scrollTop = find('assistantMessages').scrollHeight;
     return bubble;
   };
-  const load = async () => { rows = await store.assistantResponses(); loaded = true; };
+  let aiOn = false;
+  const load = async () => { rows = await store.assistantResponses(); loaded = true; try { aiOn = !!(await store.assistantAiStatus())?.enabled; } catch (_) { aiOn = false; } };
   const sid = () => { try { let v = sessionStorage.getItem('sama_as_sid'); if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); sessionStorage.setItem('sama_as_sid', v); } return v; } catch (_) { return 'anon-' + Date.now().toString(36); } };
   let products = null;
   const loadProducts = async () => {
@@ -111,10 +116,17 @@ export function mountAssistant(store) {
     const t0 = Date.now();
     let reply = null, failed = false;
     try { await load(); reply = matchResponse(rows, question); } catch (_) { failed = true; }
+    let ai = null;
+    if (!failed && aiOn && (!reply || reply.id === 'unknown')) { try { ai = await store.assistantAsk(question); } catch (_) { ai = null; } if (!ai?.ok) ai = null; }
     await new Promise(r => setTimeout(r, Math.max(0, TYPING_MIN_MS - (Date.now() - t0))));
-    const product = failed ? null : matchProduct(question, await loadProducts());
+    const list = failed ? [] : await loadProducts();
+    const product = (ai?.product && list.find(p => p.kind === ai.product.kind && p.id === ai.product.id)) || (failed ? null : matchProduct(question, list));
     const notify = product || ['الباقات', 'التسجيل'].includes(reply?.category) ? [{ id: 'notify', label: product ? `أبلغوني بإتاحة «${product.name}» وعروضه` : 'أبلغوني بالإتاحة والعروض', onClick: () => interestForm(product) }] : [];
     if (failed) message('bot', 'تعذّر تحميل الرد الآن. أعد المحاولة أو تواصل مع المركز على واتساب 0561606878.');
+    else if (ai) {
+      const wa = ai.redirect?.should ? [{ id: 'wa', label: 'تواصل مع المركز على واتساب', href: centerChat(`السلام عليكم، لدي استفسار: ${question}`) }] : [];
+      message('bot', ai.response, ai.suggested_questions || [], [...wa, ...(ai.redirect?.should ? [] : notify)], AI_NOTE);
+    }
     else message('bot', reply?.answer || 'للاستفسار عن هذا الموضوع، تواصل مع مركز سما القدرات عبر واتساب 0561606878.', reply?.actions, notify);
     if (product) {
       const r = await store.noteInquiry(sid(), product.kind, product.id).catch(() => null);
