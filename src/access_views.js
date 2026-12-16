@@ -17,16 +17,16 @@ import { subStatus, SECTIONS, sectionOfGender } from './qudurat.js';
 import { WINDOW_MINUTES, ACT_STATE, windowLive, actMessage } from './device_logic.js';
 import { waTo } from './absence_notify.js';
 
-let aRole = 'student', aQ = '', aOnly = 'all', aSec = 'all', aMin = 15, X = { devices:[], windows:[], passwords:[], requests:[] };
+let aRole = 'student', aQ = '', aOnly = 'all', aSec = 'all', aSub = 'all', aMin = 15, X = { devices:[], windows:[], passwords:[], requests:[] };
 const PATH = { student:'student/', guardian:'guardian/', teacher:'teacher/' };
 /* أصحاب الحسابات لكل دور: الجوال هو المفتاح */
 function people(role){
-  const m = new Map(), add = (phone, name, extra, sec) => { if(!/^05\d{8}$/.test(phone || '')) return; let p = m.get(phone); if(p) p.names.push(name); else m.set(phone, p = { phone, names:[name], extra, secs:new Set() }); if(SECTIONS[sec]) p.secs.add(sec); };
+  const m = new Map(), add = (phone, name, extra, sec, sub = '') => { if(!/^05\d{8}$/.test(phone || '')) return; let p = m.get(phone); if(p) p.names.push(name); else m.set(phone, p = { phone, names:[name], extra, secs:new Set(), subs:new Set() }); if(SECTIONS[sec]) p.secs.add(sec); if(sub) p.subs.add(sub); };
   if(role === 'teacher') (AD.teachers || []).filter(t => t.active !== false).forEach(t => add(t.phone, t.full_name, (t.subjects || []).join('، '), t.section));
   else if(role === 'student') (AD.trainees || []).forEach(t => { const subs = (AD.subscriptions || []).filter(s => s.trainee_id === t.id), live = subs.some(s => ['pending', 'active'].includes(subStatus(s)));
-    if(subs.length || (AD.enrollments || []).some(e => e.trainee_id === t.id && e.status !== 'ملغى')) add(t.phone, t.full_name, live ? 'اشتراك سارٍ' : subs.length ? 'اشتراك منتهٍ' : 'برنامج', t.gender ? sectionOfGender(t.gender) : ''); });
+    if(subs.length || (AD.enrollments || []).some(e => e.trainee_id === t.id && e.status !== 'ملغى')) add(t.phone, t.full_name, live ? 'اشتراك سارٍ' : subs.length ? 'اشتراك منتهٍ' : 'برنامج', t.gender ? sectionOfGender(t.gender) : '', live ? 'live' : subs.length ? 'ended' : 'prog'); });
   else (AD.trainees || []).forEach(t => { if(t.guardian_phone && t.guardian_phone !== t.phone) add(t.guardian_phone, 'ولي أمر ' + t.full_name, '', t.gender ? sectionOfGender(t.gender) : ''); });
-  return [...m.values()].map(p => ({ ...p, secs:[...p.secs], name:p.names.join('، ') })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  return [...m.values()].map(p => ({ ...p, secs:[...p.secs], subs:[...p.subs], name:p.names.join('، ') })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 }
 const left = iso => { const m = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 60000)); return m >= 1440 ? `${fmtNum(Math.round(m / 1440))} يوم` : m >= 60 ? `${fmtNum(Math.round(m / 60))} ساعة` : `${fmtNum(m)} دقيقة`; };
 const stateOf = p => { const dev = X.devices.filter(d => d.phone === p.phone && d.role === aRole && !d.revoked_at).length, w = X.windows.find(x => x.phone === p.phone && x.role === aRole);
@@ -35,6 +35,9 @@ const stateOf = p => { const dev = X.devices.filter(d => d.phone === p.phone && 
   return { dev, pw, live, st:dev ? 'on' : live ? 'wait' : pw ? 'pw' : 'none', w }; };
 /* القسم (قرار المالك 30 نوفمبر): المتدرب من جنسه، وولي الأمر من جنس أبنائه (قد يكون في القسمين)، والمدرب من قسمه */
 const inSec = p => aSec === 'all' || p.secs.includes(aSec);
+/* تصنيف الاشتراك (الخطوة CV، طلب المالك 16 ديسمبر): للمتدربين وحدهم؛ الجوال المشترك بين أخوين يظهر في كل تصنيف لأحدهما */
+export const SUB_FILTER = [['all', 'كل الاشتراكات'], ['live', 'الاشتراكات السارية'], ['ended', 'الاشتراكات المنتهية'], ['prog', 'مسجّلو البرامج']];
+export const subOk = (p, f) => f === 'all' || !p.subs || (p.subs || []).includes(f);
 const secTag = p => p.secs.map(k => `<span class="pill ${k === 'girls' ? 'warn' : 'g'}" style="font-size:.72rem;margin-inline-start:6px" data-sec="${k}">${SECTIONS[k]}</span>`).join('');
 const waOf = p => waTo(p.phone, actMessage(p.names?.[0] || p.name, publicBase() + PATH[aRole]));
 
@@ -44,7 +47,7 @@ export async function pageAccess(){
   draw();
 }
 function draw(){
-  const all = people(aRole).map(p => ({ ...p, ...stateOf(p) })), list = all.filter(p => matchQ(aQ, p.name, p.phone) && inSec(p) && (aOnly === 'all' || p.st === aOnly)), inS = all.filter(inSec), n = k => inS.filter(p => p.st === k).length,
+  const all = people(aRole).map(p => ({ ...p, ...stateOf(p) })).filter(p => aRole !== 'student' || subOk(p, aSub)), list = all.filter(p => matchQ(aQ, p.name, p.phone) && inSec(p) && (aOnly === 'all' || p.st === aOnly)), inS = all.filter(inSec), n = k => inS.filter(p => p.st === k).length,
     cnt = (sec, k) => all.filter(p => p.secs.includes(sec) && p.st === k).length;
   $('#acBody').removeAttribute('aria-busy');
   const RQ = X.requests || [];
@@ -55,6 +58,7 @@ function draw(){
     <div class="tblwrap" style="margin:0 0 12px"><table class="tb" id="acSec"><thead><tr><th>القسم</th><th>${ACT_STATE.on}</th><th>${ACT_STATE.pw}</th><th>${ACT_STATE.wait}</th><th>${ACT_STATE.none}</th></tr></thead><tbody>${Object.entries(SECTIONS).reverse().map(([k, v]) => `<tr data-secrow="${k}"><td>${v}</td>${['on', 'pw', 'wait', 'none'].map(s => `<td class="num">${fmtNum(cnt(k, s))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="filters"><label class="sr-only" for="ac-q">بحث</label><input class="inp" id="ac-q" type="search" placeholder="الاسم أو الجوال" value="${esc(aQ)}" style="flex:1;min-width:200px">
       <label class="sr-only" for="ac-s">القسم</label><select class="inp" id="ac-s">${[['all', 'كل الأقسام'], ['boys', SECTIONS.boys], ['girls', SECTIONS.girls]].map(([k, v]) => `<option value="${k}" ${aSec === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      ${aRole === 'student' ? `<label class="sr-only" for="ac-sub">الاشتراك</label><select class="inp" id="ac-sub">${SUB_FILTER.map(([k, v]) => `<option value="${k}" ${aSub === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
       <label class="sr-only" for="ac-o">الحالة</label><select class="inp" id="ac-o">${[['all', 'كل الحالات'], ['none', ACT_STATE.none], ['wait', ACT_STATE.wait], ['pw', ACT_STATE.pw], ['on', ACT_STATE.on]].map(([k, v]) => `<option value="${k}" ${aOnly === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <label class="sr-only" for="ac-m">مدة التفعيل</label><select class="inp" id="ac-m" title="مدة بقاء التفعيل مفتوحًا">${WINDOW_MINUTES.map(([m, t]) => `<option value="${m}" ${aMin === m ? 'selected' : ''}>مفتوح ${t}</option>`).join('')}</select>
       <button class="btn pri sm" id="acBulk" ${list.some(p => p.st === 'none') ? '' : 'disabled'}>${ic('lock')} تفعيل المعروضين غير المفعَّلين</button>
@@ -69,6 +73,7 @@ function draw(){
   $('#ac-q').oninput = e => { aQ = e.target.value; clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const i = $('#ac-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
   $('#ac-o').onchange = e => { aOnly = e.target.value; draw(); };
   $('#ac-s').onchange = e => { aSec = e.target.value; draw(); };
+  if($('#ac-sub')) $('#ac-sub').onchange = e => { aSub = e.target.value; draw(); };
   $('#ac-m').onchange = e => { aMin = +e.target.value; };
   const nameOf = ph => all.find(p => p.phone === ph)?.name || '', reload = async () => { X = await Store.accessData(); draw(); };
   $$('[data-ai]').forEach(b => b.onclick = async () => { setBusy(b, true, '…'); try { await Store.openActivation(b.dataset.ai, aRole, aMin); await reload(); toast('فُتح التفعيل. أرسل له الرابط بواتساب.'); } catch(x){ setBusy(b, false); toast(x.message); } });
