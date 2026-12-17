@@ -97,6 +97,13 @@ ok(/أهلًا بكم/.test(await text(sp, '#lrChat')), 'رسالة المدرب
 await sp.click('#lrHand'); await tp.waitForTimeout(500); await tp.click('[data-lrt="hands"]');
 ok(new RegExp(st.full_name.split(' ')[0]).test(await text(tp, '#lrHands')), 'اليد المرفوعة عند المدرب');
 await sp.click('.lr-e[data-e="👏"]'); await tp.waitForSelector('.lr-fly', { timeout: 3000 }).then(() => ok(true, 'التفاعل يظهر عند المدرب')).catch(() => ok(false, 'التفاعل يظهر عند المدرب'));
+// تحديث القاعة بين الضغط والإفلات (حدث media ← refresh) لا يُضيع ضغطة المتدرب
+await sp.waitForFunction(() => !document.querySelector('.lr-e[data-e="👏"]').disabled); await tp.waitForFunction(() => !document.querySelector('.lr-fly'));
+{ const n = (await data()).live_events.filter(e => e.kind === 'react').length, r = await (await sp.$('.lr-e[data-e="👏"]')).boundingBox();
+  await sp.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await sp.mouse.down();
+  await tp.evaluate(id => { const bc = new BroadcastChannel('sama-live'); bc.postMessage({ lecture_id: id, event: { id: 900001, kind: 'media', data: {} } }); }, lec.id); await sp.waitForTimeout(500);
+  await sp.mouse.up(); await sp.waitForTimeout(500);
+  ok((await data()).live_events.filter(e => e.kind === 'react').length === n + 1, 'تحديث القاعة أثناء الضغط لا يُضيع ضغطة المتدرب'); }
 // المدرب يسمح بالمايك من قائمة الأيدي
 await tp.click('[data-allow]'); await sp.waitForFunction(() => !document.querySelector('#lrMyMic')?.disabled, null, { timeout: 8000 }).then(() => ok(true, 'المدرب يفتح المايك للمتدرب')).catch(() => ok(false, 'المدرب يفتح المايك للمتدرب'));
 ok(/ارفع يدك/.test(await text(sp, '#lrHand')), 'السماح يُنزل اليد');

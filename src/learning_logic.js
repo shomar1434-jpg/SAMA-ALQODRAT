@@ -226,3 +226,11 @@ export function demoLearning(D){
     if(t) D.assignments.push({ id:uid(), teacher_id:t.id, section, subject, title:`تدريبات ${subject} — الأسبوع الحالي`, body:'حل التمارين من 1 إلى 10 في ملزمة الوحدة، واكتب خطوات الحل.', publish_date:addDays(n.date, -3), due_date:addDays(n.date, 2), max_score:10, created_at:new Date().toISOString() });
   }
 }
+/* الخطوة CS: نتيجة student_quiz_begin تُدمج في بيانات البوابة الحالية (الأسئلة والمسودة) فلا تُطلب portal_data كاملة */
+export function applyQuizBegin(D, trainee_id, aid, r){
+  const a = (D.assignments || []).find(x => x.id === aid);
+  if(!a || !Array.isArray(r?.quiz) || !r.quiz.length || !r.submission || r.submission.status !== 'draft') return false;
+  a.quiz = r.quiz; a.quiz_count = r.quiz.length;
+  D.submissions = (D.submissions || []).filter(x => !(x.assignment_id === aid && x.trainee_id === trainee_id)).concat([{ ...r.submission, assignment_id:aid, trainee_id }]);
+  return true;
+}

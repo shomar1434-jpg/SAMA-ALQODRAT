@@ -13,7 +13,7 @@ import { simCard, bindSimCard, simResult } from './sim_views.js';
 import { analysisHtml, bindAnalysis } from './analysis_views.js';
 import { CATEGORIES } from './sim_logic.js';
 import { bankAttr } from './bank_media.js';
-import { assignmentsFor, SUB_TXT, RATE_ITEMS, canRate, threadFor, period, MIN_ATTEND_TO_RATE, assetUrl, KEY_ST, HW_TYPES, REVEAL, quizOpen, attemptsLeft, attemptsOf, MAX_ATTEMPTS, LETTERS, QUIZ_MIN_PER_Q } from './learning_logic.js';
+import { assignmentsFor, applyQuizBegin, SUB_TXT, RATE_ITEMS, canRate, threadFor, period, MIN_ATTEND_TO_RATE, assetUrl, KEY_ST, HW_TYPES, REVEAL, quizOpen, attemptsLeft, attemptsOf, MAX_ATTEMPTS, LETTERS, QUIZ_MIN_PER_Q } from './learning_logic.js';
 import { flyOut, sentFlash } from './moments.js';
 
 const STATE_TXT = { new:'جديد', draft:'قيد الحل', submitted:'مُرسل', needs_revision:'يحتاج تعديلًا', graded:'مصحح', late:'متأخر' };
@@ -73,7 +73,7 @@ function reviewHtml(a){
     const mineChip = mine == null ? '<span class="ans blank">لم تُجب</span>' : `<span class="ans ${right == null ? 'mine' : right ? 'ok' : 'bad'}"${right == null ? '' : ` aria-label="${right ? 'صحيحة' : 'خاطئة'}"`}>${right ? ic('check') : ''}${esc(optTxt(q, mine))}</span>`;
     return `<li class="${cls}">${qStem(q)}<p class="ans-row"><b>إجابتك:</b> ${mineChip}${rv ? ` <b>الإجابة الصحيحة:</b> <span class="ans key">${esc(optTxt(q, c))}</span>` : ''}</p>${rv?.[q.id]?.explanation ? `<p class="hint">${esc(rv[q.id].explanation)}</p>` : ''}</li>`; }).join('')}</ol></details>`;
 }
-export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
+export function studentHomework(D, tr, reload, redraw){ setBankAssets(D.bank_assets);
   const list = assignmentsFor(D, tr.id), counts = {};
   list.forEach(a => counts[a.state] = (counts[a.state] || 0) + 1);
   return { html:`${resultsHtml(list)}<div class="card pad rv"><div class="hw-counts">${Object.keys(STATE_TXT).map(k => `<span class="pill ${STATE_TONE[k]}">${STATE_TXT[k]}: ${fmtNum(counts[k] || 0)}</span>`).join('')}</div>
@@ -90,9 +90,11 @@ export function studentHomework(D, tr, reload){ setBankAssets(D.bank_assets);
     $$('[data-goto]').forEach(b => b.onclick = () => openRev(b.dataset.goto));
     if(RESULT_FOR){ const id = RESULT_FOR; RESULT_FOR = null; const a = list.find(x => x.id === id); if(a && pctOf(a) != null) quizResultModal(a, () => openRev(id)); }
     // الخطوة CG: البدء يعيد المحاولة عند ضغط الخادم (طابور بتأخير عشوائي)، والوقت يبدأ من لحظة القبول على الخادم
-    const startQ = (aid, retry) => confirmStart(async () => { let told = false;
-      try { await withRetry(() => Store.startQuiz({ trainee_id:tr.id, assignment_id:aid, ...(retry ? { retry:true } : {}) }), { tries:8, onWait:() => { if(!told){ told = true; toast('عدد كبير يبدأ الآن؛ جارٍ تجهيز اختبارك، لا تغلق الصفحة. وقتك يبدأ عند فتحه.'); } } }); }
-      catch(x){ toast(isTransient(x) ? 'الضغط مرتفع الآن؛ اضغط «ابدأ» بعد دقيقة، ولم يبدأ وقتك بعد.' : x.message); } reload(); }, retry);
+    // الخطوة CS: «ابدأ» يعيد الأسئلة في الرد نفسه (beginQuiz) فتُعرض فورًا دون إعادة تحميل البوابة كاملة
+    const startQ = (aid, retry) => confirmStart(async () => { let told = false, r = null;
+      try { r = await withRetry(() => Store.beginQuiz({ trainee_id:tr.id, assignment_id:aid, ...(retry ? { retry:true } : {}) }), { tries:8, onWait:() => { if(!told){ told = true; toast('عدد كبير يبدأ الآن؛ جارٍ تجهيز اختبارك، لا تغلق الصفحة. وقتك يبدأ عند فتحه.'); } } }); }
+      catch(x){ toast(isTransient(x) ? 'الضغط مرتفع الآن؛ اضغط «ابدأ» بعد دقيقة، ولم يبدأ وقتك بعد.' : x.message); }
+      if(redraw && applyQuizBegin(D, tr.id, aid, r)) redraw(); else reload(); }, retry);
     $$('[data-qs]').forEach(b => b.onclick = () => startQ(b.dataset.qs, false));
     $$('[data-qr]').forEach(b => b.onclick = () => startQ(b.dataset.qr, true));
     if($('[data-qexp]')) setTimeout(async () => { for(const el of $$('[data-qexp]')){ try { await Store.submitAssignment({ trainee_id:tr.id, assignment_id:el.dataset.qexp, answers:{} }); } catch(_){} } reload(); }, 600);
