@@ -115,6 +115,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
     const s = Math.floor((Date.now() - startedAt) / 1000); el.textContent = `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 1000);
 
   /* ---------- الشريط السفلي ---------- */
+  let barHtml = null;
   function drawBar(){
     const s = st(), bar = $('#lrBar', box);
     if(role === 'teacher'){
@@ -127,9 +128,11 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
            ${board ? `<button class="btn" id="lrPresent">${ic('expand')} وضع العرض</button>` : camMode ? `<span class="hint" data-cammode>البث بكاميرا هذا الجهاز؛ مشاركة الشاشة تحتاج حاسبًا بمتصفح Chrome أو Edge</span>` : `<button class="btn" id="lrReshare">${ic('refresh')} تغيير الشاشة</button>`}
            <span class="lr-rec" id="lrRec">${L.recording ? '● يُسجَّل' : 'بلا تسجيل'}</span>`;
     } else {
-      bar.innerHTML = s !== 'on' ? '' : `<button class="btn ${handUp ? 'pri' : ''}" id="lrHand" aria-pressed="${handUp}">${ic('hand')} ${handUp ? 'أنزل يدك' : 'ارفع يدك'}</button>
+      const html = s !== 'on' ? '' : `<button class="btn ${handUp ? 'pri' : ''}" id="lrHand" aria-pressed="${handUp}">${ic('hand')} ${handUp ? 'أنزل يدك' : 'ارفع يدك'}</button>
         <div class="lr-reacts" role="group" aria-label="تفاعلات">${REACTIONS.map(e => `<button class="btn sm lr-e" data-e="${e}" aria-label="تفاعل ${e}">${e}</button>`).join('')}</div>
         <button class="btn ${myMic ? 'pri' : ''}" id="lrMyMic" ${micAllowed ? '' : 'disabled'} title="${micAllowed ? '' : 'المايك مغلق من المدرب'}">${ic(myMic ? 'mic' : 'micoff')} ${myMic ? 'مايكي يعمل' : micAllowed ? 'تشغيل مايكي' : 'المايك مغلق'}</button>`;
+      if(html === barHtml) return;   // التحديث الدوري لا يستبدل الأزرار أثناء الضغط فتضيع ضغطة المتدرب
+      bar.innerHTML = barHtml = html;
     }
     bindBar();
   }
