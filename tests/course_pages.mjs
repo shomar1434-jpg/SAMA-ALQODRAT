@@ -18,10 +18,10 @@ ok(!unitVisible({ published:true, release_on:'2999-01-01' }, '2026-12-17') && un
 const cfg = { futurex:{ platform:'SAMA-001' }, lms_url:'https://smaalgodrat.com' };
 const tr = { national_id:'1234567890', full_name:'سالم', phone:'0551234567', email:'s@x.sa', nationality:'السعودية', birth_date:'2000-01-01' };
 const pl = { code:'PLAN1', name:'باقة', description:'وصف', hours:30, instructor:{ name:'عادل', email:'a@x.sa' } };
-const ex = buildStatement({ id:'r1', verb:'experienced', ref_kind:'plan', trainee:tr, object:pl, item:{ id:'I1', kind:'file', title:'ملخص' } }, cfg).statement;
-ok(ex.verb.id === VERB_IRI.experienced && ex.object.id.endsWith('/course/plan-PLAN1/content/I1') && ex.context.contextActivities.parent[0].id.endsWith('/course/plan-PLAN1'), 'عبارة experienced');
-const cm = buildStatement({ id:'r2', verb:'commented', ref_kind:'plan', trainee:tr, object:pl, post:{ id:'P1', topic_id:'T1', title:'سؤال' } }, cfg).statement;
-ok(cm.verb.id === VERB_IRI.commented && cm.object.id.endsWith('/discussion/T1'), 'عبارة commented');
+const ex = buildStatement({ id:'r1', verb:'completed', detail:{ scope:'lesson' }, ref_kind:'plan', trainee:tr, object:pl, item:{ id:'I1', unit_id:'U1', kind:'file', title:'ملخص' } }, cfg).statement;
+ok(ex.verb.id === VERB_IRI.completed && ex.object.id.endsWith('/course/plan-PLAN1/module/U1/lesson/I1') && ex.object.definition.type.endsWith('/lesson') && ex.result.duration === 'PT0H10M00S'
+  && ex.context.contextActivities.parent[0].id.endsWith('/course/plan-PLAN1') && !ex.context.contextActivities.parent[0].definition.description, 'عبارة إتمام الدرس (الخطوة CX)');
+ok(!VERB_IRI.commented && !VERB_IRI.experienced, 'النقاش والاطلاع ليسا من أفعال الدليل');
 
 // الواجهة
 const b = await chromium.launch();
@@ -107,8 +107,8 @@ await p.click('[data-repa$=":hide"]'); await p.waitForTimeout(600);
 ok(/لا بلاغات مفتوحة/.test(await text('[data-crsrep]')), 'إخفاء المشاركة يحسم البلاغ');
 await p.goto(U + 'admin/#admin-futurex'); await p.waitForSelector('[data-fxmode]');
 const tb = await text('#main table');
-ok(/experienced/.test(tb) && tb.includes('مقدمة في النسب'), 'experienced في الطابور');
-ok(/commented/.test(tb) && tb.includes('سؤال عن النسبة'), 'commented في الطابور');
+ok(/completed/.test(tb) && tb.includes('مقدمة في النسب'), 'إتمام الدرس في الطابور');
+ok(/initialized/.test(tb) && !/commented/.test(tb), 'البدء في الطابور، والنقاش لا');
 
 // 7) الجوال: لا تمرير أفقي في صفحة المقرر
 const m = await (await b.newContext({ viewport:{ width:360, height:780 }, isMobile:true, hasTouch:true })).newPage();

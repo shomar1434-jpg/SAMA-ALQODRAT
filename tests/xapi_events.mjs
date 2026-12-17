@@ -16,13 +16,13 @@ ok(watchStep({ seconds:1150, updated_at:new Date(now - 3600e3).toISOString() }, 
 const cfg = { futurex:{ platform:'SAMA-001' }, lms_url:'https://smaalgodrat.com' };
 const tr = { national_id:'1234567890', full_name:'سالم', phone:'0551234567', email:'s@x.sa', nationality:'السعودية', birth_date:'2000-01-01' };
 const prog = { code:'p25212', name:'برنامج', description:'وصف', hours:30, instructor:{ name:'عادل', email:'a@x.sa' } };
-const w = buildStatement({ id:'r1', verb:'watched', ref_kind:'program', trainee:tr, object:prog, lecture:{ id:'L1', title:'محاضرة', seconds:1100, total:1200 } }, cfg).statement;
-ok(w.verb.id === VERB_IRI.watched && w.object.id === 'https://smaalgodrat.com/course/p25212/video/L1' && w.result.extensions['https://w3id.org/xapi/video/extensions/progress'] === 0.92 && w.context.contextActivities.parent[0].id.endsWith('/course/p25212'), 'عبارة watched');
+const w = buildStatement({ id:'r1', verb:'watched', ref_kind:'program', trainee:tr, object:prog, lecture:{ id:'L1', title:'محاضرة', seconds:1100, total:1200 }, module:{ key:'كمي' } }, cfg).statement;
+ok(w.verb.id === VERB_IRI.watched && w.object.id === 'https://smaalgodrat.com/course/p25212/module/QNT/video/L1' && w.result.duration === 'PT0H18M20S' && w.result.completion && w.context.contextActivities.parent[0].id.endsWith('/course/p25212'), 'عبارة watched');
 const pl = { code:'PLAN1', name:'باقة', description:'وصف', hours:30, instructor:{ name:'عادل', email:'a@x.sa' } };
-const q = buildStatement({ id:'r2', verb:'attempted', ref_kind:'plan', trainee:tr, object:pl, result:{ assignment_id:'A1', title:'اختبار', score:8, max_score:10, started_at:'2026-12-12T10:00:00Z', submitted_at:'2026-12-12T10:12:30Z', attempt_no:2 } }, cfg).statement;
-ok(q.verb.id === VERB_IRI.attempted && q.object.id.endsWith('/course/plan-PLAN1/assessment/A1') && q.result.score.scaled === 0.8 && q.result.duration === 'PT0H12M30S' && q.context.extensions['https://nelc.gov.sa/extensions/attempt_id'] === 2, 'عبارة attempted');
+const q = buildStatement({ id:'r2', verb:'attempted', ref_kind:'plan', trainee:tr, object:pl, result:{ assignment_id:'A1', title:'اختبار', score:8, max_score:10, started_at:'2026-12-12T10:00:00Z', submitted_at:'2026-12-12T10:12:30Z', attempt_no:2 }, module:{ key:'كمي' } }, cfg).statement;
+ok(q.verb.id === VERB_IRI.attempted && q.object.id.endsWith('/course/plan-PLAN1/module/QNT/quiz/A1') && q.object.definition.type === 'http://id.tincanapi.com/activitytype/unit-test' && q.result.score.scaled === 0.8 && q.result.score.min === 5 && q.result.success && q.result.duration === 'PT0H12M30S' && q.context.extensions['http://id.tincanapi.com/extension/attempt-id'] === 2, 'عبارة attempted');
 const c = buildStatement({ id:'r3', verb:'completed', ref_kind:'program', trainee:tr, object:prog, completion:{ rate:82 } }, cfg).statement;
-ok(c.verb.id === VERB_IRI.completed && c.object.id.endsWith('/course/p25212') && c.result.success && c.result.score.scaled === 0.82, 'عبارة completed');
+ok(c.verb.id === VERB_IRI.completed && c.object.id.endsWith('/course/p25212') && c.result.success && c.result.completion && !c.context.extensions, 'عبارة completed');
 
 // الواجهة
 const b = await chromium.launch();

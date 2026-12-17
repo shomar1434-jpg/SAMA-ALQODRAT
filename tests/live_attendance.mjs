@@ -29,12 +29,12 @@ ok(C.add.length === 8 && C.add.every(l => l.cohort_id === 'c1' && l.minutes === 
 D0.lectures = C.add.map((l, i) => ({ id:'x' + i, ...l })); D0.cohorts[0].days = [];
 C = cohortLectures(D0, '2026-12-11', 8);
 ok(!C.add.length && C.update.length === 8 && C.update.every(u => u.status === 'cancelled'), 'حذف أيام الدفعة يلغي محاضراتها غير المبدوءة');
-const row = { id:'7c9e6679-7425-40de-944b-e07fc1f90ae7', verb:'attended', ref_kind:'program', occurred_at:at(60), lecture:{ id:'L1', title:'جلسة اليوم', minutes:60, seconds:2105 },
+const row = { id:'7c9e6679-7425-40de-944b-e07fc1f90ae7', verb:'attended', ref_kind:'program', occurred_at:at(60), lecture:{ id:'L1', title:'جلسة اليوم', minutes:60, seconds:2105 }, module:{ key:'C1' },
   trainee:{ national_id:'1234567890', full_name:'سالم', phone:'0551234567', email:'s@x.sa', nationality:'السعودية', birth_date:'2000-01-01' },
   object:{ code:'p25212', name:'برنامج', description:'وصف', hours:30, instructor:{ name:'عادل', email:'a@x.sa' } } };
 const st = buildAttended(row, { futurex:{ platform:'SAMA-001' }, lms_url:'https://smaalgodrat.com' }).statement;
-ok(st.verb.id === 'http://adlnet.gov/expapi/verbs/attended' && st.object.id === 'https://smaalgodrat.com/course/p25212/session/L1' && st.object.definition.type.includes('virtual-classroom')
-  && st.result.duration === 'PT0H35M05S' && st.context.contextActivities.parent[0].id === 'https://smaalgodrat.com/course/p25212', 'عبارة attended: الجلسة تحت البرنامج، والمدة الفعلية');
+ok(st.verb.id === 'http://adlnet.gov/expapi/verbs/attended' && st.object.id === 'https://smaalgodrat.com/course/p25212/module/C1/virtual-classroom/L1' && st.object.definition.type.includes('virtual-classroom')
+  && st.result.duration === 'PT0H35M05S' && st.context.contextActivities.parent[0].id === 'https://smaalgodrat.com/course/p25212', 'عبارة attended: الفصل الافتراضي تحت الوحدة والمقرر، والمدة الفعلية');
 
 // الواجهة: محاضرات الدفعة المرخّصة تُجدول في قاعة مدربها، والحضور من البث يُحتسب، والكشف للمدرب، والحدث في الطابور
 const b = await chromium.launch();

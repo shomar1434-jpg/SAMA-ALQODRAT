@@ -1,4 +1,4 @@
--- الخطوة CW: صفحات المقررات — المحتوى والإتمام والمنتدى والبلاغات وحدث experienced/commented، ونطاق كل دور
+-- الخطوة CW: صفحات المقررات — المحتوى والإتمام والمنتدى والبلاغات وحدث إتمام الدرس (CX)، ونطاق كل دور
 \set ON_ERROR_STOP on
 do $$
 declare v_adm uuid := gen_random_uuid(); v_te uuid; v_te2 uuid; v_t1 uuid; v_t2 uuid; v_t3 uuid; v_pl uuid; v_u uuid; v_u2 uuid; v_i uuid; v_i2 uuid; v_tp uuid; v_po uuid; v_rep uuid;
@@ -64,7 +64,7 @@ begin
     perform set_config('app.phone', '0557775001', true);
     perform student_content_done(v_i, true); perform student_content_done(v_i, true);
     assert (select count(*) = 1 from content_progress where trainee_id = v_t1), 'إتمام واحد';
-    assert not exists (select 1 from xapi_outbox where verb = 'experienced'), 'غير المرخّص: لا experienced';
+    assert not exists (select 1 from xapi_outbox where verb = 'completed'), 'غير المرخّص: لا إتمام درس';
     perform set_config('app.phone', '0557775099', true);
     ok := false; begin perform teacher_delete_unit(v_u); exception when others then ok := sqlerrm like '%أخفِها%'; end;
     assert ok, 'لا حذف لوحدة أُتمّت عناصرها';
@@ -77,19 +77,19 @@ begin
     perform teacher_reorder('item', array[v_i2, v_i]);
     assert (select position from course_items where id = v_i2) = 0, 'إعادة الترتيب';
 
-    -- 4) المرخّص: experienced مرة واحدة
+    -- 4) المرخّص: إتمام الدرس مرة واحدة (الخطوة CX: completed بنطاق lesson)
     update plans set elearning_licensed = true where id = v_pl; delete from xapi_outbox;
     perform set_config('app.phone', '0557775001', true);
     perform student_content_done(v_i2, true);
-    assert (select count(*) = 1 from xapi_outbox where verb = 'experienced' and trainee_id = v_t1 and ctx_id = v_i2 and ref_kind = 'plan'), 'experienced للمرخّص';
+    assert (select count(*) = 1 from xapi_outbox where verb = 'completed' and detail->>'scope' = 'lesson' and trainee_id = v_t1 and ctx_id = v_i2 and ref_kind = 'plan'), 'إتمام الدرس للمرخّص';
     perform student_content_done(v_i2, false); perform student_content_done(v_i2, true);
-    assert (select count(*) = 1 from xapi_outbox where verb = 'experienced'), 'لا يتكرر';
+    assert (select count(*) = 1 from xapi_outbox where verb = 'completed' and detail->>'scope' = 'lesson'), 'لا يتكرر';
 
     -- 5) المنتدى: موضوع ورد وإشعارات وحدود
     v_tp := (forum_post(jsonb_build_object('course_key', k, 'title', 'سؤال عن المقدمة', 'body', 'ما المقصود بالفكرة الثانية؟', 'item_id', v_i))->>'id')::uuid;
     assert (select author_name = 'متعلم' and author_kind = 'student' and item_id = v_i from forum_topics where id = v_tp), 'الاسم الأول فقط';
     assert exists (select 1 from notifications where kind = 'forum' and "to" = 'teacher' and teacher_id = v_te), 'إشعار المدرب بالسؤال';
-    assert exists (select 1 from xapi_outbox where verb = 'commented' and ctx_id = v_tp), 'commented للمرخّص';
+    assert not exists (select 1 from xapi_outbox where verb = 'commented'), 'النقاش لا يُرسل (ليس في أفعال الدليل)';
     perform set_config('app.phone', '0557775002', true);
     ok := false; begin perform forum_post(jsonb_build_object('topic_id', v_tp, 'body', 'رد من خارج المقرر')); exception when others then ok := sqlerrm like '%غير مصرح%'; end;
     assert ok, 'خارج النطاق لا يرد';
@@ -122,8 +122,7 @@ begin
     perform admin_forum_report(v_rep, 'hide');
     assert (select hidden from forum_topics where id = v_tp) and not exists (select 1 from forum_reports where resolved_at is null and topic_id = v_tp), 'إخفاء وحسم البلاغ';
     r := admin_xapi_outbox(50);
-    assert (select x->'item'->>'title' = 'ملخص PDF' and x->'object'->'instructor'->>'name' = 'مدرب المقرر' from jsonb_array_elements(r->'rows') x where x->>'verb' = 'experienced'), 'سياق experienced';
-    assert (select x->'post'->>'title' = 'سؤال عن المقدمة' from jsonb_array_elements(r->'rows') x where x->>'verb' = 'commented' limit 1), 'سياق commented';
+    assert (select x->'item'->>'title' = 'ملخص PDF' and x->'object'->'instructor'->>'name' = 'مدرب المقرر' from jsonb_array_elements(r->'rows') x where x->>'verb' = 'completed' and x->'detail'->>'scope' = 'lesson'), 'سياق إتمام الدرس';
     perform set_config('app.uid', '', true);
     perform set_config('app.phone', '0557775001', true);
     r := portal_data('student');

@@ -249,7 +249,7 @@ function copyModal(D, to, keys, done){
 /* ======================= الإدارة: «المحتوى والنقاش» ======================= */
 export async function pageCourses(titleBar){
   const main = $('#main'); main.innerHTML = `${titleBar('المتدربون والتعليم', 'المحتوى والنقاش', 'محتوى المقررات وتقدم المتدربين ونقاشاتها، وبلاغات المنتدى (معيار المركز الوطني 1.2.5)')}<div id="crsAdm"><div class="card pad">${ic('refresh')} جارٍ التحميل…</div></div>`;
-  let R; try { R = await Store.adminCourseOverview(); } catch(x){ $('#crsAdm').innerHTML = `<div class="card pad">${emptyBox('تعذّر التحميل', x.message)}</div>`; return; }
+  let R, RT = []; try { R = await Store.adminCourseOverview(); RT = await Store.adminProgramRatings().catch(() => []); } catch(x){ $('#crsAdm').innerHTML = `<div class="card pad">${emptyBox('تعذّر التحميل', x.message)}</div>`; return; }
   const draw = () => { $('#crsAdm').innerHTML = `
     <div class="card pad rv" style="margin-bottom:16px" data-crsrep><h3 class="ctitle">${ic('flag')} بلاغات المنتدى ${R.reports.length ? `<span class="badge-n">${fmtNum(R.reports.length)}</span>` : ''}</h3>
       ${R.reports.length ? R.reports.map(r => `<div class="crs-post" data-rep="${r.id}"><div class="crs-ph"><span class="pill warn">${r.kind === 'topic' ? 'موضوع' : 'رد'}</span><b>${esc(r.author || '')}</b><span class="hint">${esc(r.course || '')} · «${esc(r.title || '')}» · ${ago(r.created_at)}</span></div>
@@ -258,7 +258,12 @@ export async function pageCourses(titleBar){
     <div class="card pad rv"><h3 class="ctitle">${ic('layers')} المقررات</h3>
       ${R.courses.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المقرر</th><th>الوحدات</th><th>المنشورة</th><th>العناصر</th><th>المتدربون</th><th>مرات الإتمام</th><th>المواضيع</th><th>الردود</th><th></th></tr></thead><tbody>
         ${R.courses.map(c => `<tr><td>${esc(c.title)}</td><td class="num">${fmtNum(c.units)}</td><td class="num">${fmtNum(c.published)}</td><td class="num">${fmtNum(c.items)}</td><td class="num">${fmtNum(c.trainees)}</td><td class="num">${fmtNum(c.done)}</td><td class="num">${fmtNum(c.topics)}</td><td class="num">${fmtNum(c.posts)}</td><td><button class="btn sm" data-cview="${esc(c.course_key)}">${ic('eye')} المحتوى</button></td></tr>`).join('')}
-      </tbody></table></div>` : emptyBox('لا محتوى ولا نقاش بعد', 'يضيف المدربون المحتوى من تبويب «مقرراتي» في بوابتهم.')}</div>`;
+      </tbody></table></div>` : emptyBox('لا محتوى ولا نقاش بعد', 'يضيف المدربون المحتوى من تبويب «مقرراتي» في بوابتهم.')}</div>
+    <div class="card pad rv" style="margin-top:16px" data-pratings><h3 class="ctitle">${ic('award')} تقييمات البرامج ${RT.length ? `<span class="badge-n">${fmtNum(RT.length)}</span>` : ''}</h3>
+      ${RT.length ? `<p class="hint">المتوسط ${fmtNum(Math.round(RT.reduce((a, r) => a + r.stars, 0) / RT.length * 10) / 10)} من 5 · يقيّم المتدرب بعد إتمام البرنامج أو انتهاء الباقة، مرة واحدة.</p>
+        <div class="tblwrap"><table class="tb"><thead><tr><th>البرنامج أو الباقة</th><th>المتدرب</th><th>التقييم</th><th>الرأي</th><th>التاريخ</th></tr></thead><tbody>
+        ${RT.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.trainee)}</td><td class="num" aria-label="${r.stars} من 5">${'★'.repeat(r.stars)}</td><td>${esc(r.review)}</td><td>${ago(r.created_at)}</td></tr>`).join('')}</tbody></table></div>`
+        : `<p class="hint">لا تقييمات بعد. تظهر للمتدرب بطاقة «قيّم برنامجك» في «لوحتي» بعد إتمام البرنامج أو انتهاء الباقة.</p>`}</div>`;
     $$('[data-repa]').forEach(b => b.onclick = async () => { const [id, a] = b.dataset.repa.split(':'); setBusy(b, true, '…'); try { await Store.adminForumReport(id, a); R = await Store.adminCourseOverview(); toast(a === 'hide' ? 'أُخفيت المشاركة' : 'أُغلق البلاغ'); draw(); } catch(x){ setBusy(b, false); toast(x.message, 'error'); } });
     $$('[data-cview]').forEach(b => b.onclick = () => { const k = b.dataset.cview, us = R.units.filter(u => u.course_key === k);
       modal(`<h3>${esc(R.courses.find(c => c.course_key === k)?.title || '')}</h3>${us.length ? us.map(u => `<div class="crs-unit card pad" style="margin-bottom:8px"><b>${esc(u.title)}</b> ${u.published ? '<span class="pill ok">منشورة</span>' : '<span class="pill g">مسودة</span>'}${u.release_on ? ` <span class="pill info">تُتاح ${fmtShort(u.release_on)}</span>` : ''}
