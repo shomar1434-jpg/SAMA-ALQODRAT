@@ -22,11 +22,11 @@ const chain = table => {
 const sb = { from: t => ({ select: () => chain(t) }), rpc: async () => { rpcs++; return { data: null, error: null }; } };
 const check = r => { if (r.error) throw new Error(r.error.message); return r.data; };
 const all = adminTableSpecs(sb, '2026-12-06').length;
-ok(all === 29, `لوحة الإدارة تقرأ ${all} جدولًا كما كانت`);
+ok(all === 30, `لوحة الإدارة تقرأ ${all} جدولًا كما كانت`);
 
 const C = newAdminCache(); let t0 = 1_000_000;
 let got = await refreshAdminCache(sb, C, { today: '2026-12-06', now: t0, check });
-ok(got.length === 29 && rpcs === 1, 'أول تحميل يجلب الجداول كلها وأرشفة الدفعات المنتهية مرة');
+ok(got.length === 30 && rpcs === 1, 'أول تحميل يجلب الجداول كلها وأرشفة الدفعات المنتهية مرة');
 got = await refreshAdminCache(sb, C, { today: '2026-12-06', now: t0 + 8000, check });
 ok(got.length === 0, 'تحديث بلا تغيّر (شاشة الباركود كل 8 ثوانٍ) لا يجلب أي جدول');
 ok(rpcs === 1, 'أرشفة الدفعات لا تتكرر قبل 5 دقائق');
@@ -34,15 +34,15 @@ tables = { sub_attendance: 7, subscriptions: 7 };
 got = await refreshAdminCache(sb, C, { today: '2026-12-06', now: t0 + 16000, check });
 ok(got.sort().join() === 'sub_attendance,subscriptions', 'تحضير متدرب: يُجلب جدولا الحضور والاشتراكات فقط');
 got = await refreshAdminCache(sb, C, { today: '2026-12-06', now: t0 + ADMIN_UNTRACKED_MS + 9000, check });
-ok(got.sort().join() === 'checkin_attempts,notifications', 'الجداول بلا مشغّل تُجلب بعد مهلتها فقط');
+ok(got.sort().join() === 'checkin_attempts,notifications,teacher_contacts', 'الجداول بلا مشغّل تُجلب بعد مهلتها فقط');
 await refreshAdminCache(sb, C, { today: '2026-12-06', now: t0 + ADMIN_ARCHIVE_MS + 1, check });
 ok(rpcs === 2, 'أرشفة الدفعات تعود بعد 5 دقائق');
 revFails = true;
 got = await refreshAdminCache(sb, C, { today: '2026-12-06', now: t0 + ADMIN_ARCHIVE_MS + 2, check });
-ok(got.length === 29, 'تعذّر قراءة الرقم = جلب كامل احتياطًا');
+ok(got.length === 30, 'تعذّر قراءة الرقم = جلب كامل احتياطًا');
 revFails = false;
 got = await refreshAdminCache(sb, C, { today: '2026-12-07', now: t0 + ADMIN_ARCHIVE_MS + 3, check });
-ok(got.length === 29, 'يوم جديد = جلب كامل (نوافذ التواريخ تتبع اليوم)');
+ok(got.length === 30, 'يوم جديد = جلب كامل (نوافذ التواريخ تتبع اليوم)');
 
 // watchData يمرّر الجداول المتغيّرة
 { let calls = [], onPayload;

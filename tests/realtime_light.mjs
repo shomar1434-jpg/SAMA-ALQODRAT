@@ -46,6 +46,15 @@ ok(/q - 'correct' - 'explanation'/.test(qb) && /quiz_access\(/.test(qb), 'رد �
 const cloud = readFileSync(new URL('../src/data2.js', import.meta.url), 'utf8');
 ok(!/postgres_changes/.test(cloud) && /channel\('live:'\+id, \{config:\{private:true\}\}\)/.test(cloud), 'قاعة البث على قناة خاصة ببث المشغّل');
 
+// beginQuiz السحابية من المصدر نفسه (data2.js لا يُستورد في Node لأصوله)
+{ const body = cloud.match(/async beginQuiz\(f\)(\{ const r=await this\.sb\.rpc\('student_quiz_begin'.*?\}),/)[1];
+  const run = async code => { const calls = []; const st = { sb: { rpc: async n => { calls.push(n); return { error: code ? { code } : null, data: { status: 'draft' } }; } },
+      startQuiz: async () => { calls.push('startQuiz'); return { status: 'draft' }; }, _e: r => { if (r.error) throw new Error('x'); return r.data; } };
+    let err = false; try { await Function('return async function(f)' + body)().call(st, {}); } catch (_) { err = true; } return { calls: calls.join(), err }; };
+  const a = await run('PGRST202'), b2 = await run('P0001'), c = await run(null);
+  ok(a.calls === 'student_quiz_begin,startQuiz' && !a.err, 'قبل تطبيق الترحيل يبدأ الاختبار بالدالة السابقة');
+  ok(b2.err && b2.calls === 'student_quiz_begin' && !c.err && c.calls === 'student_quiz_begin', 'أي خطأ آخر يظهر ولا يكرر البدء'); }
+
 // 4) في البوابة: «ابدأ» يعرض الأسئلة دون طلب بيانات البوابة كاملة
 const { server, origin: U } = serveDist();
 const b = await chromium.launch();

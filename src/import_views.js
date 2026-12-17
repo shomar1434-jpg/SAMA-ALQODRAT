@@ -12,6 +12,7 @@ import { setBusy, toLatin } from './features.js';
 import { exportCSV } from './print.js';
 import { TIERS } from './qudurat.js';
 import { parseLegacy, legacySummary, dataIssues, hasProgram, needsBirth } from './import_logic.js';
+import { traineeInElearning, NATIONALITIES, NAT_MAX } from './xapi_logic.js';
 import { statementModal } from './statement_views.js';
 
 let dTab = 'issues', dQ = '', dSc = 'all', dOnly = 'all', preview = null;
@@ -56,6 +57,7 @@ function fixModal(x, after){
       <div${miss('national_id')}><label for="fx-i">رقم السجل المدني أو الإقامة</label><input class="inp num" id="fx-i" name="national_id" dir="ltr" inputmode="numeric" maxlength="10" value="${esc(t.national_id)}"></div>
       <div${miss('phone')}><label for="fx-p">رقم الجوال (مفتاح دخول البوابة)</label><input class="inp num" id="fx-p" name="phone" dir="ltr" inputmode="numeric" maxlength="10" value="${esc(t.phone || '')}"></div>
       <div${miss('email')}><label for="fx-e">البريد الإلكتروني</label><input class="inp" id="fx-e" name="email" type="email" dir="ltr" value="${esc(t.email || '')}"></div>
+      ${traineeInElearning(AD, t) || t.nationality ? `<div${miss('nationality')}><label for="fx-nt">الجنسية</label><input class="inp" id="fx-nt" name="nationality" list="fxNatList" maxlength="${NAT_MAX}" value="${esc(t.nationality || '')}"><datalist id="fxNatList">${NATIONALITIES.filter(n => n !== 'أخرى').map(n => `<option value="${n}">`).join('')}</datalist></div>` : ''}
       <div class="field"><label for="fx-s">الجنس</label>${sel('fx-s', 'gender', ['ذكر', 'أنثى'], t.gender)}</div>
       ${birth ? `<div${miss('birth_date')}><label for="fx-b">تاريخ الميلاد</label><input class="inp" id="fx-b" name="birth_date" type="date" max="${riyadhNow().date}" value="${esc(t.birth_date || '')}"></div>` : ''}
       <div${miss('guardian_phone')}><label for="fx-g">جوال ولي الأمر</label><input class="inp num" id="fx-g" name="guardian_phone" dir="ltr" inputmode="numeric" maxlength="10" value="${esc(t.guardian_phone || '')}"></div>
@@ -72,6 +74,7 @@ function fixModal(x, after){
     try {
       const p = {}; for(const k of ['full_name', 'national_id', 'birth_date', 'phone', 'guardian_phone', 'email', 'gender', 'city', 'education']){ if(!f[k]) continue; const v = f[k].value.trim(); if(v !== String(t[k] || '')) p[k] = v; }
       if(Object.keys(p).length) await Store.saveTrainee(t.id, p);
+      if(f.nationality && f.nationality.value.trim() !== String(t.nationality || '')) await Store.setNationality(t.id, f.nationality.value.trim());
       for(const fs of $$('[data-fo]', f)){ const o = AD.orders.find(y => y.id === fs.dataset.fo), total = +toLatin(fs.querySelector('[name=total]').value), dn = fs.querySelector('[name=discount_note]').value.trim();
         if(total !== +o.total || dn !== (o.discount_note || '')) await Store.saveOrderMeta(o.id, { total, discount_note:dn }); }
       for(const c of $$('[data-fn]', f)){ const i = +c.dataset.fn; if(!!t.import_notes[i].done !== c.checked) await Store.resolveImportNote(t.id, i, c.checked); }

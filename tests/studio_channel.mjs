@@ -40,7 +40,7 @@ const login = async (role, phone) => { await p.goto(U + role + '/'); await p.wai
   await p.fill('#pl-phone', phone); await p.click('#plB'); await p.waitForTimeout(300); await p.fill('#pl-code', '1234'); await p.click('#plB'); await p.waitForTimeout(900); };
 await p.goto(U); await p.waitForTimeout(800);
 // كل الأيام أيام جلسة للبنين، وموعد يبدأ قبل 5 دقائق ليكون «مباشرًا الآن»
-const now = riyadhNow(), hm = new Date(Date.now() + 3 * 3600e3 - 5 * 60000).toISOString().slice(11, 16);
+const now = riyadhNow(), rNow = new Date(Date.now() + 3 * 3600e3), hm = rNow.getUTCHours() === 0 && rNow.getUTCMinutes() < 5 ? '00:00' : new Date(rNow - 5 * 60000).toISOString().slice(11, 16);   // بعد منتصف الليل لا يرجع الموعد إلى أمس
 await put(D => { D.schedule_exceptions = (D.schedule_exceptions || []).filter(x => x.section !== 'boys'); for (let d = 0; d < 7; d++) if (!D.schedule_templates.some(x => x.section === 'boys' && x.dow === d)) D.schedule_templates.push({ id: 'tb' + d, section: 'boys', dow: d, start: '08:00', end: '23:00' }); });
 let D = await data();
 const T = D.teachers.find(t => t.section === 'boys' && t.subjects.includes('كمي'));

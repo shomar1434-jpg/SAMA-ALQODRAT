@@ -88,6 +88,15 @@ await mtab('data-tt', 'people'); await mshot('t04_people');
 try { await m.click('[data-pc]'); await mshot('t05_trainee_card'); await m.evaluate(() => { const r = document.querySelector('#modalRoot'); if (r) r.innerHTML = ''; }); } catch { try { const c = await m.$('#tBody .card button, #tBody [data-tc]'); if (c) { await c.click(); await mshot('t05_trainee_card'); await m.evaluate(() => { const r = document.querySelector('#modalRoot'); if (r) r.innerHTML = ''; }); } } catch {} }
 await mtab('data-tt', 'groups'); await mshot('t06_groups');
 await mtab('data-tt', 'hw'); await mshot('t07_hw');
+// صفحات المقررات (الخطوة CW): وحدة منشورة بدرس وملف ورابط، ثم صفحة المقرر والمحرر
+await mtab('data-tt', 'courses');
+try { await m.click('#cNewU'); await m.fill('#cu-t', 'الوحدة الأولى — النسبة والتناسب'); await m.check('#cu-p'); await m.click('#cuS'); await m.waitForTimeout(600);
+  await m.click('[data-ciadd]'); await m.selectOption('#ci-k', 'text'); await m.fill('#ci-t', 'مقدمة: ما النسبة؟'); await m.fill('#ci-b', 'النسبة مقارنة بين كميتين من النوع نفسه بالقسمة.\nمثال: 12 إلى 18 تساوي 2 إلى 3.'); await mshot('t13_course_item');
+  await m.click('#ciS'); await m.waitForTimeout(500);
+  await m.click('[data-ciadd]'); await m.selectOption('#ci-k', 'link'); await m.fill('#ci-t', 'تمارين إضافية'); await m.fill('#ci-u', 'https://example.com/ratio'); await m.click('#ciS'); await m.waitForTimeout(500);
+  await m.click('[data-ciadd]'); await m.selectOption('#ci-k', 'video'); await m.fill('#ci-t', 'شرح النسبة بالفيديو'); await m.fill('#ci-u', 'https://youtu.be/aqz-KE-bpKQ'); await m.click('#ciS'); await m.waitForTimeout(500);
+  await m.click('#cNewU'); await m.fill('#cu-t', 'الوحدة الثانية — المتتابعات'); await m.click('#cuS'); await m.waitForTimeout(600);
+  await m.evaluate(() => { const e = document.querySelector('#tBody .crs-head'); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - 70); }); await mshot('t13_courses'); } catch (e) { console.log('CRSFAIL', e.message.split('\n')[0]); }
 try { const n = await m.$('#hwAdd'); if (n) { await n.click(); await m.waitForTimeout(300); try { await m.check('#hf [name=kind][value=quiz]'); for (const c of await m.$$('#hfUnits input')) await c.check(); await m.fill('#hf-n', '4'); await m.click('#hfDraw'); await m.click('#hfPv'); await m.waitForTimeout(300); } catch {} await mshot('t08_hw_editor', 1800); await m.evaluate(() => { const r = document.querySelector('#modalRoot'); if (r) r.innerHTML = ''; }); await m.waitForTimeout(300); } } catch {}
 await mtab('data-tt', 'bank'); await mshot('t09_bank');
 await mtab('data-tt', 'msg'); await mshot('t10_msg');
@@ -122,6 +131,10 @@ try { await m.click('#simGo'); await m.click('#smGo'); await m.waitForTimeout(90
   await m.click('.sim-opt >> nth=1'); await m.click('#simFlag'); await mshot('s06b_sim');
   await m.click('#simMapB'); await m.click('#simEnd2'); await m.click('#seGo'); await m.waitForTimeout(1200); await mshot('s06c_sim_result');
   await m.evaluate(() => { const r = document.querySelector('#modalRoot'); if (r) r.innerHTML = ''; }); } catch (e) { console.log('SIMFAIL', e.message.split('\n')[0]); }
+await mtab('data-st', 'courses'); await m.evaluate(() => { const e = document.querySelector('.crs-grid'); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - 70); }); await mshot('s11_courses');
+try { await m.click('[data-ckey]'); await m.waitForTimeout(600); await m.click('[data-citog]'); await m.click('[data-cdone]'); await m.waitForTimeout(600); await m.evaluate(() => { const e = document.querySelector('.crs-unit'); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - 70); }); await mshot('s12_course_page');
+  await m.click('[data-csec="forum"]'); await m.click('#cNewT'); await m.fill('#ct-t', 'سؤال عن تبسيط النسبة'); await m.fill('#ct-b', 'كيف أبسّط النسبة 12:18 بسرعة؟'); await m.click('#ctS'); await m.waitForTimeout(700); await m.evaluate(() => { const e = document.querySelector('.crs-topic'); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - 70); }); await mshot('s13_course_forum'); }
+catch (e) { console.log('SCRSFAIL', e.message.split('\n')[0]); }
 await mtab('data-st', 'msg'); await mshot('s07_msg');
 await mtab('data-st', 'rate'); await mshot('s08_rate');
 await m.goto(U + '#checkin'); await m.waitForTimeout(1200); await mshot('s09_checkin');

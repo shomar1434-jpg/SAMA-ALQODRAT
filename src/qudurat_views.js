@@ -15,13 +15,14 @@ import { absenceBanner } from './absence_alerts.js';
 import { bindAbsenceAlerts } from './absence_alert_views.js';
 import { regFormHtml, bindRegForm, titleBar, kpiCard } from './views2_main.js';
 import { siteFooter } from './landing.js';
-import { modal, closeModal, confirmBox } from './views2_programs.js';
+import { modal, closeModal, confirmBox, swRow } from './views2_programs.js';
 import { receiveModal } from './billing_views.js';
 import { AD, reloadAD } from './views2_admin.js';
 import { setBusy, toLatin } from './features.js';
 import { shrinkImage } from './partners.js';
 import { exportCSV } from './print.js';
 import { absenceModal } from './absence_notify.js';
+import { fxReady } from './xapi_views.js';
 
 const TIER_TONE = { basic:'basic', silver:'silver', gold:'gold', diamond:'diamond', custom:'custom' };
 const priceLine = p => p.tier === 'custom' && p.installments === 1 ? `على دفعتين: ${fmtNum(p.reg_fee)} ريال كل شهر` : p.installments ? `${fmtNum(p.reg_fee)} تسجيل + ${fmtNum(p.installments)} ${p.installments === 2 ? 'قسطان' : 'أقساط'} × ${fmtNum(p.installment_amount)}` : `${fmtNum(p.reg_fee)} ريال`;
@@ -160,7 +161,13 @@ export async function viewPlanPage(id){
 /* =====================================================================
    3) لوحة الإدارة: الاشتراكات، والباقات، والجدول، والطلبات
    ===================================================================== */
-let qTab = 'subs', qf = { plan:'all', section:'all', status:'live', q:'', scope:'all' };
+let qTab = 'subs', qf = { plan:'all', section:'all', status:'live', q:'', scope:'all', sort:'name' };
+/* ترتيب المشتركين (الخطوة CV، طلب المالك 16 ديسمبر): هجائي، أو الأقرب انتهاءً أولًا (بلا نهاية بعد = بانتظار أول حضور في الآخر، والتعادل بالاسم) */
+export const SUB_SORT = [['name', 'الترتيب: الاسم (هجائي)'], ['end', 'الترتيب: الأقرب انتهاءً أولًا']];
+export function sortSubRows(rows, how){
+  const nm = (a, b) => (a.t?.full_name || '').localeCompare(b.t?.full_name || '', 'ar');
+  return rows.slice().sort(how === 'end' ? (a, b) => (a.st?.end || '9999-12-31').localeCompare(b.st?.end || '9999-12-31') || nm(a, b) : nm);
+}
 export function pageQudurat(){
   const m = $('#main'), D = AD, n = riyadhNow();
   const subs = D.subscriptions || [], live = subs.filter(s => ['pending', 'active'].includes(subStatus(s, n.date)));
@@ -210,8 +217,7 @@ function filteredSubs(D, n, anyStatus = false){
 }
 function tabSubs(){
   const D = AD, n = riyadhNow(), body = $('#qBody');
-  const rows = filteredSubs(D, n).map(s => ({ s, t:D.trainees.find(x => x.id === s.trainee_id), st:subStats(D, s, n) }))
-    .sort((a, b) => (a.t?.full_name || '').localeCompare(b.t?.full_name || '', 'ar'));
+  const rows = sortSubRows(filteredSubs(D, n).map(s => ({ s, t:D.trainees.find(x => x.id === s.trainee_id), st:subStats(D, s, n) })), qf.sort);
   const shown = new Set(rows.map(x => x.s.id)), extra = qf.q.trim() && qf.status !== 'all' ? filteredSubs(D, n, true).filter(s => !shown.has(s.id)) : [];
   const hidden = extra.length, hiddenSt = [...new Set(extra.map(s => SUB_STATUS[subStatus(s, n.date)]))];
   body.innerHTML = `<div class="card pad rv"><div class="filters" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
@@ -220,10 +226,11 @@ function tabSubs(){
       <select class="inp" id="qp" aria-label="الباقة" style="width:auto"><option value="all">كل الباقات</option>${(D.plans || []).map(p => `<option value="${p.id}" ${qf.plan === p.id ? 'selected' : ''}>${esc(planName(p))}</option>`).join('')}</select>
       <select class="inp" id="qs" aria-label="القسم" style="width:auto"><option value="all">البنون والبنات</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}" ${qf.section === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <select class="inp" id="qst" aria-label="الحالة" style="width:auto">${[['live', 'القائمة'], ['all', 'الكل'], ...Object.entries(SUB_STATUS)].map(([k, v]) => `<option value="${k}" ${qf.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <button class="btn sm" id="qx">${ic('copy')} Excel</button>${rows.length ? `<button class="btn sm" id="qBS">${ic('calendar')} تواريخ الباقة للمعروضين</button>` : ''}</div>
+      <button class="btn sm" id="qx">${ic('copy')} Excel</button>${rows.length ? `<button class="btn sm" id="qBS">${ic('calendar')} تواريخ الباقة للمعروضين</button>` : ''}
+      <select class="inp" id="qsort" aria-label="ترتيب المشتركين" style="width:auto">${SUB_SORT.map(([k, v]) => `<option value="${k}" ${qf.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${hidden ? `<p class="alert t-info" style="margin:0 0 12px"><span class="aic">${ic('search')}</span><span>${fmtNum(hidden)} ${hidden === 1 ? 'نتيجة مطابقة مخفية' : 'نتائج مطابقة مخفية'} لأن حالتها ${hiddenSt.join(' أو ')} (التصفية الآن: «${qf.status === 'live' ? 'القائمة' : SUB_STATUS[qf.status] || 'الكل'}»). <button class="btn sm" id="qAllSt">عرض كل الحالات</button></span></p>` : ''}
     ${rows.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>الباقة</th><th>القسم</th><th>الحالة</th><th>البداية – النهاية</th><th>الحضور</th><th>المدة</th><th></th></tr></thead><tbody>
-      ${rows.map(({ s, t, st }) => `<tr><td><b style="font-weight:500">${esc(t?.full_name || '—')}</b><div class="hint" dir="ltr" style="text-align:right">${esc(t?.national_id || '')}</div></td>
+      ${rows.map(({ s, t, st }) => `<tr data-subend="${esc(st.end || '')}"><td><b style="font-weight:500">${esc(t?.full_name || '—')}</b><div class="hint" dir="ltr" style="text-align:right">${esc(t?.national_id || '')}</div></td>
         <td>${esc(planName(st.plan))}</td><td>${SECTIONS[s.section]}</td><td><span class="pill dot ${SUB_TONE[st.status]}">${SUB_STATUS[st.status]}</span>${s.start_manual ? '<div class="hint">بداية يدوية</div>' : ''}</td>
         <td class="num">${s.start_date ? `${fmtShort(s.start_date)} – ${fmtShort(st.end)}` : '—'}</td>
         <td>${st.rate == null ? '<span class="hint">—</span>' : `<b class="num">${fmtNum(st.rate)}٪</b><div class="hint">${fmtNum(st.attended)} من ${fmtNum(st.held)}</div>`}</td>
@@ -232,6 +239,7 @@ function tabSubs(){
       </tbody></table></div>` : emptyBox('لا توجد اشتراكات مطابقة', 'غيّر عوامل التصفية أو أضف مشتركًا.')}</div>`;
   $('#qsc').onchange = e => { qf.scope = e.target.value; tabSubs(); };
   if($('#qBS')) $('#qBS').onclick = () => bulkStartModal(rows);
+  $('#qsort').onchange = e => { qf.sort = e.target.value; tabSubs(); };
   if($('#qAllSt')) $('#qAllSt').onclick = () => { qf.status = 'all'; tabSubs(); };
   let tmr; $('#qq').oninput = e => { qf.q = e.target.value; clearTimeout(tmr); tmr = setTimeout(() => { tabSubs(); const el = $('#qq'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };
   $('#qp').onchange = e => { qf.plan = e.target.value; tabSubs(); };
@@ -479,6 +487,7 @@ function planModal(p){
     <div class="field"><label for="pm-amt">قيمة القسط (ريال)</label><input class="inp num" id="pm-amt" name="installment_amount" type="number" min="0" value="${p.installment_amount}"></div>
     <div class="field" style="grid-column:1/-1"><label for="pm-sum">النبذة</label><input class="inp" id="pm-sum" name="summary" value="${esc(p.summary || '')}"></div>
     <div class="field" style="grid-column:1/-1"><label for="pm-feat">المزايا (ميزة في كل سطر)</label><textarea class="inp" id="pm-feat" name="features" rows="6" style="padding:10px 14px;line-height:1.8">${esc((p.features || []).join('\n'))}</textarea></div>
+    ${fxReady(AD) ? `<div style="grid-column:1/-1">${swRow('elearning_licensed', 'مرخّصة إلكترونيًا (عن بُعد)', !!p.elearning_licensed, 'يُرفع نشاط مشتركيها للمركز الوطني للتعليم الإلكتروني، ويطلب نموذجها الجنسية والبريد وتاريخ الميلاد.')}</div>` : ''}
     <div class="field" style="grid-column:1/-1"><label>صورة الباقة</label><div class="pt-up"><span class="pt-logo"><img id="pmPrev" src="${image}" alt="" style="${image ? '' : 'opacity:.2'}"></span>
       <label class="btn sm" style="cursor:pointer">${ic('plus')} رفع صورة<input type="file" id="pmFile" accept="image/*" class="sr-only"></label>${image ? '<button type="button" class="btn sm" id="pmRm">إزالة</button>' : ''}</div></div>
     <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="pmC">إلغاء</button><button class="btn pri" id="pmS">${ic('check')} حفظ</button></div></form>`);
@@ -488,6 +497,7 @@ function planModal(p){
   $('#pmF').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
     const o = { ...p, name:f.name.trim() || p.name, status: p.mode === 'remote' ? 'coming_soon' : f.status, hours:+f.hours || p.hours, reg_fee:+f.reg_fee || 0, installments:+f.installments || 0, installment_amount:+f.installment_amount || 0,
       summary:f.summary.trim(), features:f.features.split(/\n+/).map(x => x.trim()).filter(Boolean), image };
+    if(fxReady(AD)) o.elearning_licensed = !!f.elearning_licensed;
     const b = $('#pmS'); setBusy(b, true, 'جارٍ الحفظ');
     try { await Store.savePlan(o); await reloadAD(); closeModal(); toast('حُفظت الباقة'); pageQudurat(); } catch(x){ setBusy(b, false); toast(x.message); } };
 }

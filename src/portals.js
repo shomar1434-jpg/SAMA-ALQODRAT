@@ -29,12 +29,14 @@ import { initPwa } from './pwa.js';
 import { ordersCardHtml, bindOrdersCard } from './order_panel.js';
 import { planOfOrder } from './order_logic.js';
 import { teacherLive, studentLive } from './studio_views.js';
+import { studentCourses, teacherCourses_, guardianCoursesCard } from './course_views.js';
+import { ratingCardHtml, bindRatingCard } from './rating_views.js';
 import { liveBannerHtml, liveBannerChime, openRoom } from './live_room.js';
 import { lectureState } from './studio_logic.js';
 import { teacherGroups, teacherProfile, teacherPeople, daySummaryHtml, trainersCardHtml, printDaySheet } from './trainer_views.js';
 
-const S_TABS = [['dash','chart','لوحتي'],['live','tv','البث المباشر'],['hw','form','واجباتي'],['level','spark','قياس مستواي'],['msg','chat','المراسلة'],['rate','award','تقييم المدرب']];
-const T_TABS = [['today','calendar','كشف اليوم'],['people','user','متدربيّ'],['groups','users','المجموعات'],['cohorts','users','دفعات البرامج'],['hw','form','الواجبات'],['live','tv','البث المباشر'],['bank','database','بنك الأسئلة والنتائج'],['msg','chat','الرسائل'],['rate','award','تقييماتي'],['profile','id','ملفي']];
+const S_TABS = [['dash','chart','لوحتي'],['courses','layers','مقرراتي'],['live','tv','البث المباشر'],['hw','form','واجباتي'],['level','spark','قياس مستواي'],['msg','chat','المراسلة'],['rate','award','تقييم المدرب']];
+const T_TABS = [['today','calendar','كشف اليوم'],['people','user','متدربيّ'],['groups','users','المجموعات'],['cohorts','users','دفعات البرامج'],['hw','form','الواجبات'],['courses','layers','مقرراتي'],['live','tv','البث المباشر'],['bank','database','بنك الأسئلة والنتائج'],['msg','chat','الرسائل'],['rate','award','تقييماتي'],['profile','id','ملفي']];
 let sTab = 'dash', tTab = 'today', welcomed = false;
 const tabBar = (tabs, cur, attr, badges = {}) => tabs.length < 2 ? '' : `<div class="tabs ptabs" role="tablist">${tabs.map(([k, i, l]) => `<button class="tab" role="tab" ${attr}="${k}" aria-selected="${cur === k}">${ic(i)}${l}${badges[k] ? ` <span class="badge-n">${fmtNum(badges[k])}</span>` : ''}</button>`).join('')}</div>`;
 
@@ -373,9 +375,9 @@ function viewStudent(D){
   if(sTab === 'dash' && it && sDetail) $('#sBody').innerHTML = itemTabs(U, sIdx) + (sDetail === 'att' ? attDetailHtml(it) : timeDetailHtml(it));
   else if(sTab === 'dash') $('#sBody').innerHTML = !u ? emptyBox('لا توجد اشتراكات أو برامج') : itemTabs(U, sIdx) + (it ? studentPanelHtml(it, true) + studentDetailHtml(it, pr.notifications) + `<a class="card pad tg-card rv" href="${CENTER.telegram}" target="_blank" rel="noopener">${ic('book')}<span><b>قناة المركز على تيليجرام</b><small>مواد علمية خاصة بالقدرات ينشرها المركز لمشتركي الباقات</small></span>${ic('next')}</a>` : programPanelHtml(px, D.settings?.cert_threshold ?? 75)) + helpHtml();
   if(sTab === 'dash' && it && sDetail){ /* تفاصيل البطاقة مرسومة أعلاه */ }
-  else if(sTab === 'dash'){ const mo = (D.orders || []).filter(o => o.trainee_id === pr.trainee.id); $('#sBody').insertAdjacentHTML('beforeend', ordersCardHtml(mo, pr.trainee.first_name, o => planOfOrder(D, o)) + trainersCardHtml(D, pr.trainee.id)); bindOrdersCard($('#sBody'), mo, reload); }
+  else if(sTab === 'dash'){ const mo = (D.orders || []).filter(o => o.trainee_id === pr.trainee.id); $('#sBody').insertAdjacentHTML('beforeend', ratingCardHtml(D, pr.trainee.id) + ordersCardHtml(mo, pr.trainee.first_name, o => planOfOrder(D, o)) + trainersCardHtml(D, pr.trainee.id)); bindRatingCard($('#sBody'), reload); bindOrdersCard($('#sBody'), mo, reload); }
   else if(sTab === 'live'){ const v = studentLive(D); $('#sBody').innerHTML = v.html; v.bind(() => viewStudent(D), reload); }
-  else { const v = ({ hw:() => studentHomework(D, tr, reload, () => viewStudent(D)), level:() => studentLevel(D, tr, it, reload), msg:() => studentMessages(D, tr, reload), rate:() => studentRating(D, tr, reload) })[sTab](); $('#sBody').innerHTML = v.html; v.bind(); }
+  else { const v = ({ courses:() => studentCourses(D, tr, reload, k => { sTab = k; viewStudent(D); scrollTo(0, 0); }), hw:() => studentHomework(D, tr, reload, () => viewStudent(D)), level:() => studentLevel(D, tr, it, reload), msg:() => studentMessages(D, tr, reload), rate:() => studentRating(D, tr, reload) })[sTab](); $('#sBody').innerHTML = v.html; v.bind(); }
   $$('[data-st]').forEach(b => b.onclick = () => { sTab = b.dataset.st; sDetail = null; viewStudent(D); });
   $$('[data-ind]').forEach(b => b.onclick = () => { if(b.dataset.ind === 'hw'){ sTab = 'hw'; sDetail = null; } else sDetail = b.dataset.ind; attF = 'all'; viewStudent(D); scrollTo(0, ($('#sBody')?.offsetTop || 0) - 80); });
   $$('[data-ind-back]').forEach(b => b.onclick = () => { sDetail = null; viewStudent(D); });
@@ -401,7 +403,7 @@ function viewGuardian(D, s){
       <p>${esc(ch.relation || '')}${it ? ' · ' + esc(it.plan) + ' · قسم ' + esc(it.section) : px ? ' · ' + esc(px.program) : ''}</p></div>
       <div><button class="btn sm ghost-t" id="gLink">${ic('plus')} ربط ابن أو ابنة</button></div></section>
     ${g.children.length > 1 ? `<div class="tabs" style="margin:14px 0">${g.children.map((c, i) => `<button class="tab" data-gi="${i}" aria-selected="${i === gIdx}">${ic('user')}${esc(c.trainee.first_name)}</button>`).join('')}</div>` : ''}
-    ${!u ? emptyBox('لا توجد اشتراكات أو برامج') : itemTabs(U, sIdx) + (it ? studentPanelHtml(it) + studentDetailHtml(it, ch.notifications) : programPanelHtml(px, D.settings?.cert_threshold ?? 75))}<div style="margin-top:16px">${weeklyCard(D, ch.trainee.id)}${analysisHtml(D, ch.trainee.id, { role:'guardian', name:ch.trainee.first_name })}</div>${ordersCardHtml((D.orders || []).filter(o => o.trainee_id === ch.trainee.id), ch.trainee.first_name)}</div>`;
+    ${!u ? emptyBox('لا توجد اشتراكات أو برامج') : itemTabs(U, sIdx) + (it ? studentPanelHtml(it) + studentDetailHtml(it, ch.notifications) : programPanelHtml(px, D.settings?.cert_threshold ?? 75))}${guardianCoursesCard(D, ch.trainee.id)}<div style="margin-top:16px">${weeklyCard(D, ch.trainee.id)}${analysisHtml(D, ch.trainee.id, { role:'guardian', name:ch.trainee.first_name })}</div>${ordersCardHtml((D.orders || []).filter(o => o.trainee_id === ch.trainee.id), ch.trainee.first_name)}</div>`;
   bindOrdersCard($('#app'), (D.orders || []).filter(o => o.trainee_id === ch.trainee.id), async () => viewGuardian(await Store.portalData('guardian'), s));
   $('#gLink').onclick = () => { modal(linkFormHtml(false)); bindLinkForm(); };
   bindWeeklyCard(D, ch.trainee.id, () => { const y = scrollY; viewGuardian(D, s); scrollTo(0, y); });
@@ -452,13 +454,13 @@ function bindLinkForm(){
 /* مساعدة: واتساب المركز واتصال — في أسفل لوحات البوابات */
 const helpHtml = () => `<p class="p-help">تحتاج مساعدة؟ <a href="${waLink('السلام عليكم، أحتاج مساعدة في بوابتي على مركز سما القدرات للتدريب.')}" target="_blank" rel="noopener">${WA_LOGO} واتساب المركز</a> · <a href="tel:${CENTER.phones[1]}" dir="ltr">${CENTER.phones[1]}</a></p>`;
 /* تبويبات المدرب حسب ما أُسند إليه: مقررات الباقات، أو دفعات البرامج، أو كلاهما */
-const tTabsOf = D => { const q = (D.me?.subjects || []).length > 0, c = (D.cohorts || []).length > 0; return T_TABS.filter(x => x[0] === 'profile' ? true : x[0] === 'live' ? q || c : x[0] === 'cohorts' ? c || !q : q || !c && x[0] === 'today'); };
+const tTabsOf = D => { const q = (D.me?.subjects || []).length > 0, c = (D.cohorts || []).length > 0; return T_TABS.filter(x => x[0] === 'profile' ? true : x[0] === 'live' || x[0] === 'courses' ? q || c : x[0] === 'cohorts' ? c || !q : q || !c && x[0] === 'today'); };
 function viewTeacher(D, quiet){
   { const TT = tTabsOf(D); if(!TT.some(x => x[0] === tTab)) tTab = TT[0][0]; }
   if(tTab !== 'today'){ if(quiet) return; const t = teacherDashboard(D, D.me), reload = async () => viewTeacher(await Store.portalData('teacher'));
     $('#app').innerHTML = `<div class="wrap"><section class="hero portal-hero rv"><div><span class="hero-pill">${ic('book')}${TITLES.teacher}</span><h1>${esc(t.teacher.name)}</h1><p>قسم ${esc(t.teacher.section)} · ${esc(t.teacher.subjects.join('، '))}</p></div></section>
       ${tabBar(tTabsOf(D), tTab, 'data-tt', { msg:(D.messages || []).filter(m => m.from === 'student' && !m.read_at).length })}<div id="tBody"></div></div>`;
-    const v = ({ live:teacherLive, cohorts:teacherCohorts, hw:teacherHomework, bank:teacherBank, msg:teacherMessages, rate:teacherRatings, groups:teacherGroups, people:teacherPeople, profile:teacherProfile })[tTab](D, reload, k => { tTab = k; viewTeacher(D); }); $('#tBody').innerHTML = v.html; v.bind();
+    const v = ({ courses:teacherCourses_, live:teacherLive, cohorts:teacherCohorts, hw:teacherHomework, bank:teacherBank, msg:teacherMessages, rate:teacherRatings, groups:teacherGroups, people:teacherPeople, profile:teacherProfile })[tTab](D, reload, k => { tTab = k; viewTeacher(D); }); $('#tBody').innerHTML = v.html; v.bind();
     $$('[data-tt]').forEach(b => b.onclick = () => { tTab = b.dataset.tt; viewTeacher(D); }); return; }
   const t = teacherDashboard(D, D.me), n = riyadhNow();
   const PH = { none:'لا توجد جلسة اليوم', before:'الجلسة لم تبدأ', live:'الجلسة جارية', after:'انتهت جلسة اليوم' };

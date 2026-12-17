@@ -340,7 +340,7 @@ export async function openRoom(store, lecture, role, { onClose } = {}){
 }
 
 /* ======================= مكتبة التسجيلات: تشغيل الأجزاء متتابعة ======================= */
-export async function playParts(store, el, parts){
+export async function playParts(store, el, parts, opts = {}){
   const paths = parts.map(p => p.path); let urls = {};
   try { urls = await store.liveSignedUrls(paths); } catch(e){ el.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
   const list = parts.filter(p => urls[p.path]);
@@ -352,6 +352,19 @@ export async function playParts(store, el, parts){
   v.addEventListener('ended', () => { if(i + 1 < list.length){ go(i + 1); v.play().catch(() => {}); } });
   $$('[data-part]', el).forEach(b => b.onclick = () => { go(+b.dataset.part); v.play().catch(() => {}); });
   go(0);
+  if(typeof opts.report === 'function') trackWatch(v, el, opts.report, opts.start || 0);
+}
+/* مشاهدة التسجيل (الخطوة CT): يُعدّ الوقت المشاهَد فعلًا (التشغيل بسرعة عادية، لا القفز)، ويُرسل كل 30ث وعند الإيقاف والإغلاق */
+function trackWatch(v, el, report, start){
+  let watched = +start || 0, last = null, sent = watched, busy = true;
+  Promise.resolve(report(0)).then(r => { if(r && r.seconds > watched){ watched += r.seconds; sent = r.seconds; } }).catch(() => {}).finally(() => { busy = false; });   // يُستأنف من المحفوظ
+  const flush = () => { if(busy || watched - sent < 5) return; busy = true; const s = Math.round(watched);
+    Promise.resolve(report(s)).then(r => { sent = s; if(r && r.seconds > watched) watched = r.seconds; }).catch(() => {}).finally(() => { busy = false; }); };
+  v.addEventListener('timeupdate', () => { const t = v.currentTime; if(last !== null && !v.paused && !v.seeking){ const d = t - last; if(d > 0 && d <= 2.5) watched += d / Math.max(1, v.playbackRate || 1); } last = t; if(watched - sent >= 30) flush(); });
+  ['seeking', 'emptied'].forEach(e => v.addEventListener(e, () => { last = null; }));
+  ['pause', 'ended'].forEach(e => v.addEventListener(e, () => { last = null; flush(); }));
+  const vis = () => { if(document.visibilityState === 'hidden') flush(); }; document.addEventListener('visibilitychange', vis);
+  const mo = new MutationObserver(() => { if(!el.contains(v)){ flush(); document.removeEventListener('visibilitychange', vis); mo.disconnect(); } }); mo.observe(el, { childList:true });
 }
 
 /* مدة التسجيل */
