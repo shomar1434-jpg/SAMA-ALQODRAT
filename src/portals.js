@@ -30,6 +30,7 @@ import { ordersCardHtml, bindOrdersCard } from './order_panel.js';
 import { planOfOrder } from './order_logic.js';
 import { teacherLive, studentLive } from './studio_views.js';
 import { studentCourses, teacherCourses_, guardianCoursesCard } from './course_views.js';
+import { ratingCardHtml, bindRatingCard } from './rating_views.js';
 import { liveBannerHtml, liveBannerChime, openRoom } from './live_room.js';
 import { lectureState } from './studio_logic.js';
 import { teacherGroups, teacherProfile, teacherPeople, daySummaryHtml, trainersCardHtml, printDaySheet } from './trainer_views.js';
@@ -367,7 +368,7 @@ function viewStudent(D){
   if(sTab === 'dash' && it && sDetail) $('#sBody').innerHTML = itemTabs(U, sIdx) + (sDetail === 'att' ? attDetailHtml(it) : timeDetailHtml(it));
   else if(sTab === 'dash') $('#sBody').innerHTML = !u ? emptyBox('لا توجد اشتراكات أو برامج') : itemTabs(U, sIdx) + (it ? studentPanelHtml(it, true) + studentDetailHtml(it, pr.notifications) + `<a class="card pad tg-card rv" href="${CENTER.telegram}" target="_blank" rel="noopener">${ic('book')}<span><b>قناة المركز على تيليجرام</b><small>مواد علمية خاصة بالقدرات ينشرها المركز لمشتركي الباقات</small></span>${ic('next')}</a>` : programPanelHtml(px, D.settings?.cert_threshold ?? 75)) + helpHtml();
   if(sTab === 'dash' && it && sDetail){ /* تفاصيل البطاقة مرسومة أعلاه */ }
-  else if(sTab === 'dash'){ const mo = (D.orders || []).filter(o => o.trainee_id === pr.trainee.id); $('#sBody').insertAdjacentHTML('beforeend', ordersCardHtml(mo, pr.trainee.first_name, o => planOfOrder(D, o)) + trainersCardHtml(D, pr.trainee.id)); bindOrdersCard($('#sBody'), mo, reload); }
+  else if(sTab === 'dash'){ const mo = (D.orders || []).filter(o => o.trainee_id === pr.trainee.id); $('#sBody').insertAdjacentHTML('beforeend', ratingCardHtml(D, pr.trainee.id) + ordersCardHtml(mo, pr.trainee.first_name, o => planOfOrder(D, o)) + trainersCardHtml(D, pr.trainee.id)); bindRatingCard($('#sBody'), reload); bindOrdersCard($('#sBody'), mo, reload); }
   else if(sTab === 'live'){ const v = studentLive(D); $('#sBody').innerHTML = v.html; v.bind(() => viewStudent(D), reload); }
   else { const v = ({ courses:() => studentCourses(D, tr, reload, k => { sTab = k; viewStudent(D); scrollTo(0, 0); }), hw:() => studentHomework(D, tr, reload), level:() => studentLevel(D, tr, it, reload), msg:() => studentMessages(D, tr, reload), rate:() => studentRating(D, tr, reload) })[sTab](); $('#sBody').innerHTML = v.html; v.bind(); }
   $$('[data-st]').forEach(b => b.onclick = () => { sTab = b.dataset.st; sDetail = null; viewStudent(D); });

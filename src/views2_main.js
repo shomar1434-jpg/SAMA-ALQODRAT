@@ -17,6 +17,7 @@ import { planOpen, sessionOn, SECTIONS, subStatus, DURATION_TXT, planTotal } fro
 import { placeRing, copyFeedback } from './moments.js';
 import { ageOn, isMinor, isChild, MIN_AGE, isKidsProgram, CONSENT_TEXT } from './identity_logic.js';
 import { NATIONALITIES, NAT_MAX } from './xapi_logic.js';
+import { viewCertPage } from './cert_public.js';
 import { waLink, WA_LOGO, viewContact, viewManarGuide } from './landing.js';
 import { orderPanelHtml, bindOrderPanel } from './order_panel.js';
 import { viewPolicies, viewPolicy, bindPolicyConsent } from './policy_views.js';
@@ -86,12 +87,13 @@ async function renderRoute(){
   if(PAGE==='public' && adminRoute){ location.replace(adminBase()+'#'+h); return; }
   if(PAGE==='admin' && h && !adminRoute){ location.replace(publicBase()+'#'+h); return; }
   if(PAGE==='admin' && !h) h='admin';
-  const navKey = h.startsWith('admin')||h==='display'||h.startsWith('qr-') ? 'admin' : h==='checkin' ? 'checkin' : h==='me' ? 'me' : h==='portals' ? 'portals' : ['contact','manar-guide'].includes(h) ? '' : (!h||h==='home'||h==='policies'||h.startsWith('policy-')) ? 'home' : 'register';
+  const navKey = h.startsWith('admin')||h==='display'||h.startsWith('qr-') ? 'admin' : h==='checkin' ? 'checkin' : h==='me' ? 'me' : h==='portals' ? 'portals' : (['contact','manar-guide'].includes(h)||h.startsWith('cert-')) ? '' : (!h||h==='home'||h==='policies'||h.startsWith('policy-')) ? 'home' : 'register';
   $$('#nav a').forEach(a=>a.classList.toggle('on', a.dataset.r===navKey));
   syncDb();
   window.scrollTo(0,0);
   /* صفحة التحقق العامة أُلغيت (البند 8): المسارات القديمة تُحال إلى الرئيسية دون عرض أي بيانات إفادة */
   if(h==='verify' || /^v-/.test(h)){ history.replaceState(null,'','#home'); return viewHome(); }
+  if(h.startsWith('cert-')) return viewCertPage(h.slice(5));   // الخطوة CX: إفادة البرنامج المرخّص برمزها العام
   if(h==='manar-guide') return viewManarGuide();
   if(h==='me'){ history.replaceState(null,'','#portals'); return viewPortals(); }   // «حضوري» انتقلت إلى بوابة المتدرب
   if(h.startsWith('plan-')) return viewPlanPage(h.slice(5));

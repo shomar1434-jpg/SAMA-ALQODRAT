@@ -21,6 +21,7 @@ import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlock
 import { checkRole, auditFilter, auditRedact } from './admin_logic.js';
 import { checkBirthGuardian, isKidsProgram, selfLinkLogic, LINK_FAIL, LINK_LOCKED, checkMinorConsent } from './identity_logic.js';
 import { checkElearning, isElearningTarget, xapiOutboxLocal, NAT_MAX } from './xapi_logic.js';
+import { ratingDue, checkRating } from './rating_logic.js';
 import { weeklyNotes } from './weekly_logic.js';
 import { lectureTrainees, liveStartNotes, cleanChat, REACTIONS, clampPip, firstName, canStart, STUDENT_KINDS, EVENTS_PER_MIN } from './live_logic.js';
 import { courseTitle, traineeCourses, teacherCourses, teacherOwns, courseTraineeIds, courseTeacherIds, checkUnit, checkItem, checkTopic, checkReply, unitVisible, unitNotes, firstName as cFirst, MOD_ACTIONS, POSTS_PER_MIN, TOPICS_PER_DAY } from './course_logic.js';
@@ -116,11 +117,13 @@ export function levelMessage(level, s, st, extra={}){
   return fillMsg(C[key], { 'النسبة':fmtNum(rate), 'الحد':fmtNum(C.cert_threshold), 'المتتالي':fmtNum(s.consec), 'المطلوب':fmtNum(s.needed), 'المتبقي':fmtNum(s.remaining), 'الغياب':fmtNum(s.absent), ...extra });
 }
 export const maskName = n => { const p=String(n||'').trim().split(/\s+/); return p.length<=2 ? p.join(' ') : `${p[0]} ${'•'.repeat(3)} ${p[p.length-1]}`; };
+/* رمز الإفادة العام (40 حرفًا عشوائيًا) للبرنامج المرخّص إلكترونيًا ↔ cert_public_token */
+export const certToken = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => b.toString(16).padStart(2, '0')).join('');
 export function issueCertificatesLocal(D, c){
   D.certificates = D.certificates || []; const p=D.programs.find(x=>x.id===c.program_id); const thr=D.settings.cert_threshold ?? 75; let k=0;
   const seq0 = D.certificates.filter(x=>x.cohort_id===c.id).length;
   enrollsOf(D,c.id).forEach(e=>{ if(D.certificates.some(x=>x.enrollment_id===e.id)) return; const s=enrollmentStats(D,e,c); if(s.finalRate<thr) return;
-    k++; D.certificates.push({id:uid(), serial:`SQ-${p?.accreditation_no||progCode(p).slice(1)}-${c.number}-${String(seq0+k).padStart(3,'0')}`, enrollment_id:e.id, cohort_id:c.id, program_id:c.program_id, trainee_id:e.trainee_id, rate:s.finalRate, issued_at:new Date().toISOString(), revoked:false}); });
+    k++; D.certificates.push({id:uid(), serial:`SQ-${p?.accreditation_no||progCode(p).slice(1)}-${c.number}-${String(seq0+k).padStart(3,'0')}`, enrollment_id:e.id, cohort_id:c.id, program_id:c.program_id, trainee_id:e.trainee_id, rate:s.finalRate, issued_at:new Date().toISOString(), revoked:false, public_token:p?.elearning_licensed?certToken():null}); });
   return k;
 }
 export function certPublic(D, cert){
@@ -781,7 +784,19 @@ export const LocalStore = {
   async portalCheckin(traineeId, code, opts={}){ const se=await this.portalSession('student'); if(!se) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا');
     const t=this.data.trainees.find(x=>x.id===traineeId && normPhone(x.phone)===normPhone(se.phone)); if(!t) throw new Error('غير مصرح');
     return this.checkin(t.national_id, code, null, {device:opts.device||'portal', choice:opts.choice}); },
-  async portalData(role){ const s=await this.portalSession(role); if(!s) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا'); this.ensureLectures(); this.autoArchive(); this.runReminders(); this.finalizeExpiredQuizzes(); const out=JSON.parse(JSON.stringify(scopeData(this.data, role, s.phone))); out.bank_assets=this.data.settings?.bank_assets||''; if(out) out.q_meta=qMetaOf(this.data, out); return this._courseScope(this._studioScope(out, role, s.phone), role, s.phone); },
+  async portalData(role){ const s=await this.portalSession(role); if(!s) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا'); this.ensureLectures(); this.autoArchive(); this.runReminders(); this.finalizeExpiredQuizzes(); const out=JSON.parse(JSON.stringify(scopeData(this.data, role, s.phone))); out.bank_assets=this.data.settings?.bank_assets||''; if(out) out.q_meta=qMetaOf(this.data, out); return this._ratingScope(this._courseScope(this._studioScope(out, role, s.phone), role, s.phone), role); },
+  _ratingScope(out, role){ if(!out||role!=='student') return out; const D=this.data, today=riyadhNow().date, ids=(out.trainees||[]).map(t=>t.id);
+    out.rating_due=ids.flatMap(id=>ratingDue(D, id, today)); out.program_ratings=(D.program_ratings||[]).filter(r=>ids.includes(r.trainee_id)).map(r=>({...r})); return out; },
+  /* تقييم البرنامج ↔ student_rate_program */
+  async rateProgram(f){ this.load(); const ses=await this.portalSession('student'); if(!ses) throw new Error('غير مصرح'); const D=this.data, t=D.trainees.find(x=>x.id===f.trainee_id&&normPhone(x.phone)===ses.phone); if(!t) throw new Error('غير مصرح');
+    const x=checkRating(f); if(!ratingDue(D, t.id, riyadhNow().date).some(d=>d.ref_kind===f.ref_kind&&d.ref_id===f.ref_id)) throw new Error('التقييم متاح بعد إتمام البرنامج أو انتهاء الباقة، ومرة واحدة');
+    D.program_ratings=D.program_ratings||[]; const r={id:uid(), trainee_id:t.id, ref_kind:f.ref_kind, ref_id:f.ref_id, ...x, created_at:new Date().toISOString()}; D.program_ratings.push(r); this.save(); return {ok:true, id:r.id}; },
+  async adminProgramRatings(){ if(!await this.isAdmin().catch(()=>false)) throw new Error('غير مصرح'); const D=this.data;
+    return (D.program_ratings||[]).map(r=>({id:r.id, ref_kind:r.ref_kind, ref_id:r.ref_id, stars:r.stars, review:r.review, created_at:r.created_at, trainee:D.trainees.find(t=>t.id===r.trainee_id)?.full_name||'',
+      name:(r.ref_kind==='program'?D.programs:D.plans||[]).find(p=>p.id===r.ref_id)?.name||''})).sort((a,b)=>b.created_at.localeCompare(a.created_at)); },
+  /* صفحة الإفادة العامة للمرخّص ↔ public_certificate */
+  async publicCertificate(token){ const D=this.load()||this.data, ce=String(token||'').length===40&&(D.certificates||[]).find(x=>x.public_token===token&&!x.revoked); const p=ce&&D.programs.find(x=>x.id===ce.program_id); if(!ce||!p?.elearning_licensed) return null;
+    const c=D.cohorts.find(x=>x.id===ce.cohort_id), t=D.trainees.find(x=>x.id===ce.trainee_id); return {serial:ce.serial, issued_at:ce.issued_at, rate:ce.rate, name_masked:maskName(t?.full_name), program:p.name, hours:p.hours, accreditation_no:p.accreditation_no, start_date:c?.start_date, end_date:c?.end_date}; },
   /* الخطوة BC: قاعة Zoom والجدول للمدرب، ومعرّف القناة للمتدرب وولي الأمر بلا قاعات Zoom ↔ portal_data */
   _studioScope(out, role, phone){ const D=this.data;
     if(role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===normPhone(phone)); out.zoom_url=me?.zoom_url||''; out.slots=(D.lecture_slots||[]).filter(x=>x.teacher_id===me?.id&&x.active!==false);
@@ -846,6 +861,7 @@ export const LocalStore = {
   /* الربط مع FutureX (الخطوة CQ) ↔ admin_set_nationality و admin_xapi_outbox */
   async setNationality(id, v){ const t=this.data.trainees.find(x=>x.id===id); if(!t) throw new Error('المتدرب غير موجود'); const n=String(v||'').trim(); if(n.length>NAT_MAX) throw new Error('الجنسية غير صحيحة'); t.nationality=n||null; this.audit('trainees.update', id, {after:{nationality:t.nationality}}); this.save(); return {ok:true}; },
   async xapiOutbox(limit=300){ return xapiOutboxLocal(this.data, limit); },
+  async xapiSend(){ throw new Error('الإرسال من الخادم فقط (النسخة السحابية)'); },
   /* صفحات المقررات (الخطوة CW) ↔ portal_data / teacher_save_unit / … / forum_post */
   _courseScope(out, role, phone){ if(!out) return out; const D=this.data, today=riyadhNow().date, U=D.course_units||[], I=D.course_items||[];
     if(role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===normPhone(phone)), keys=teacherCourses(D, me), units=U.filter(u=>keys.includes(u.course_key)), uids=new Set(units.map(u=>u.id)), items=I.filter(i=>uids.has(i.unit_id)), iids=new Set(items.map(i=>i.id)), tps=(D.forum_topics||[]).filter(t=>keys.includes(t.course_key));
@@ -1531,6 +1547,9 @@ export const CloudStore = {
   async forumReport(kind, id, reason=''){ return this._e(await this.sb.rpc('forum_report',{p_kind:kind, p_id:id, p_reason:reason||''})); },
   async adminCourseOverview(){ return this._e(await this.sb.rpc('admin_course_overview')); },
   async adminForumReport(id, action){ return this._e(await this.sb.rpc('admin_forum_report',{p_id:id, p_action:action})); },
+  async rateProgram(f){ return this._e(await this.sb.rpc('student_rate_program',{p:{trainee_id:f.trainee_id, ref_kind:f.ref_kind, ref_id:f.ref_id, stars:Number(f.stars), review:String(f.review||'')}})); },
+  async adminProgramRatings(){ return this._e(await this.sb.rpc('admin_program_ratings'))||[]; },
+  async publicCertificate(token){ return this._e(await this.sb.rpc('public_certificate',{p_token:String(token||'')})); },
   async liveSend(id, kind, data={}){ return this._e(await this.sb.rpc('live_send',{p_id:id, p_kind:kind, p_data:data})); },
   async teacherLive(id, action, data={}){ return this._e(await this.sb.rpc('teacher_live',{p_id:id, p_action:action, p_data:data})); },
   async liveEventsSince(id, after){ return this._e(await this.sb.rpc('live_events_since',{p_id:id, p_after:after||0}))||[]; },
@@ -1574,6 +1593,7 @@ export const CloudStore = {
     if('email' in t){ const id=t.id || r?.[0]?.id; if(id) this._e(await this.sb.rpc('admin_set_teacher_email',{p_id:id, p_email:String(t.email||'').trim()})); } },
   async setNationality(id, v){ return this._e(await this.sb.rpc('admin_set_nationality',{p_id:id, p_value:String(v||'').trim()})); },
   async xapiOutbox(limit=300){ return this._e(await this.sb.rpc('admin_xapi_outbox',{p_limit:limit})); },
+  async xapiSend(){ const {data, error}=await this.sb.functions.invoke('xapi-send',{body:{action:'send'}}); if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّر الإرسال'); } return data; },
   async orderReportTransfer(f){ return this._e(await this.sb.rpc('order_report_transfer',{p:f})); },
   async reviewOrder(id, decision, reason, expected_version){ return this._e(await this.sb.rpc('admin_review_order',{p_id:id, p_decision:decision, p_reason:reason||'', p_version:expected_version??null})); },
   async confirmOrderPayment(id, amount, confirmed=true, reason='', method='transfer'){ return this._e(await this.sb.rpc('admin_confirm_payment',{p_id:id, p_amount:+amount||0, p_confirmed:confirmed, p_reason:reason||'', p_method:method})); },

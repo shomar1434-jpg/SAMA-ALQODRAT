@@ -72,8 +72,8 @@ begin
     assert (r->'lecture'->>'rec_total')::int = 1200 and (select (x->>'watched')::int = 1200 from jsonb_array_elements(r->'rows') x where x->>'trainee_id' = v_t1::text), 'الكشف بما شوهد';
     r := admin_xapi_outbox(50);
     assert (select (x->'lecture'->>'seconds')::int = 1200 and (x->'lecture'->>'total')::int = 1200 from jsonb_array_elements(r->'rows') x where x->>'verb' = 'watched'), 'سياق watched';
-    assert (select (x->'result'->>'score')::numeric = 9 and x->'result'->>'title' = 'اختبار الوحدة' and x->'object'->'instructor'->>'name' = 'مدرب الأحداث'
-              from jsonb_array_elements(r->'rows') x where x->>'verb' = 'attempted'), 'سياق attempted بالنتيجة والمدرب';
+    assert (select (x->'result'->>'score')::numeric = 8 and x->'result'->>'title' = 'اختبار الوحدة' and x->'object'->'instructor'->>'name' = 'مدرب الأحداث'
+              from jsonb_array_elements(r->'rows') x where x->>'verb' = 'attempted'), 'سياق attempted بدرجة المحاولة وقت التصحيح والمدرب';
     assert (select (x->'completion'->>'rate')::int = 80 from jsonb_array_elements(r->'rows') x where x->>'verb' = 'completed'), 'سياق completed';
     perform set_config('app.uid', '', true);
 
