@@ -5,6 +5,7 @@
    - buildRegistered: يبني عبارة «registered» وفق دليل ملف NELC، ويعيد ما ينقصها (issues) قبل أي إرسال.
    لا إرسال هنا: الإرسال من الخادم فقط في خطوة لاحقة، بعد أن يمنح المركز الوطني بيانات الربط.
    ===================================================================== */
+import { courseTitle, isCohortKey, keyCohort, keyParts, courseTeacherIds } from './course_logic.js';
 import { attendedSeconds, creditNeeded, liveMinPct, watchNeed } from './live_attendance.js';
 export const FX_MODES = { preview:'معاينة (لا إرسال)', sandbox:'بيئة الاختبار', production:'الإنتاج' };
 export const FX_STATUS = { preview:'معاينة', pending:'بانتظار الإرسال', sent:'أُرسلت', failed:'فشلت', skipped:'متجاوزة' };
@@ -92,6 +93,22 @@ export function xapiOutboxLocal(D, limit = 300){
     rows.push({ id:'xc-' + ce.id, verb:'completed', status:st, attempts:0, last_error:null, occurred_at:ce.issued_at, created_at:ce.issued_at, sent_at:null, ref_kind:'program', trainee:person(t),
       object:{ id:p.id, code:p.code || ('p' + (p.accreditation_no || p.id)), name:p.name, description:p.description || '', hours:p.hours ?? null, instructor:{ name:te?.full_name || c?.trainer || '', email:te ? contact(te.id) : '' } },
       completion:{ rate:ce.rate, serial:ce.serial, issued_at:ce.issued_at } }); });
+  /* experienced ↔ student_content_done، وcommented ↔ forum_post (مشاركات المتدرب): للمرخّص إلكترونيًا (xapi_course_ref) */
+  const courseRef = (key, tid) => { const te = teacherOf(courseTeacherIds(D, key)[0]), ins = { name:te?.full_name || '', email:te ? contact(te.id) : '' };
+    if(isCohortKey(key)){ const c = (D.cohorts || []).find(x => x.id === keyCohort(key)), p = c && (D.programs || []).find(x => x.id === c.program_id);
+      if(!p?.elearning_licensed || !(D.enrollments || []).some(e => e.cohort_id === c.id && e.trainee_id === tid && e.status !== 'ملغى')) return null;
+      return { ref_kind:'program', object:{ id:p.id, code:p.code || ('p' + (p.accreditation_no || p.id)), name:p.name, description:p.description || '', hours:p.hours ?? null, instructor:ins } }; }
+    const { section, subject } = keyParts(key), sub = (D.subscriptions || []).find(x => x.trainee_id === tid && ['pending', 'active'].includes(x.status) && x.section === section && (x.subjects || []).includes(subject) && (D.plans || []).find(y => y.id === x.plan_id)?.elearning_licensed);
+    const p = sub && (D.plans || []).find(y => y.id === sub.plan_id);
+    return p ? { ref_kind:'plan', object:{ id:p.id, code:p.id, name:p.name, description:p.summary || '', hours:p.hours ?? null, instructor:ins } } : null; };
+  (D.content_progress || []).forEach(cp => { const it = (D.course_items || []).find(i => i.id === cp.item_id), u = it && (D.course_units || []).find(x => x.id === it.unit_id), t = tOf(cp.trainee_id);
+    if(!u || !t || t.is_test) return; const ctx = courseRef(u.course_key, t.id); if(!ctx) return;
+    rows.push({ id:'xe-' + it.id + '-' + t.id, verb:'experienced', status:st, attempts:0, last_error:null, occurred_at:cp.done_at, created_at:cp.done_at, sent_at:null, trainee:person(t), ...ctx,
+      item:{ id:it.id, kind:it.kind, title:it.title, unit:u.title } }); });
+  [...(D.forum_topics || []).map(x => ({ x, topic:x, reply:false })), ...(D.forum_posts || []).map(x => ({ x, topic:(D.forum_topics || []).find(t => t.id === x.topic_id), reply:true }))].forEach(({ x, topic, reply }) => {
+    const t = x.trainee_id && tOf(x.trainee_id); if(!topic || !t || t.is_test || x.author_kind !== 'student') return; const ctx = courseRef(topic.course_key, t.id); if(!ctx) return;
+    rows.push({ id:'xm-' + x.id, verb:'commented', status:st, attempts:0, last_error:null, occurred_at:x.created_at, created_at:x.created_at, sent_at:null, trainee:person(t), ...ctx,
+      post:{ id:x.id, topic_id:topic.id, title:topic.title, reply, course:courseTitle(D, topic.course_key) } }); });
   rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return { futurex:fx, lms_url:fx.lms_url || s.checkin_url || '', rows:rows.slice(0, Math.max(1, Math.min(limit, 2000))) };
 }
@@ -118,7 +135,8 @@ export function buildAttended(row, cfg = {}){
 /* معرّفات الأفعال (تُطابَق مع دليل NELC عند منح بيانات الربط) */
 export const VERB_IRI = {
   registered:'http://adlnet.gov/expapi/verbs/registered', attended:'http://adlnet.gov/expapi/verbs/attended',
-  watched:'https://w3id.org/xapi/acrossx/verbs/watched', attempted:'http://adlnet.gov/expapi/verbs/attempted', completed:'http://adlnet.gov/expapi/verbs/completed' };
+  watched:'https://w3id.org/xapi/acrossx/verbs/watched', attempted:'http://adlnet.gov/expapi/verbs/attempted', completed:'http://adlnet.gov/expapi/verbs/completed',
+  experienced:'http://adlnet.gov/expapi/verbs/experienced', commented:'http://adlnet.gov/expapi/verbs/commented' };
 const verbOf = v => ({ id:VERB_IRI[v], display:{ 'en-US':v } });
 const parentOf = (base, pid) => ({ ...base.context, contextActivities:{ parent:[{ id:pid, objectType:'Activity', definition:{ type:'https://w3id.org/xapi/cmi5/activitytype/course' } }] } });
 /* مشاهدة تسجيل محاضرة ↔ watched: الفيديو تحت البرنامج، والمدة المشاهَدة ونسبتها */
@@ -146,7 +164,25 @@ export function buildCompleted(row, cfg = {}){
   const { statement:base, issues } = buildRegistered(row, cfg), c = row.completion || {};
   return { issues, statement:{ ...base, verb:verbOf('completed'), result:{ completion:true, success:true, score:{ scaled:Math.round(+c.rate || 0) / 100 } } } };
 }
-const BUILDERS = { attended:buildAttended, watched:buildWatched, attempted:buildAttempted, completed:buildCompleted };
+/* إتمام عنصر محتوى ↔ experienced: العنصر تحت البرنامج أو الباقة */
+const ITEM_TYPE = { text:'http://adlnet.gov/expapi/activities/lesson', file:'http://adlnet.gov/expapi/activities/file', video:'https://w3id.org/xapi/video/activity-type/video',
+  link:'http://adlnet.gov/expapi/activities/link', assignment:'http://adlnet.gov/expapi/activities/assessment', lecture:'https://w3id.org/xapi/video/activity-type/video' };
+export function buildExperienced(row, cfg = {}){
+  const { statement:base, issues } = buildRegistered(row, cfg), it = row.item || {}, pid = base.object.id;
+  if(!it.id) issues.push('العنصر غير معروف');
+  return { issues, statement:{ ...base, verb:verbOf('experienced'),
+    object:{ objectType:'Activity', id:pid ? `${pid}/content/${it.id}` : '', definition:{ type:ITEM_TYPE[it.kind] || ITEM_TYPE.text, name:{ 'ar-SA':it.title || '' } } },
+    result:{ completion:true }, context:parentOf(base, pid) } };
+}
+/* مشاركة في نقاش المقرر ↔ commented: الموضوع تحت البرنامج أو الباقة */
+export function buildCommented(row, cfg = {}){
+  const { statement:base, issues } = buildRegistered(row, cfg), p = row.post || {}, pid = base.object.id;
+  if(!p.topic_id) issues.push('الموضوع غير معروف');
+  return { issues, statement:{ ...base, verb:verbOf('commented'),
+    object:{ objectType:'Activity', id:pid ? `${pid}/discussion/${p.topic_id}` : '', definition:{ type:'http://id.tincanapi.com/activitytype/discussion', name:{ 'ar-SA':p.title || '' } } },
+    context:parentOf(base, pid) } };
+}
+const BUILDERS = { attended:buildAttended, watched:buildWatched, attempted:buildAttempted, completed:buildCompleted, experienced:buildExperienced, commented:buildCommented };
 export const buildStatement = (row, cfg = {}) => (BUILDERS[row.verb] || buildRegistered)(row, cfg);
 export function buildRegistered(row, cfg = {}){
   const fx = cfg.futurex || {}, base = lmsBase(cfg.lms_url), t = row.trainee || {}, o = row.object || {}, ins = o.instructor;
