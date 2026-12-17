@@ -1887,3 +1887,52 @@ body.lr-lock{overflow:hidden}
 .dc-res li.ok{color:#86efac}.dc-res li.warn{color:#fcd34d}
 @media (max-width:760px){.dc-body{flex-direction:column}.dc-side{width:100%}}
 @media (prefers-reduced-motion:reduce){.dc-meter span{transition:none}}
+
+/* صفحات المقررات (الخطوة CW) */
+.crs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.crs-card{display:flex;flex-direction:column;gap:8px;text-align:start;cursor:pointer;border:1px solid var(--border);font:inherit;color:inherit;transition:transform 150ms var(--ease),box-shadow 250ms}
+.crs-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md,0 6px 18px rgba(0,0,0,.08))}
+.crs-card b{font-weight:600;font-size:16px}
+.crs-ci{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--brand-tint,var(--surface-sunken));color:var(--brand)}
+.crs-head{margin-bottom:12px}.crs-head h2{margin:6px 0 8px;font-size:20px}
+.crs-prog{display:flex;flex-direction:column;gap:6px}
+.crs-seg{margin-top:4px}
+.crs-keys{margin-bottom:12px;flex-wrap:wrap}
+.crs-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.crs-bar .hint{flex:1 1 220px}
+.crs-unit{margin-bottom:12px;padding:6px 14px 10px}
+.crs-uh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:48px}
+.crs-ut{flex:1 1 200px;display:flex;align-items:center;gap:8px;background:none;border:0;font:inherit;color:inherit;cursor:pointer;text-align:start;min-height:44px;padding:0}
+.crs-ut b{font-weight:600;font-size:16px}
+.crs-um{display:flex;gap:6px;align-items:center}
+.crs-act{display:inline-flex;gap:4px;flex-wrap:wrap}
+.crs-items{border-top:1px solid var(--border);padding-top:6px}
+.crs-item{border-bottom:1px dashed var(--border);padding:4px 0}
+.crs-item:last-of-type{border-bottom:0}
+.crs-item.done .crs-ic{background:var(--ok-tint,#e6f4ee);color:var(--ok,#1f8a5b)}
+.crs-ih{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.crs-it{flex:1 1 200px;display:flex;align-items:center;gap:10px;background:none;border:0;font:inherit;color:inherit;cursor:pointer;text-align:start;min-height:44px;padding:4px 0}
+.crs-it span:last-child{display:flex;flex-direction:column}.crs-it small{color:var(--ink-soft,var(--muted));font-size:12px}
+.crs-ic{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;background:var(--surface-sunken);color:var(--brand)}
+.crs-ib{padding:6px 44px 12px 0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.crs-text{line-height:1.9;white-space:normal;overflow-wrap:anywhere;max-width:72ch}
+.crs-desc{margin:0;line-height:1.8;color:var(--ink-soft,inherit)}
+.crs-video{width:100%;max-width:720px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+.crs-video iframe,.crs-video video{width:100%;height:100%;border:0;display:block}
+.crs-disc{font-size:13px}
+.crs-add{margin-top:8px}
+.crs-topics{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.crs-tl{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:start;background:var(--surface-card);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font:inherit;color:inherit;cursor:pointer;min-height:48px}
+.crs-tl:hover{border-color:var(--brand)}
+.crs-tl span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}.crs-tl b{font-weight:500;overflow-wrap:anywhere}.crs-tl small{color:var(--ink-soft,var(--muted));font-size:12px}
+.crs-tn{display:flex;gap:4px;flex:0 0 auto}
+.crs-post{border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin-top:8px;background:var(--surface-card)}
+.crs-post p{margin:4px 0;line-height:1.9;overflow-wrap:anywhere}
+.crs-post.first{background:var(--surface-sunken)}
+.crs-post.accepted{border-color:var(--ok,#1f8a5b);box-shadow:inset 3px 0 0 var(--ok,#1f8a5b)}
+.crs-post.hid{opacity:.6}
+.crs-ph{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crs-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.crs-gl{display:grid;grid-template-columns:minmax(0,1fr) 120px 48px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--border)}
+.crs-gl:last-of-type{border-bottom:0}
+@media (max-width:520px){.crs-ib{padding-inline-start:0}.crs-gl{grid-template-columns:minmax(0,1fr) 70px 44px}}

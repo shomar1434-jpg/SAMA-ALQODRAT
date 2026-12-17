@@ -23,6 +23,7 @@ import { checkBirthGuardian, isKidsProgram, selfLinkLogic, LINK_FAIL, LINK_LOCKE
 import { checkElearning, isElearningTarget, xapiOutboxLocal, NAT_MAX } from './xapi_logic.js';
 import { weeklyNotes } from './weekly_logic.js';
 import { lectureTrainees, liveStartNotes, cleanChat, REACTIONS, clampPip, firstName, canStart, STUDENT_KINDS, EVENTS_PER_MIN } from './live_logic.js';
+import { courseTitle, traineeCourses, teacherCourses, teacherOwns, courseTraineeIds, courseTeacherIds, checkUnit, checkItem, checkTopic, checkReply, unitVisible, unitNotes, firstName as cFirst, MOD_ACTIONS, POSTS_PER_MIN, TOPICS_PER_DAY } from './course_logic.js';
 import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG } from './break_logic.js';
 import { PL_KINDS, PL_GRACE_SEC, plSet, plMinutes, plAvailable, plBuild, plPublicQ, plGrade, plCheckSettings, plLink, plFresh } from './placement_logic.js';
 import { catOk, simOpen, simExpired, simsToday, SIM_DAILY_MAX, sortSubjects, buildSim, cleanAnswers, CATEGORIES } from './sim_logic.js';
@@ -780,7 +781,7 @@ export const LocalStore = {
   async portalCheckin(traineeId, code, opts={}){ const se=await this.portalSession('student'); if(!se) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا');
     const t=this.data.trainees.find(x=>x.id===traineeId && normPhone(x.phone)===normPhone(se.phone)); if(!t) throw new Error('غير مصرح');
     return this.checkin(t.national_id, code, null, {device:opts.device||'portal', choice:opts.choice}); },
-  async portalData(role){ const s=await this.portalSession(role); if(!s) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا'); this.ensureLectures(); this.autoArchive(); this.runReminders(); this.finalizeExpiredQuizzes(); const out=JSON.parse(JSON.stringify(scopeData(this.data, role, s.phone))); out.bank_assets=this.data.settings?.bank_assets||''; if(out) out.q_meta=qMetaOf(this.data, out); return this._studioScope(out, role, s.phone); },
+  async portalData(role){ const s=await this.portalSession(role); if(!s) throw new Error('انتهت الجلسة، سجّل الدخول مجددًا'); this.ensureLectures(); this.autoArchive(); this.runReminders(); this.finalizeExpiredQuizzes(); const out=JSON.parse(JSON.stringify(scopeData(this.data, role, s.phone))); out.bank_assets=this.data.settings?.bank_assets||''; if(out) out.q_meta=qMetaOf(this.data, out); return this._courseScope(this._studioScope(out, role, s.phone), role, s.phone); },
   /* الخطوة BC: قاعة Zoom والجدول للمدرب، ومعرّف القناة للمتدرب وولي الأمر بلا قاعات Zoom ↔ portal_data */
   _studioScope(out, role, phone){ const D=this.data;
     if(role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===normPhone(phone)); out.zoom_url=me?.zoom_url||''; out.slots=(D.lecture_slots||[]).filter(x=>x.teacher_id===me?.id&&x.active!==false);
@@ -845,6 +846,95 @@ export const LocalStore = {
   /* الربط مع FutureX (الخطوة CQ) ↔ admin_set_nationality و admin_xapi_outbox */
   async setNationality(id, v){ const t=this.data.trainees.find(x=>x.id===id); if(!t) throw new Error('المتدرب غير موجود'); const n=String(v||'').trim(); if(n.length>NAT_MAX) throw new Error('الجنسية غير صحيحة'); t.nationality=n||null; this.audit('trainees.update', id, {after:{nationality:t.nationality}}); this.save(); return {ok:true}; },
   async xapiOutbox(limit=300){ return xapiOutboxLocal(this.data, limit); },
+  /* صفحات المقررات (الخطوة CW) ↔ portal_data / teacher_save_unit / … / forum_post */
+  _courseScope(out, role, phone){ if(!out) return out; const D=this.data, today=riyadhNow().date, U=D.course_units||[], I=D.course_items||[];
+    if(role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===normPhone(phone)), keys=teacherCourses(D, me), units=U.filter(u=>keys.includes(u.course_key)), uids=new Set(units.map(u=>u.id)), items=I.filter(i=>uids.has(i.unit_id)), iids=new Set(items.map(i=>i.id)), tps=(D.forum_topics||[]).filter(t=>keys.includes(t.course_key));
+      return {...out, course_units:units, course_items:items, content_progress:(D.content_progress||[]).filter(p=>iids.has(p.item_id)),
+        forum_topics:tps.map(t=>({...t, mine:t.teacher_id===me?.id})), forum_posts:(D.forum_posts||[]).filter(f=>tps.some(t=>t.id===f.topic_id)).map(f=>({...f, mine:f.teacher_id===me?.id})) }; }
+    const ids=(out.trainees||[]).map(t=>t.id), keys=[...new Set(ids.flatMap(id=>traineeCourses(D, id)))], units=U.filter(u=>keys.includes(u.course_key)&&unitVisible(u, today)), uids=new Set(units.map(u=>u.id));
+    const base={...out, course_units:units.map(({notified_at, created_by, ...u})=>u), course_items:I.filter(i=>uids.has(i.unit_id)).map(({created_by, ...i})=>i), content_progress:(D.content_progress||[]).filter(p=>ids.includes(p.trainee_id))};
+    if(role!=='student') return base;
+    const tps=(D.forum_topics||[]).filter(t=>keys.includes(t.course_key)&&!t.hidden), strip=x=>{ const {trainee_id, teacher_id, hidden, ...y}=x; return {...y, mine:ids.includes(trainee_id)}; };
+    return {...base, forum_topics:tps.map(strip), forum_posts:(D.forum_posts||[]).filter(f=>!f.hidden&&tps.some(t=>t.id===f.topic_id)).map(strip)}; },
+  async _courseTeacher(key){ const me=await this._me(); if(!teacherOwns(this.data, me, key)) throw new Error('المقرر خارج نطاقك'); return me; },
+  async _courseSession(){ const role=/\/teacher\//.test(location.pathname)?'teacher':'student', ses=await this.portalSession(role); if(!ses) throw new Error('انتهت الجلسة'); return ses; },
+  _courseActor(D, key, ses){
+    if(ses.role==='teacher'){ const me=(D.teachers||[]).find(t=>t.active!==false&&normPhone(t.phone)===ses.phone); if(!me||!teacherOwns(D, me, key)) throw new Error('غير مصرح'); return {kind:'teacher', me, name:cFirst(me.full_name)}; }
+    const t=courseTraineeIds(D, key).map(id=>D.trainees.find(x=>x.id===id)).find(x=>x&&normPhone(x.phone)===ses.phone); if(!t) throw new Error('غير مصرح'); return {kind:'student', t, name:cFirst(t.full_name)}; },
+  _pushNotes(list){ const D=this.data; D.notifications=D.notifications||[]; const keys=new Set(D.notifications.map(x=>x.dedupe_key)); list.filter(n=>!keys.has(n.dedupe_key)).forEach(n=>{ keys.add(n.dedupe_key); D.notifications.push({id:uid(), at:new Date().toISOString(), read_at:null, ...n}); }); },
+  _notifyUnit(u){ if(!u.published||u.notified_at||(u.release_on&&u.release_on>riyadhNow().date)) return; this._pushNotes(unitNotes(this.data, u, riyadhNow().date)); u.notified_at=new Date().toISOString(); },
+  async saveUnit(f){ this.load(); const key=f.id?(this.data.course_units||[]).find(u=>u.id===f.id)?.course_key:f.course_key, me=await this._courseTeacher(key), D=this.data; D.course_units=D.course_units||[]; const old=f.id&&D.course_units.find(u=>u.id===f.id), x=checkUnit(f), now=new Date().toISOString();
+    let u; if(old){ Object.assign(old, x, {updated_at:now}); u=old; } else { u={id:uid(), course_key:key, ...x, position:D.course_units.filter(y=>y.course_key===key).reduce((m,y)=>Math.max(m,y.position+1),0), notified_at:null, created_by:me.id, created_at:now, updated_at:now}; D.course_units.push(u); }
+    this._notifyUnit(u); this.audit(old?'course_units.update':'course_units.insert', u.id); this.save(); return {ok:true, id:u.id}; },
+  async deleteUnit(id){ this.load(); const k=(this.data.course_units||[]).find(x=>x.id===id)?.course_key; if(!k) throw new Error('غير مصرح'); await this._courseTeacher(k); const D=this.data;
+    const iids=(D.course_items||[]).filter(i=>i.unit_id===id).map(i=>i.id); if((D.content_progress||[]).some(p=>iids.includes(p.item_id))) throw new Error('أتمّ متدربون عناصر في هذه الوحدة؛ أخفِها (إلغاء النشر) بدل حذفها');
+    D.course_items=(D.course_items||[]).filter(i=>i.unit_id!==id); D.course_units=D.course_units.filter(x=>x.id!==id); this.audit('course_units.delete', id); this.save(); return {ok:true}; },
+  async reorderCourse(kind, ids){ this.load(); const me=await this._me(), D=this.data; if(!['unit','item'].includes(kind)||!(ids||[]).length) throw new Error('غير مصرح');
+    const list=ids.map(id=>(kind==='unit'?D.course_units:D.course_items||[]).find(y=>y.id===id));
+    if(list.some(x=>!x||!teacherOwns(D, me, kind==='unit'?x.course_key:(D.course_units||[]).find(u=>u.id===x.unit_id)?.course_key))) throw new Error('غير مصرح'); list.forEach((x, i)=>x.position=i);
+    this.save(); return {ok:true}; },
+  async saveItem(f){ this.load(); const uid0=f.id?(this.data.course_items||[]).find(i=>i.id===f.id)?.unit_id:f.unit_id, k=(this.data.course_units||[]).find(u=>u.id===uid0)?.course_key; if(!k) throw new Error('المقرر خارج نطاقك');
+    const me=await this._courseTeacher(k), D=this.data; D.course_items=D.course_items||[]; const old=f.id&&D.course_items.find(i=>i.id===f.id), unit=D.course_units.find(u=>u.id===uid0), x=checkItem(f), now=new Date().toISOString();
+    if(x.path && !(D.course_units||[]).some(u=>u.id===x.path.split('/')[0]&&teacherOwns(D, me, u.course_key))) throw new Error('الملف غير صالح');
+    if(x.kind==='assignment'&&!(D.assignments||[]).some(a=>a.id===x.ref_id&&a.teacher_id===me.id)) throw new Error('اختر الواجب');
+    if(x.kind==='lecture'&&!(D.lectures||[]).some(l=>l.id===x.ref_id&&l.teacher_id===me.id)) throw new Error('اختر تسجيل البث');
+    let it; if(old){ Object.assign(old, x, {updated_at:now}); it=old; } else { it={id:uid(), unit_id:unit.id, ...x, position:D.course_items.filter(y=>y.unit_id===unit.id).reduce((m,y)=>Math.max(m,y.position+1),0), created_by:me.id, created_at:now, updated_at:now}; D.course_items.push(it); }
+    this.audit(old?'course_items.update':'course_items.insert', it.id); this.save(); return {ok:true, id:it.id}; },
+  async deleteItem(id){ this.load(); const it0=(this.data.course_items||[]).find(x=>x.id===id), k=it0&&(this.data.course_units||[]).find(x=>x.id===it0.unit_id)?.course_key; if(!k) throw new Error('غير مصرح'); await this._courseTeacher(k); const D=this.data;
+    if((D.content_progress||[]).some(p=>p.item_id===id)) throw new Error('أتمّه متدربون؛ عدّله بدل حذفه');
+    D.course_items=D.course_items.filter(x=>x.id!==id); this.audit('course_items.delete', id); this.save(); return {ok:true}; },
+  async copyCourse(from, to){ this.load(); if(from===to) throw new Error('غير مصرح'); const me=await this._courseTeacher(from); await this._courseTeacher(to); const D=this.data, now=new Date().toISOString();
+    let base=(D.course_units||[]).filter(u=>u.course_key===to).reduce((m,u)=>Math.max(m,u.position+1),0), n=0;
+    (D.course_units||[]).filter(u=>u.course_key===from).sort((a,b)=>a.position-b.position).forEach(u=>{ const nu={id:uid(), course_key:to, title:u.title, position:base+u.position, published:false, release_on:null, notified_at:null, created_by:me.id, created_at:now, updated_at:now}; D.course_units.push(nu); n++;
+      (D.course_items||[]).filter(i=>i.unit_id===u.id&&!(i.kind==='assignment'&&!(D.assignments||[]).some(a=>a.id===i.ref_id&&a.teacher_id===me.id))).forEach(i=>D.course_items.push({...i, id:uid(), unit_id:nu.id, created_by:me.id, created_at:now, updated_at:now})); });
+    this.save(); return {ok:true, units:n}; },
+  async uploadCourseFile(unitId, file, rnd){ this.load(); const u=(this.data.course_units||[]).find(x=>x.id===unitId); if(!u) throw new Error('غير مصرح'); await this._courseTeacher(u.course_key);
+    const path=`${unitId}/${rnd}.${{'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp','audio/mpeg':'mp3','video/mp4':'mp4','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'}[file.type]}`;
+    const url=await new Promise((ok, no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(new Error('تعذّر قراءة الملف')); r.readAsDataURL(file); });
+    const D=this.data; D.course_files=D.course_files||{}; D.course_files[path]=url; this.save(); return {path}; },
+  async courseFileUrl(path){ this.load(); return (this.data.course_files||{})[path]||''; },
+  async removeCourseFile(path){ const D=this.data; if(D.course_files&&!(D.course_items||[]).some(i=>i.path===path)){ delete D.course_files[path]; this.save(); } return {ok:true}; },
+  async contentDone(itemId, done=true){ this.load(); const ses=await this._courseSession(), D=this.data, it=(D.course_items||[]).find(i=>i.id===itemId), u=it&&(D.course_units||[]).find(x=>x.id===it.unit_id);
+    if(!u||!unitVisible(u, riyadhNow().date)) throw new Error('غير مصرح'); const w=this._courseActor(D, u.course_key, ses); if(w.kind!=='student') throw new Error('غير مصرح');
+    D.content_progress=D.content_progress||[]; const has=D.content_progress.find(p=>p.item_id===itemId&&p.trainee_id===w.t.id);
+    if(done&&!has) D.content_progress.push({item_id:itemId, trainee_id:w.t.id, done_at:new Date().toISOString()}); if(!done&&has) D.content_progress=D.content_progress.filter(p=>p!==has);
+    this.save(); return {ok:true, done:!!done}; },
+  async forumPost(f){ this.load(); const ses=await this._courseSession(), D=this.data; D.forum_topics=D.forum_topics||[]; D.forum_posts=D.forum_posts||[];
+    const tp=f.topic_id&&D.forum_topics.find(t=>t.id===f.topic_id); if(f.topic_id&&(!tp||tp.hidden)) throw new Error('الموضوع غير متاح');
+    const key=tp?tp.course_key:f.course_key, w=this._courseActor(D, key, ses), mine=x=>w.kind==='student'?x.trainee_id===w.t.id:x.teacher_id===w.me.id, ago=ms=>x=>Date.now()-Date.parse(x.created_at)<ms, today=riyadhNow().date, title=courseTitle(D, key);
+    if(!tp) checkTopic(f); else checkReply(f.body);
+    if(D.forum_posts.filter(mine).filter(ago(60e3)).length+D.forum_topics.filter(mine).filter(ago(60e3)).length>=POSTS_PER_MIN) throw new Error('تمهّل قليلًا قبل النشر مجددًا');
+    const who={author_kind:w.kind, teacher_id:w.kind==='teacher'?w.me.id:null, trainee_id:w.kind==='student'?w.t.id:null, author_name:w.name}, now=new Date().toISOString();
+    if(!tp){ if(D.forum_topics.filter(mine).filter(ago(864e5)).length>=TOPICS_PER_DAY) throw new Error('بلغت حد المواضيع اليومي (10)');
+      const item=f.item_id&&(D.course_items||[]).find(i=>i.id===f.item_id&&(D.course_units||[]).some(u=>u.id===i.unit_id&&u.course_key===key));
+      const t={id:uid(), course_key:key, ...who, title:String(f.title).trim(), body:String(f.body).trim(), item_id:item?item.id:null, pinned:false, locked:false, hidden:false, created_at:now, last_at:now}; D.forum_topics.push(t);
+      this._pushNotes(w.kind==='student' ? courseTeacherIds(D, key).map(x=>({to:'teacher', teacher_id:x, date:today, sender:'system', kind:'forum', dedupe_key:`ftopic:${t.id}:${x}`, text:`سؤال جديد في نقاش «${title}» من ${w.name}: ${t.title}`}))
+        : courseTraineeIds(D, key).map(x=>({to:'student', trainee_id:x, date:today, sender:'system', kind:'forum', dedupe_key:`ftopic:${t.id}:${x}`, text:`موضوع جديد من المدرب في نقاش «${title}»: ${t.title}`})));
+      this.save(); return {ok:true, id:t.id, kind:'topic'}; }
+    if(tp.locked&&w.kind==='student') throw new Error('الموضوع مغلق');
+    const p={id:uid(), topic_id:tp.id, ...who, body:String(f.body).trim(), hidden:false, accepted:false, created_at:now}; D.forum_posts.push(p); tp.last_at=now;
+    if(tp.trainee_id&&tp.trainee_id!==who.trainee_id) this._pushNotes([{to:'student', trainee_id:tp.trainee_id, date:today, sender:'system', kind:'forum', dedupe_key:`fpost:${p.id}`, text:`رد جديد من ${w.name} على موضوعك «${tp.title}».`}]);
+    if(w.kind==='student') this._pushNotes(courseTeacherIds(D, key).map(x=>({to:'teacher', teacher_id:x, date:today, sender:'system', kind:'forum', dedupe_key:`freply:${tp.id}:${x}:${today}`, text:`ردود جديدة في موضوع «${tp.title}» (${title}).`})));
+    this.save(); return {ok:true, id:p.id, kind:'post'}; },
+  async forumMod(kind, id, action){ this.load(); const ses=await this._courseSession(), D=this.data, x=(kind==='topic'?D.forum_topics:D.forum_posts||[])?.find(y=>y.id===id), tp=x&&(kind==='topic'?x:(D.forum_topics||[]).find(t=>t.id===x.topic_id)); if(!tp||ses.role!=='teacher') throw new Error('غير مصرح');
+    this._courseActor(D, tp.course_key, ses); if(!MOD_ACTIONS.includes(action)) throw new Error('إجراء غير صالح');
+    if(kind==='topic'){ if(!['pin','unpin','lock','unlock','hide','unhide'].includes(action)) throw new Error('إجراء غير صالح'); Object.assign(x, {pin:{pinned:true}, unpin:{pinned:false}, lock:{locked:true}, unlock:{locked:false}, hide:{hidden:true}, unhide:{hidden:false}}[action]); }
+    else { if(!['hide','unhide','accept','unaccept'].includes(action)) throw new Error('إجراء غير صالح'); if(action==='accept') (D.forum_posts||[]).filter(f=>f.topic_id===tp.id).forEach(f=>f.accepted=false); Object.assign(x, {hide:{hidden:true}, unhide:{hidden:false}, accept:{accepted:true}, unaccept:{accepted:false}}[action]); }
+    this.save(); return {ok:true}; },
+  async forumReport(kind, id, reason=''){ this.load(); const ses=await this._courseSession(), D=this.data, x=(kind==='topic'?D.forum_topics:D.forum_posts||[])?.find(y=>y.id===id), tp=x&&(kind==='topic'?x:(D.forum_topics||[]).find(t=>t.id===x.topic_id)); if(!tp) throw new Error('غير مصرح');
+    const w=this._courseActor(D, tp.course_key, ses), rid=w.kind==='student'?w.t.id:w.me.id; D.forum_reports=D.forum_reports||[];
+    if(!D.forum_reports.some(r=>!r.resolved_at&&(r.topic_id||r.post_id)===id&&(r.trainee_id||r.teacher_id)===rid)) D.forum_reports.push({id:uid(), topic_id:kind==='topic'?id:null, post_id:kind==='post'?id:null, trainee_id:w.kind==='student'?rid:null, teacher_id:w.kind==='teacher'?rid:null, reason:String(reason||'').trim().slice(0,300), created_at:new Date().toISOString(), resolved_at:null});
+    this.save(); return {ok:true}; },
+  async adminCourseOverview(){ if(!await this.isAdmin().catch(()=>false)) throw new Error('غير مصرح'); const D=this.data, U=D.course_units||[], I=D.course_items||[], T=D.forum_topics||[], P=D.forum_posts||[];
+    const keys=[...new Set([...U.map(u=>u.course_key), ...T.map(t=>t.course_key)])].sort(), inKey=k=>I.filter(i=>U.some(u=>u.id===i.unit_id&&u.course_key===k));
+    return { courses:keys.map(k=>({course_key:k, title:courseTitle(D, k), units:U.filter(u=>u.course_key===k).length, published:U.filter(u=>u.course_key===k&&u.published).length, items:inKey(k).length,
+        done:(D.content_progress||[]).filter(p=>inKey(k).some(i=>i.id===p.item_id)).length, trainees:courseTraineeIds(D, k).length, topics:T.filter(t=>t.course_key===k).length, posts:P.filter(p=>T.some(t=>t.id===p.topic_id&&t.course_key===k)).length})),
+      units:U.slice().sort((a,b)=>a.course_key.localeCompare(b.course_key)||a.position-b.position).map(u=>({id:u.id, course_key:u.course_key, title:u.title, published:u.published, release_on:u.release_on, position:u.position, items:I.filter(i=>i.unit_id===u.id).sort((a,b)=>a.position-b.position).map(i=>({id:i.id, kind:i.kind, title:i.title, path:i.path, url:i.url}))})),
+      reports:(D.forum_reports||[]).filter(r=>!r.resolved_at).map(r=>{ const t1=r.topic_id&&T.find(t=>t.id===r.topic_id), p=r.post_id&&P.find(x=>x.id===r.post_id), t2=p&&T.find(t=>t.id===p.topic_id), k=(t1||t2)?.course_key, rep=r.trainee_id?cFirst(D.trainees.find(x=>x.id===r.trainee_id)?.full_name):(D.teachers||[]).find(x=>x.id===r.teacher_id)?.full_name||'';
+        return {id:r.id, created_at:r.created_at, reason:r.reason, kind:t1?'topic':'post', target_id:r.topic_id||r.post_id, reporter:rep, course_key:k, course:k?courseTitle(D, k):'', author:(t1||p)?.author_name, title:(t1||t2)?.title, body:(t1||p)?.body, hidden:(t1||p)?.hidden}; }).sort((a,b)=>b.created_at.localeCompare(a.created_at)) }; },
+  async adminForumReport(id, action){ if(!await this.isAdmin().catch(()=>false)) throw new Error('غير مصرح'); const D=this.data, r=(D.forum_reports||[]).find(x=>x.id===id&&!x.resolved_at); if(!r) throw new Error('البلاغ غير موجود');
+    if(action==='hide'){ const x=r.topic_id?(D.forum_topics||[]).find(t=>t.id===r.topic_id):(D.forum_posts||[]).find(p=>p.id===r.post_id); if(x) x.hidden=true; } else if(action!=='dismiss') throw new Error('إجراء غير صالح');
+    const now=new Date().toISOString(); D.forum_reports.filter(y=>!y.resolved_at&&(y.topic_id||y.post_id)===(r.topic_id||r.post_id)).forEach(y=>{ y.resolved_at=now; y.resolution=action; }); this.save(); return {ok:true}; },
   /* ---------- طلبات الشراء (docs/payments، المرحلة 1) ---------- */
   _newOrder(o){ const D=this.data, n=riyadhNow(); D.orders=D.orders||[]; D.order_seq=(D.order_seq||0)+1;
     const row={id:uid(), number:orderNumber(D.order_seq, n.date.slice(0,4)), kind:o.kind, trainee_id:o.trainee_id, subscription_id:o.subscription_id||null, enrollment_ids:o.enrollment_ids||[], title:o.title, total:o.total, due_now:o.due_now,
@@ -1424,6 +1514,23 @@ export const CloudStore = {
   async liveJoin(id){ return this._e(await this.sb.rpc('live_join',{p_id:id})); },
   async liveAttendance(id){ return this._e(await this.sb.rpc('teacher_live_attendance',{p_id:id})); },
   async watchProgress(id, seconds){ return this._e(await this.sb.rpc('student_watch_progress',{p_lecture:id, p_seconds:Math.max(0, Math.round(+seconds||0))})); },
+  /* صفحات المقررات (الخطوة CW) */
+  async saveUnit(f){ return this._e(await this.sb.rpc('teacher_save_unit',{p:{id:f.id||null, course_key:f.course_key||null, title:f.title, published:!!f.published, release_on:f.release_on||null}})); },
+  async deleteUnit(id){ return this._e(await this.sb.rpc('teacher_delete_unit',{p_id:id})); },
+  async reorderCourse(kind, ids){ return this._e(await this.sb.rpc('teacher_reorder',{p_kind:kind, p_ids:ids})); },
+  async saveItem(f){ return this._e(await this.sb.rpc('teacher_save_item',{p:{id:f.id||null, unit_id:f.unit_id||null, kind:f.kind, title:f.title, body:f.body||'', url:f.url||'', path:f.path||'', ref_id:f.ref_id||null}})); },
+  async deleteItem(id){ return this._e(await this.sb.rpc('teacher_delete_item',{p_id:id})); },
+  async copyCourse(from, to){ return this._e(await this.sb.rpc('teacher_copy_course',{p_from:from, p_to:to})); },
+  async uploadCourseFile(unitId, file, rnd){ const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp','audio/mpeg':'mp3','video/mp4':'mp4','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'}[file.type];
+    const path=`${unitId}/${rnd}.${ext}`, {error}=await this.sb.storage.from('course').upload(path, file, {contentType:file.type, upsert:false}); if(error) throw new Error('تعذّر رفع الملف'); return {path}; },
+  async courseFileUrl(path){ const {data, error}=await this.sb.storage.from('course').createSignedUrl(path, 3600); if(error) throw new Error('تعذّر فتح الملف'); return data?.signedUrl||''; },
+  async removeCourseFile(path){ await this.sb.storage.from('course').remove([path]); return {ok:true}; },
+  async contentDone(itemId, done=true){ return this._e(await this.sb.rpc('student_content_done',{p_item:itemId, p_done:!!done})); },
+  async forumPost(f){ return this._e(await this.sb.rpc('forum_post',{p:{topic_id:f.topic_id||null, course_key:f.course_key||null, title:f.title||'', body:f.body||'', item_id:f.item_id||null}})); },
+  async forumMod(kind, id, action){ return this._e(await this.sb.rpc('teacher_forum_mod',{p_kind:kind, p_id:id, p_action:action})); },
+  async forumReport(kind, id, reason=''){ return this._e(await this.sb.rpc('forum_report',{p_kind:kind, p_id:id, p_reason:reason||''})); },
+  async adminCourseOverview(){ return this._e(await this.sb.rpc('admin_course_overview')); },
+  async adminForumReport(id, action){ return this._e(await this.sb.rpc('admin_forum_report',{p_id:id, p_action:action})); },
   async liveSend(id, kind, data={}){ return this._e(await this.sb.rpc('live_send',{p_id:id, p_kind:kind, p_data:data})); },
   async teacherLive(id, action, data={}){ return this._e(await this.sb.rpc('teacher_live',{p_id:id, p_action:action, p_data:data})); },
   async liveEventsSince(id, after){ return this._e(await this.sb.rpc('live_events_since',{p_id:id, p_after:after||0}))||[]; },
