@@ -6,7 +6,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 // CORS: موقع المركز وحده (وخادم التطوير المحلي)؛ ALLOWED_ORIGINS في بيئة الدالة يضيف نطاقًا آخر عند الحاجة
-const ORIGINS = ["https://shomar1434-jpg.github.io", ...String(Deno.env.get("ALLOWED_ORIGINS") || "").split(",").map((s) => s.trim()).filter(Boolean)];
+const ORIGINS = ["https://smaalgodrat.com", "https://www.smaalgodrat.com", "https://shomar1434-jpg.github.io", ...String(Deno.env.get("ALLOWED_ORIGINS") || "").split(",").map((s) => s.trim()).filter(Boolean)];
 const originOk = (o: string) => ORIGINS.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
 const CORS = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -19,7 +19,7 @@ const withCors = (req: Request, res: Response) => {
   return res;
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-const ALLOWED_REDIRECT = /^https:\/\/shomar1434-jpg\.github\.io\/SAMA-ALQODRAT\/admin\/|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//;
+const ALLOWED_REDIRECT = /^https:\/\/(www\.)?smaalgodrat\.com\/admin\/|^https:\/\/shomar1434-jpg\.github\.io\/SAMA-ALQODRAT\/admin\/|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//;
 
 function tempPassword(): string {
   const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", b = new Uint32Array(12);
