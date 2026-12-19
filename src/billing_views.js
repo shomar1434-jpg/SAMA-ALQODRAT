@@ -59,13 +59,15 @@ export function opsHtml(o){
   const sub = o.subscription_id ? (AD.subscriptions || []).find(s => s.id === o.subscription_id) : null, cur = sub && (AD.plans || []).find(p => p.id === sub.plan_id);
   const plans = (AD.plans || []).filter(p => p.active !== false && p.mode !== 'remote' && p.status !== 'coming_soon' && p.id !== sub?.plan_id).sort((a, b) => planTotal(a) - planTotal(b));
   const refund = refundable(o);
-  if(!isOwner()) return o.cancelled_at || refund > 0 ? `<h4 class="ord-sec">4. الإلغاء والاسترداد</h4><p class="hint" style="margin:0">${o.cancelled_at ? 'الطلب ملغى. ' : ''}${refund > 0 ? `قابل للاسترداد ${sar(refund)}. ` : ''}الاسترداد وتغيير الباقة يعتمدها المالك.</p>` : '';
-  return `${sub && cur && !o.cancelled_at ? `<h4 class="ord-sec">4. تغيير الباقة (ترقية أو تخفيض)</h4>
-      <p class="hint" style="margin:0 0 6px">الباقة الحالية ${esc(planName(cur))} (${sar(planTotal(cur))}). تبقى بداية الاشتراك ${sub.start_date ? fmtShort(sub.start_date) : '(لم يبدأ)'} وتُحسب النهاية للباقة الجديدة. الباقات عن بُعد غير متاحة بعد.</p>
+  /* تغيير الباقة لأي مسؤول (الخطوة CY، طلب المالك 20 ديسمبر)؛ الإلغاء والاسترداد للمالك وحده */
+  const chg = sub && cur && !o.cancelled_at ? `<h4 class="ord-sec">4. تغيير الباقة (ترقية أو تخفيض)</h4>
+      <p class="hint" style="margin:0 0 6px">الباقة الحالية ${esc(planName(cur))} (${sar(planTotal(cur))}). تبقى بداية الاشتراك ${sub.start_date ? fmtShort(sub.start_date) : '(لم يبدأ)'} وتُحسب النهاية للباقة الجديدة مع الجلسات المضافة إن وُجدت. الباقات عن بُعد غير متاحة بعد.</p>
       <div class="grid g3"><div class="field"><label for="om-pl">الباقة الجديدة</label><select class="inp" id="om-pl"><option value="">اختر</option>${plans.map(p => `<option value="${p.id}" data-t="${planTotal(p)}">${esc(planName(p))} — ${fmtNum(planTotal(p))}</option>`).join('')}</select></div>
         <div class="field"><label for="om-pt">الإجمالي الجديد (ريال)</label><input class="inp num" id="om-pt" inputmode="decimal"></div>
         <div class="field"><label for="om-pr">سبب التغيير</label><input class="inp" id="om-pr" maxlength="200"></div></div>
-      <div class="ord-acts"><span class="hint" id="om-pv" style="flex:1;min-width:200px"></span><button class="btn sm pri" id="om-chg" disabled>${ic('check')} اعتماد تغيير الباقة</button></div>` : ''}
+      <div class="ord-acts"><span class="hint" id="om-pv" style="flex:1;min-width:200px"></span><button class="btn sm pri" id="om-chg" disabled>${ic('check')} اعتماد تغيير الباقة</button></div>` : '';
+  if(!isOwner()) return chg + (o.cancelled_at || refund > 0 ? `<h4 class="ord-sec">${chg ? '5' : '4'}. الإلغاء والاسترداد</h4><p class="hint" style="margin:0">${o.cancelled_at ? 'الطلب ملغى. ' : ''}${refund > 0 ? `قابل للاسترداد ${sar(refund)}. ` : ''}الإلغاء والاسترداد يعتمدهما المالك.</p>` : '');
+  return `${chg}
     <h4 class="ord-sec">${sub && !o.cancelled_at ? '5' : '4'}. الإلغاء والاسترداد</h4>
     ${o.cancelled_at ? `<p class="alert t-danger" style="margin:0 0 8px"><span class="aic">${ic('x')}</span><span>الطلب ملغى ${fmtShort(String(o.cancelled_at).slice(0, 10))}: ${esc(o.cancel_reason || '')}</span></p>`
       : `<div class="ord-acts"><div class="field" style="flex:1;min-width:200px;margin:0"><label for="om-cr">سبب الإلغاء والانسحاب</label><input class="inp" id="om-cr" maxlength="300"></div><button class="btn sm danger soft" id="om-cancel">${ic('x')} إلغاء الطلب وانسحاب المتدرب</button></div>
