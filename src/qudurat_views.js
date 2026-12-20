@@ -23,6 +23,7 @@ import { shrinkImage } from './partners.js';
 import { exportCSV } from './print.js';
 import { absenceModal } from './absence_notify.js';
 import { fxReady } from './xapi_views.js';
+import { extUpHtml, bindExtUp, tagsHtml } from './extension_views.js';
 
 const TIER_TONE = { basic:'basic', silver:'silver', gold:'gold', diamond:'diamond', custom:'custom' };
 const priceLine = p => p.tier === 'custom' && p.installments === 1 ? `على دفعتين: ${fmtNum(p.reg_fee)} ريال كل شهر` : p.installments ? `${fmtNum(p.reg_fee)} تسجيل + ${fmtNum(p.installments)} ${p.installments === 2 ? 'قسطان' : 'أقساط'} × ${fmtNum(p.installment_amount)}` : `${fmtNum(p.reg_fee)} ريال`;
@@ -230,7 +231,7 @@ function tabSubs(){
       <select class="inp" id="qsort" aria-label="ترتيب المشتركين" style="width:auto">${SUB_SORT.map(([k, v]) => `<option value="${k}" ${qf.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${hidden ? `<p class="alert t-info" style="margin:0 0 12px"><span class="aic">${ic('search')}</span><span>${fmtNum(hidden)} ${hidden === 1 ? 'نتيجة مطابقة مخفية' : 'نتائج مطابقة مخفية'} لأن حالتها ${hiddenSt.join(' أو ')} (التصفية الآن: «${qf.status === 'live' ? 'القائمة' : SUB_STATUS[qf.status] || 'الكل'}»). <button class="btn sm" id="qAllSt">عرض كل الحالات</button></span></p>` : ''}
     ${rows.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>الباقة</th><th>القسم</th><th>الحالة</th><th>البداية – النهاية</th><th>الحضور</th><th>المدة</th><th></th></tr></thead><tbody>
-      ${rows.map(({ s, t, st }) => `<tr data-subend="${esc(st.end || '')}"><td><b style="font-weight:500">${esc(t?.full_name || '—')}</b><div class="hint" dir="ltr" style="text-align:right">${esc(t?.national_id || '')}</div></td>
+      ${rows.map(({ s, t, st }) => `<tr data-subend="${esc(st.end || '')}"><td><b style="font-weight:500">${esc(t?.full_name || '—')}</b>${tagsHtml(D, s)}<div class="hint" dir="ltr" style="text-align:right">${esc(t?.national_id || '')}</div></td>
         <td>${esc(planName(st.plan))}</td><td>${SECTIONS[s.section]}</td><td><span class="pill dot ${SUB_TONE[st.status]}">${SUB_STATUS[st.status]}</span>${s.start_manual ? '<div class="hint">بداية يدوية</div>' : ''}</td>
         <td class="num">${s.start_date ? `${fmtShort(s.start_date)} – ${fmtShort(st.end)}` : '—'}</td>
         <td>${st.rate == null ? '<span class="hint">—</span>' : `<b class="num">${fmtNum(st.rate)}٪</b><div class="hint">${fmtNum(st.attended)} من ${fmtNum(st.held)}</div>`}</td>
@@ -392,7 +393,9 @@ function subModal(s){
         <input class="inp num" id="sm-pa" name="prior_absences" type="number" inputmode="numeric" min="0" max="${priorSessions(D, s).length}" value="${Number(s.prior_absences) || 0}" style="max-width:140px">
         <span class="hint">من ${fmtDate(s.start_date)} حتى ${fmtDate(addDays(s.track_from, -1))}: ${fmtNum(priorSessions(D, s).length)} جلسة بلا سجل في المنصة، وتُحتسب حضورًا عدا العدد الذي تكتبه هنا.</span></div>` : ''}
       <div class="errtxt" id="smE" style="grid-column:1/-1"></div>
-      <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="smC">إلغاء</button><button class="btn pri" id="smS">${ic('check')} حفظ</button></div></form>`);
+      <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="smC">إلغاء</button><button class="btn pri" id="smS">${ic('check')} حفظ</button></div>
+      ${s ? extUpHtml(D, s) : ''}</form>`);
+  if(s) bindExtUp(D, s, async () => { await reloadAD(); closeModal(); pageQudurat(); });
   $('#smC').onclick = closeModal;
   const nid = $('#sm-nid');
   if(nid){ nid.addEventListener('input', () => { nid.value = toLatin(nid.value).replace(/\D/g, ''); const x = nid.value.length === 10 && D.trainees.find(y => y.national_id === nid.value);

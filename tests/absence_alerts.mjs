@@ -17,19 +17,21 @@ const setup = await p.evaluate(k => { const D = JSON.parse(localStorage.getItem(
   live.forEach(s => { s.start_date = day(6); s.track_from = null; s.end_date = null; s.status = 'active'; s.prior_absences = 0; });
   const few = live[0];   // 7 جلسات منها 4 حضور = 3 غياب: لا تنبيه
   [0, 1, 2, 3].forEach(d => D.sub_attendance.push({ id:'sa' + d, subscription_id:few.id, trainee_id:few.trainee_id, att_date:day(d), status:'حاضر', time:'08:00:00' }));
+  // طلب المالك (الخطوة CY): غاب أيامًا ثم حضر أمس وغاب اليوم ← الغياب المتتالي 1 فلا تنبيه رغم أن مجموع غيابه 6
+  const back = live[live.length - 1]; D.sub_attendance.push({ id:'sab', subscription_id:back.id, trainee_id:back.trainee_id, att_date:day(1), status:'حاضر', time:'08:00:00' });
   const g = D.trainees.find(t => t.id === live[1].trainee_id); g.guardian_phone = '0551112222';
   localStorage.setItem(k, JSON.stringify(D)); sessionStorage.removeItem('sama_absalert_shown');
-  return { few:few.id, many:live.slice(1).map(s => s.id), guardianSub:live[1].id, name:g.full_name }; }, KEY);
+  return { few:few.id, back:back.id, many:live.slice(1, -1).map(s => s.id), guardianSub:live[1].id, name:g.full_name }; }, KEY);
 await p.reload(); await p.waitForTimeout(1200);
 ok(await p.isVisible('.modal') && /تنبيه غياب/.test(await p.textContent('.modal')), 'تظهر نافذة تنبيه الغياب للمسؤول تلقائيًا');
 ok(await p.isVisible('[data-absalert]'), 'شريط تنبيه الغياب في صفحة القدرات والتحصيلي');
 const count = async () => p.evaluate(() => (document.querySelector('.modal .hint')?.textContent || '').match(/من\s*(\S+)/)?.[1]);
 const modalTxt = await p.textContent('.modal');
-ok(/زاد الغياب عن ٣ مرات|زاد الغياب عن 3 مرات/.test(modalTxt) && /الغياب\s*[٧7]/.test(modalTxt), 'التنبيه بعدد الغياب (7) بعد تجاوز 3');
+ok(/زاد الغياب المتتالي عن (٣|3) مرات/.test(modalTxt) && /الغياب المتتالي\s*[٧7]/.test(modalTxt) && /لم يحضر بعد/.test(modalTxt), 'التنبيه بعدد الغياب المتتالي (7) بعد تجاوز 3');
 // الوصول إلى تنبيه صاحب جوال ولي الأمر
 for (let i = 0; i < 40 && !(await p.textContent('.modal')).includes(setup.name); i++) { await p.click('#abaNext'); await p.waitForTimeout(80); }
 const txt = await p.inputValue('#abaText');
-ok(/ولي أمر/.test(txt) && /نفيدكم بأن غياب/.test(txt) && /بلغ/.test(txt) && /مركز سما القدرات/.test(txt), 'الرسالة الجاهزة لولي الأمر');
+ok(/ولي أمر/.test(txt) && /نفيدكم بأن غياب/.test(txt) && /بلغ/.test(txt) && /متتالية/.test(txt) && /مركز سما القدرات/.test(txt), 'الرسالة الجاهزة لولي الأمر بالغياب المتتالي');
 ok(/إرسال لولي الأمر/.test(await p.textContent('#abaSend')) && await p.isVisible('#abaCancel'), 'زرّا «إرسال لولي الأمر» و«إلغاء الرسالة»');
 await p.fill('#abaText', txt + '\nملاحظة من المسؤول'); await p.click('#abaSend'); await p.waitForTimeout(500);
 const opened = await p.evaluate(() => window.__opened);
@@ -41,6 +43,7 @@ const left = setup.many.length - 1;
 for (let i = 0; i < left; i++) { if (!(await p.$('#abaCancel'))) break; await p.click('#abaCancel'); await p.waitForTimeout(250); }
 D = await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 ok(!D.absence_alerts.some(a => a.subscription_id === setup.few), 'من غيابه 3 فقط لا يُنبَّه');
+ok(!D.absence_alerts.some(a => a.subscription_id === setup.back), 'من حضر بعد غياب طويل ثم غاب يومًا لا يُنبَّه (العدّ من آخر حضور)');
 ok(D.absence_alerts.filter(a => a.action === 'dismissed').length === left && !(await p.$('#abaSend')), '«إلغاء الرسالة» يُخفي التنبيه دون إرسال');
 await p.reload(); await p.waitForTimeout(900);
 ok(!(await p.$('[data-absalert]')), 'لا تنبيه بعد البت فيها');

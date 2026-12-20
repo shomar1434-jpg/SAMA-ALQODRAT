@@ -13,6 +13,7 @@ import { PUB_STATES } from './courses.js';
 import { checkLecture, lecturesForTrainees, ytId, checkSlot, slotLectures, pkgLectures, assignVideos, zoomOk, channelOk } from './studio_logic.js';
 import { logPresence, attendedSeconds, creditNeeded, attendanceSheet, cohortLectures, liveMinPct, watchStep, watchNeed } from './live_attendance.js';
 import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber, r2 } from './billing_logic.js';
+import { shiftSessions, checkExtra, extendPreview } from './extension_logic.js';
 import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
 import { newActCode, resolveIdent, reqLive, REQ_TTL_MIN, REQ_MAX_HOUR, ACT_FAIL, ACT_LOCKED, ACT_MAX_FAILS, lockSince, lockMsg, actLeft, actLeftTxt, WINDOW_MINUTES, windowLive, sha256, LINK_TTL_MIN, LINK_MAX_HOUR, DEV_LINK_FAIL, linkLive, pwOk, PW_RULE, PW_FAIL } from './device_logic.js';
@@ -611,6 +612,7 @@ export const LocalStore = {
     if(endX){ if(!f.id) throw new Error('تاريخ النهاية يُعدَّل لاشتراك قائم فقط'); if(!start) throw new Error('حدّد تاريخ البداية قبل النهاية'); if(endX<start) throw new Error('تاريخ النهاية قبل تاريخ البداية'); if(endX>addDays(start,400)) throw new Error('تاريخ النهاية بعيد جدًا عن البداية'); }
     if(f.id){ const s=D.subscriptions.find(x=>x.id===f.id); if(!s) throw new Error('الاشتراك غير موجود'); const before={start_date:s.start_date, end_date:s.end_date};
       Object.assign(s, {plan_id:plan.id, section:f.section||s.section, subjects:f.subjects||s.subjects, start_date:start, end_date:start?(endX||subEnd(plan,start)):null, status:start?'active':'pending', start_manual:!!start});
+      if(start && !endX && +s.extra_sessions>0) s.end_date=shiftSessions(D, s.section, s.end_date, +s.extra_sessions);   // الجلسات المضافة لا تضيع ↔ admin_save_subscription (الخطوة CY)
       if(f.prior_absences!=null && f.prior_absences!==''){ const pa=Number(f.prior_absences), mx=priorSessions(D,s).length; if(!Number.isInteger(pa)||pa<0||pa>mx) throw new Error(`أيام الغياب السابقة من 0 إلى ${mx}`); s.prior_absences=pa; }
       this.audit('subscription.update', s.id, {before, after:{start_date:s.start_date, end_date:s.end_date}}); this.save(); return s; }
     if(D.subscriptions.some(s=>s.trainee_id===t.id && s.plan_id===plan.id && ['pending','active'].includes(subStatus(s)))) throw new Error(`${t.full_name} مشترك مسبقًا في ${planName(plan)}`);
@@ -635,6 +637,12 @@ export const LocalStore = {
   /* صور البنك (الخطوة BO): محليًا بلا توقيع؛ المسار يُلحق بقاعدة الصور كما هو */
   async signBankAssets(paths){ const b=String(this.data.settings?.bank_assets||'').replace(/\/+$/,''); const out={}; (paths||[]).forEach(p=>{ if(p) out[p]=b?b+'/'+String(p).replace(/^\/+/,''):''; }); return out; },
   /* تنبيه الغياب (الخطوة BM) ↔ admin_absence_alert */
+  /* الجلسات المضافة (الخطوة CY): extra = الإجمالي الجديد، والنهاية تتحرك بالفرق حسب جدول القسم ↔ admin_extend_subscription */
+  async extendSubscription(id, extra, reason=''){ const D=this.data, s=(D.subscriptions||[]).find(x=>x.id===id); const v=checkExtra(s, extra);
+    const pv=extendPreview(D, s, v); if(pv.new_end<s.start_date) throw new Error('النهاية الجديدة قبل بداية الاشتراك');
+    s.extra_sessions=v; s.end_date=pv.new_end; s.status=pv.new_end<riyadhNow().date?'ended':'active';
+    (D.sub_extensions=D.sub_extensions||[]).push({id:uid(), subscription_id:s.id, trainee_id:s.trainee_id, sessions_before:pv.before, sessions_after:v, old_end:pv.old_end, new_end:pv.new_end, reason:String(reason||'').trim().slice(0,200), created_at:new Date().toISOString()});
+    this.audit('subscription.extend', s.id, {before:pv.before, after:v, old_end:pv.old_end, new_end:pv.new_end}); this.save(); return {ok:true, old_end:pv.old_end, end_date:pv.new_end, extra_sessions:v}; },
   async absenceAlertAct(subId, level, action){ const D=this.data; if(!['sent','dismissed'].includes(action)) throw new Error('إجراء غير معروف'); level=+level;
     if(!Number.isInteger(level)||level<1||level>1000) throw new Error('عدد الغياب غير صالح'); if(!(D.subscriptions||[]).some(s=>s.id===subId)) throw new Error('الاشتراك غير موجود');
     D.absence_alerts=D.absence_alerts||[]; const r=D.absence_alerts.find(a=>a.subscription_id===subId&&a.level===level);
@@ -1005,14 +1013,15 @@ export const LocalStore = {
     const inv={id:uid(), ...buildInvoice(o, D.trainees.find(t=>t.id===o.trainee_id), {amount:sum, seq:D.invoice_seq, date:today, prior, method:linesMethod(lines), transfer_date:date, transfer_ref:linesRef(lines)||(first?o.claim?.reference||'':''), lines}), created_at:new Date().toISOString()}; D.invoices.push(inv);
     this._orderEvent(o, first?'payment_confirmed':'payment_added', 'admin', `${sum} ريال · ${linesText(lines)} · فاتورة ${inv.number}`); this.audit('order.receive', o.id); this.save(); return {ok:true, invoice:inv.number, id:inv.id}; },
   /* ترقية أو تخفيض الباقة: يبقى تاريخ البداية (قرار المالك) وتُحسب النهاية للباقة الجديدة ↔ admin_change_plan */
-  async changePlan(id, f){ await this._role('owner'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
+  async changePlan(id, f){ const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');   // الخطوة CY: لأي مسؤول
     if(o.kind!=='plan'||!o.subscription_id) throw new Error('تغيير الباقة لطلبات الباقات فقط'); if(o.cancelled_at) throw new Error('الطلب ملغى'); if(o.approval==='rejected') throw new Error('الطلب مرفوض');
     const s=D.subscriptions.find(x=>x.id===o.subscription_id), pl=D.plans.find(p=>p.id===f.plan_id), old=D.plans.find(p=>p.id===s?.plan_id);
     if(!s||s.status==='cancelled') throw new Error('الاشتراك ملغى'); if(!pl||pl.active===false) throw new Error('اختر الباقة'); if(pl.mode==='remote'||pl.status==='coming_soon') throw new Error('هذه الباقة غير متاحة بعد');
     if(pl.id===s.plan_id) throw new Error('هذه باقته الحالية'); if(String(f.reason||'').trim().length<3) throw new Error('اكتب سبب تغيير الباقة');
     if(D.subscriptions.some(x=>x.id!==s.id && x.trainee_id===s.trainee_id && x.plan_id===pl.id && ['pending','active'].includes(subStatus(x)))) throw new Error('للمتدرب اشتراك قائم في هذه الباقة');
     const total=f.total===''||f.total==null ? planTotal(pl) : r2(f.total); if(!(total>=0)) throw new Error('اكتب الإجمالي الجديد');
-    s.plan_id=pl.id; s.subjects=[...(pl.subjects||[])]; s.end_date=s.start_date?subEnd(pl,s.start_date):null; s.status=!s.start_date?'pending':(s.end_date<riyadhNow().date?'ended':'active');
+    s.plan_id=pl.id; s.subjects=[...(pl.subjects||[])]; s.end_date=s.start_date?shiftSessions(D,s.section,subEnd(pl,s.start_date),+s.extra_sessions||0):null; s.status=!s.start_date?'pending':(s.end_date<riyadhNow().date?'ended':'active');
+    s.upgraded_at=new Date().toISOString(); s.prev_plan_id=old?.id||null;
     o.title='باقة '+planName(pl); o.total=total; o.due_now=Math.min(o.due_now,total); const sur=Math.max(0,r2(o.paid_amount-total));
     this._orderEvent(o,'plan_changed','admin',`من باقة ${planName(old)} إلى باقة ${planName(pl)} · الإجمالي ${total} ريال${sur?` · فائض ${sur} ريال`:''} · ${String(f.reason).trim()}`); this.audit('order.plan_change', o.id); this.save(); return {ok:true, surplus:sur}; },
   /* إلغاء وانسحاب: يلغي الاشتراك أو التسجيل ويبقي الطلب وسجله؛ الاسترداد قرار مستقل ↔ admin_cancel_order */
@@ -1442,6 +1451,7 @@ export const CloudStore = {
   async setSubAttendance(subscription_id, date, status){ this._e(await this.sb.rpc('set_sub_attendance',{p_sub:subscription_id, p_date:date, p_status:status})); },
   async requestCustomPlan(f){ return this._e(await this.sb.rpc('request_custom_plan',{p:{...f, _device:regDevice()}})); },
   async setCustomRequestStatus(id, status){ this._e(await this.sb.from('custom_requests').update({status}).eq('id',id)); },
+  async extendSubscription(id, extra, reason=''){ return this._e(await this.sb.rpc('admin_extend_subscription',{p_id:id, p_extra:+extra, p_reason:String(reason||'')})); },
   async absenceAlertAct(subId, level, action){ this._e(await this.sb.rpc('admin_absence_alert',{p_sub:subId, p_level:+level, p_action:action})); return {ok:true}; },
   /* روابط موقّعة لصور البنك الخاصة (الخطوة BO): يصدرها التخزين وفق سياسة bank_signed_read ↔ bank_object_ok */
   async signBankAssets(paths){ const list=[...new Set((paths||[]).filter(Boolean))].slice(0,100); if(!list.length) return {};

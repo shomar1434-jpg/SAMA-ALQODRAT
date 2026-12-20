@@ -1,7 +1,7 @@
 /* نافذة تنبيهات الغياب للمسؤول (الخطوة BM): تنبيه واحد في كل مرة، برسالته الجاهزة، و«إرسال لولي الأمر» أو «إلغاء الرسالة» */
 import { absenceAlerts, absAfter } from './absence_alerts.js';
 import { Store } from './data2.js';
-import { $, esc, fmtNum, riyadhNow } from './utils.js';
+import { $, esc, fmtNum, fmtDate, riyadhNow } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { modal, closeModal } from './views2_programs.js';
 import { AD, reloadAD } from './views2_admin.js';
@@ -15,9 +15,9 @@ export function absenceAlertModal(after){
     if(i >= A.length) i = 0;
     const x = A[i], toG = x.to === 'guardian';
     modal(`<h3>${ic('alert')} تنبيه غياب</h3>
-      <p class="hint" style="margin:-4px 0 10px">${fmtNum(i + 1)} من ${fmtNum(A.length)} · زاد الغياب عن ${fmtNum(absAfter(AD))} مرات</p>
+      <p class="hint" style="margin:-4px 0 10px">${fmtNum(i + 1)} من ${fmtNum(A.length)} · زاد الغياب المتتالي عن ${fmtNum(absAfter(AD))} مرات</p>
       <div class="card pad" style="margin-bottom:10px"><b>${esc(x.t.full_name)}</b>
-        <div class="hint">${esc(x.planTxt)} · الغياب <b class="num">${fmtNum(x.absent)}</b>${x.rate != null ? ` · نسبة الحضور <span class="num">${fmtNum(x.rate)}٪</span>` : ''}${x.consec > 1 ? ` · ${fmtNum(x.consec)} متتالية` : ''}</div>
+        <div class="hint">${esc(x.planTxt)} · الغياب المتتالي <b class="num">${fmtNum(x.consec)}</b> ${x.lastAtt ? `منذ آخر حضور ${fmtDate(x.lastAtt)}` : '(لم يحضر بعد)'}${x.rate != null ? ` · نسبة الحضور <span class="num">${fmtNum(x.rate)}٪</span>` : ''} · مجموع الغياب <span class="num">${fmtNum(x.absent)}</span></div>
         <div class="hint">المستلم: ${toG ? 'ولي الأمر' : '<span class="pill warn">المتدرب نفسه (لا يوجد جوال ولي أمر)</span>'} <span class="num" dir="ltr">${esc(x.phone || '—')}</span></div></div>
       <label class="hint" for="abaText">الرسالة الجاهزة (يمكنك تعديلها قبل الإرسال)</label>
       <textarea class="inp" id="abaText" rows="8" style="width:100%;margin-top:4px">${esc(x.text)}</textarea>

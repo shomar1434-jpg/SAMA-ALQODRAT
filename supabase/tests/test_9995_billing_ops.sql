@@ -26,9 +26,10 @@ begin
   begin perform admin_receive_payment(v_o, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('method','btc','amount',1)))); ok := false; exception when others then ok := true; end;
   assert ok, 'طريقة غير معروفة مرفوضة';
 
-  -- تغيير الباقة للمالك وحده
+  -- تغيير الباقة لأي مسؤول (الخطوة CY، طلب المالك 20 ديسمبر)، ولا لغير المسؤول
+  perform set_config('app.uid', '', true);
   begin perform admin_change_plan(v_o, jsonb_build_object('plan_id', v_gold, 'reason', 'ترقية')); ok := false; exception when others then ok := true; end;
-  assert ok, 'الترقية يعتمدها المالك';
+  assert ok, 'غير المسؤول لا يغيّر الباقة';
   perform set_config('app.uid', v_own::text, true);
   r := admin_change_plan(v_o, jsonb_build_object('plan_id', v_gold, 'reason', 'ترقية بطلب ولي الأمر'));
   select * into o from orders where id = v_o;
