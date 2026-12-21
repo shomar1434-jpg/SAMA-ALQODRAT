@@ -47,7 +47,7 @@ const target = await p.$$eval('#sm-up option', os => os.filter(o => o.value).sor
 await p.selectOption('#sm-up', target); await p.fill('#sm-upr', 'رغبة المتدرب'); await p.click('#sm-upGo'); await p.waitForSelector('#smExt', { state:'detached', timeout:8000 }).catch(() => {}); await p.waitForTimeout(600);
 D = await get(); s = D.subscriptions.find(x => x.id === subId);
 ok(s.plan_id === target && s.upgraded_at && s.prev_plan_id === plan.id && s.extra_sessions === 2, 'المسؤول العادي يرقّي الباقة ويُحفظ وسم الترقية مع الجلسات المضافة');
-await p.waitForSelector(`tr:has([data-se="${subId}"]) [data-subtag="upgrade"]`, { timeout:8000 }).catch(() => {});
+await p.waitForSelector(`tr:has([data-se="${subId}"]) [data-subtag="upgrade"]`, { timeout:8000 }).catch(async () => console.log('DBG', await p.evaluate(id => { const r = document.querySelector(`[data-se="${id}"]`)?.closest('tr'); return r ? r.innerText.slice(0, 300) : 'no-row ' + document.querySelectorAll('[data-se]').length + ' ' + (document.querySelector('#qst')?.value); }, subId)));
 ok(/تمت الترقية/.test(await p.textContent(`tr:has([data-se="${subId}"]) [data-subtag="upgrade"]`)), 'وسم «تمت الترقية» بجانب اسم المتدرب');
 const o = D.orders.find(x => x.subscription_id === subId);
 ok(o && (o.events || []).some(e => e.action === 'plan_changed'), 'الترقية تُسجَّل في سجل الطلب');
