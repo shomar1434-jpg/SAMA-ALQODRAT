@@ -1,7 +1,7 @@
 // الخطوة CZ (طلب المالك 22 ديسمبر): التقرير التفصيلي للمتدرب في بوابة ولي الأمر (A4 / PDF)
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
-import { detailedReport, VERDICT } from '../src/detailed_report.js';
+import { detailedReport, VERDICT, firstDate } from '../src/detailed_report.js';
 const { ok, failed } = reporter();
 
 // منطق خالص
@@ -23,6 +23,18 @@ ok(r.exams.list.length === 1 && q.q.right === 2 && q.q.wrong === 1 && q.q.blank 
 ok(r.exams.sims.length === 1 && r.exams.trend.length === 2 && r.exams.avg === 55, 'اتجاه النتائج من الاختبارات والمحاكي');
 ok(r.overall === 62 && VERDICT(95)[0] === 'ممتاز' && VERDICT(40)[0] === 'يحتاج مراجعة', 'المؤشر العام والتقدير');
 ok(r.summary.lines[0].includes('سعد') && r.summary.tips.length > 0, 'الملخص والتوصيات');
+// ملاحظة المالك (الخطوة DA): اختبار موعده 5 ديسمبر سُلّم 10 ديسمبر لا يُحتسب في تقرير 1–7 ديسمبر
+const D1 = JSON.parse(JSON.stringify(D0));
+D1.assignments.push({ id:'a4', title:'اختبار ديسمبر', subject:'كمي', section:'boys', kind:'quiz', publish_date:'2026-12-01', due_date:'2026-12-05', max_score:4, quiz:[{ id:'w1' }, { id:'w2' }, { id:'w3' }, { id:'w4' }] });
+D1.submissions.push({ assignment_id:'a4', trainee_id:'t', status:'graded', score:4, answers:{ w1:'a', w2:'a', w3:'a', w4:'a' }, review:[{ id:'w1', correct:'a' }, { id:'w2', correct:'a' }, { id:'w3', correct:'a' }, { id:'w4', correct:'a' }], submitted_at:'2026-12-10T10:00:00Z' });
+const nD = { date:'2026-12-12', hm:'19:00' };
+const rw = detailedReport(D1, 't', { from:'2026-12-01', to:'2026-12-07' }, nD), x4 = rw.hw.list.find(x => x.id === 'a4');
+ok(x4 && !x4.graded && x4.pct == null && x4.after && rw.hw.avg == null && rw.exams.avg == null && rw.exams.trend.length === 0, 'نتيجة سُلّمت بعد نهاية الفترة لا تُحتسب فيها (تُعرض «سُلّم بعد الفترة»)');
+ok(rw.analysis.subjects.length === 0, 'تحليل المهارات من إجابات الفترة نفسها');
+const rn = detailedReport(D1, 't', { from:'2026-12-08', to:'2026-12-12' }, nD);
+ok(rn.hw.list.find(x => x.id === 'a4')?.pct === 100 && rn.exams.avg === 100, 'وتُحتسب في الفترة التي سُلّمت فيها');
+const rAll = detailedReport(D1, 't', { from:firstDate(D1, 't', nD), to:nD.date }, nD);
+ok(firstDate(D1, 't', nD) === '2026-11-15' && rAll.hw.done === 3 && rAll.exams.trend.length === 3, 'الفترة الافتراضية من أول حضور حتى اليوم تجمع كل النتائج');
 
 // البوابة
 const { server, origin: U } = serveDist();
