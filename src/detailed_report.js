@@ -17,11 +17,15 @@ const dow = d => new Date(d + 'T12:00:00Z').getUTCDay();
 export const VERDICT = p => p == null ? ['—', 'g'] : p >= 90 ? ['ممتاز', 'ok'] : p >= 75 ? ['جيد جدًا', 'ok'] : p >= 60 ? ['جيد', 'info'] : p >= 50 ? ['مقبول', 'warn'] : ['يحتاج مراجعة', 'bad'];
 const avg = xs => xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null;
 
-/* بداية التقرير الافتراضية: أول خدمة للمتدرب */
+/* بداية التقرير الافتراضية: أول حضور فعلي للمتدرب (طلب المالك 22 ديسمبر)، وإن لم يحضر بعد فبداية أول خدمة */
 export function firstDate(D, id, n = riyadhNow()){
+  const subIds = new Set((D.subscriptions || []).filter(s => s.trainee_id === id).map(s => s.id)), enrIds = new Set((D.enrollments || []).filter(e => e.trainee_id === id).map(e => e.id));
+  const att = [...(D.sub_attendance || []).filter(a => subIds.has(a.subscription_id) || a.trainee_id === id).map(a => a.att_date),
+    ...(D.attendance || []).filter(a => enrIds.has(a.enrollment_id)).map(a => a.att_date)].filter(Boolean).sort();
+  if(att.length) return att[0] < n.date ? att[0] : n.date;
   const ds = [...(D.subscriptions || []).filter(s => s.trainee_id === id).map(s => s.start_date || s.created_at?.slice(0, 10)),
     ...(D.enrollments || []).filter(e => e.trainee_id === id).map(e => e.created_at?.slice(0, 10))].filter(Boolean).sort();
-  return ds[0] || addDays(n.date, -30);
+  return ds[0] && ds[0] < n.date ? ds[0] : n.date;
 }
 
 /* قراءة سجل الاختبار: الصحيحة والخاطئة والمتروكة (من المراجعة إن وُجدت) */
@@ -59,27 +63,32 @@ export function detailedReport(D, id, range, n = riyadhNow()){
     x[d.status === 'غائب' ? 'absent' : d.status === 'متأخر' ? 'late' : 'present']++; }
   const attendance = { held:days.length, present, late, absent, rate:days.length ? pct(present, days.length) : null, consec, maxConsec, days, weeks:weeks.slice(-12) };
   // الواجبات والاختبارات المرسلة له في الفترة
-  const asg = (D.assignments || []).filter(a => isTargeted(a, id) && a.publish_date && a.publish_date <= r.to && (a.due_date || a.publish_date) >= r.from
-    && subs.some(s => s.section === a.section && (s.subjects || []).includes(a.subject))).sort((a, b) => String(a.due_date || a.publish_date).localeCompare(String(b.due_date || b.publish_date)));
-  const items = asg.map(a => { const s = (D.submissions || []).find(x => x.assignment_id === a.id && x.trainee_id === id && x.status !== 'draft');
-    const done = ['submitted', 'graded', 'needs_revision'].includes(s?.status), q = a.kind === 'quiz' ? quizRow(a, s) : null;
-    const p = s?.status === 'graded' && s.score != null && a.max_score ? Math.round(s.score / a.max_score * 100) : null;
-    return { id:a.id, title:a.title, subject:a.subject, type:HW_TYPES[a.type] || (a.kind === 'quiz' ? 'اختبار' : 'واجب'), quiz:a.kind === 'quiz', due:a.due_date, done, late:!!s?.late,
-      graded:p != null, pct:p, score:p != null ? `${fmtNum(s.score)} / ${fmtNum(a.max_score)}` : '', overdue:!done && a.due_date && a.due_date < n.date, q, at:dateOf(s?.submitted_at) }; });
+  /* الواجبات والاختبارات: النتيجة تُحتسب بتاريخ تسليمها الفعلي داخل الفترة (لا بموعد الاستحقاق)؛
+     والمستحق في الفترة بلا تسليم داخلها يُعرض كما كان حاله في نهايتها (الخطوة DA، ملاحظة المالك 22 ديسمبر) */
+  const mine = a => isTargeted(a, id) && subs.some(s => s.section === a.section && (s.subjects || []).includes(a.subject));
+  const subOf = a => (D.submissions || []).find(x => x.assignment_id === a.id && x.trainee_id === id && x.status !== 'draft');
+  const items = (D.assignments || []).filter(mine).map(a => { const s0 = subOf(a), at = dateOf(s0?.submitted_at || s0?.graded_at);
+      const inSub = !!s0 && inR(at, r), dueIn = !!a.publish_date && a.publish_date <= r.to && inR(a.due_date || a.publish_date, r);
+      if(!inSub && !dueIn) return null;
+      const s = inSub ? s0 : null, done = !!s && ['submitted', 'graded', 'needs_revision'].includes(s.status), q = a.kind === 'quiz' ? quizRow(a, s) : null;
+      const p = s?.status === 'graded' && s.score != null && a.max_score ? Math.round(s.score / a.max_score * 100) : null;
+      return { id:a.id, title:a.title, subject:a.subject, type:HW_TYPES[a.type] || (a.kind === 'quiz' ? 'اختبار' : 'واجب'), quiz:a.kind === 'quiz', due:a.due_date, done, late:!!s?.late,
+        graded:p != null, pct:p, score:p != null ? `${fmtNum(s.score)} / ${fmtNum(a.max_score)}` : '', overdue:!done && !!a.due_date && a.due_date < r.to, after:!inSub && !!s0 && at > r.to, q, at:inSub ? at : '' }; })
+    .filter(Boolean).sort((a, b) => String(a.due || a.at).localeCompare(String(b.due || b.at)));
   const graded = items.filter(x => x.graded);
-  const hw = { list:items, total:items.length, done:items.filter(x => x.done).length, late:items.filter(x => x.late).length, missing:items.filter(x => x.overdue).length,
+  const hw = { list:items, total:items.length, done:items.filter(x => x.done).length, late:items.filter(x => x.late).length, missing:items.filter(x => x.overdue && !x.after).length, after:items.filter(x => x.after).length,
     avg:avg(graded.map(x => x.pct)), completion:items.length ? pct(items.filter(x => x.done).length, items.length) : null };
   // الاختبارات: اختبارات الواجبات المصححة، والمحاكي، والتدريب
   const tests = items.filter(x => x.quiz);
   const ats = (D.attempts || []).filter(a => a.trainee_id === id && a.submitted_at && inR(dateOf(a.submitted_at), r));
   const sims = ats.filter(a => a.kind === 'sim').map(a => ({ date:dateOf(a.submitted_at), pct:pct(a.score, a.total), right:a.score || 0, total:a.total, focus:a.focus || '' }));
   const practice = ats.filter(a => a.kind !== 'sim'), pAns = practice.reduce((s, a) => s + (a.total || 0), 0), pRight = practice.reduce((s, a) => s + (a.score || 0), 0);
-  const trend = [...tests.filter(x => x.graded).map(x => ({ date:x.at || x.due, pct:x.pct, kind:'اختبار' })), ...sims.map(x => ({ date:x.date, pct:x.pct, kind:'محاكٍ' }))].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const trend = [...tests.filter(x => x.graded).map(x => ({ date:x.at, pct:x.pct, kind:'اختبار' })), ...sims.map(x => ({ date:x.date, pct:x.pct, kind:'محاكٍ' }))].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const testAvg = avg(trend.map(x => x.pct));
   const exams = { list:tests, sims, practice:{ attempts:practice.length, answered:pAns, right:pRight, pct:pAns ? pct(pRight, pAns) : null }, trend, avg:testAvg,
     best:trend.length ? Math.max(...trend.map(x => x.pct)) : null, last:trend.length ? trend[trend.length - 1].pct : null };
-  // المهارات من كل الإجابات حتى نهاية الفترة
-  const an = analyze(answerLog(D, id).filter(x => dateOf(x.at) <= r.to));
+  // المهارات من إجابات الفترة نفسها (بتاريخ التسليم)
+  const an = analyze(answerLog(D, id).filter(x => inR(dateOf(x.at), r)));
   const parts = [attendance.rate, hw.avg ?? hw.completion, exams.avg].filter(x => x != null), overall = avg(parts);
   const rep = { trainee:{ id, name:t.full_name || '', first:String(t.full_name || '').split(' ')[0] }, range:r, attendance, hw, exams, analysis:an, overall,
     sections:[...new Set(subs.map(s => SECTIONS[s.section]))], plans:[...new Set(subs.map(s => planName((D.plans || []).find(p => p.id === s.plan_id))).filter(Boolean))],
@@ -159,12 +168,12 @@ export function detailedBody(r){
     <div class="dr-cards">${card('المرسلة', fmtNum(H.total))}${card('المسلّمة', fmtNum(H.done), H.completion == null ? '' : `إنجاز ${fmtNum(H.completion)}٪`, 'ok')}${card('سُلّمت متأخرة', fmtNum(H.late), '', 'warn')}${card('فائتة', fmtNum(H.missing), '', 'bad')}${card('متوسط الأداء', H.avg == null ? '—' : fmtNum(H.avg) + '٪', VERDICT(H.avg)[0])}</div>
     ${H.list.filter(x => x.graded).length ? `<h3 class="dr-h">أداء كل واجب مصحَّح</h3>${hbars(H.list.filter(x => x.graded).slice(-14).map(x => ({ label:x.title, pct:x.pct, note:x.subject })))}` : ''}
     ${H.total ? `<table class="ptab dr-t"><thead><tr><th style="width:28px">م</th><th>العنوان</th><th style="width:56px">المقرر</th><th style="width:62px">النوع</th><th style="width:74px">الاستحقاق</th><th style="width:84px">الحالة</th><th style="width:62px">الدرجة</th><th style="width:46px">النسبة</th></tr></thead><tbody>${H.list.map((x, i) => `<tr class="${x.overdue ? 'abs' : ''}"><td>${fmtNum(i + 1)}</td><td class="nm">${esc(x.title)}</td><td>${esc(x.subject)}</td><td>${esc(x.type)}</td><td>${x.due ? fmtShort(x.due) : '—'}</td>
-      <td><span class="pst ${x.done ? (x.late ? 'warn' : 'ok') : x.overdue ? 'bad' : ''}">${x.done ? (x.graded ? 'مصحَّح' : x.late ? 'سُلّم متأخرًا' : 'سُلّم') : x.overdue ? 'لم يُسلَّم' : 'لم يحن موعده'}</span></td><td dir="ltr">${x.score || '—'}</td><td>${x.pct == null ? '—' : fmtNum(x.pct) + '٪'}</td></tr>`).join('')}</tbody></table>` : '<div class="pempty">لم تُرسل واجبات في هذه الفترة.</div>'}
+      <td><span class="pst ${x.done ? (x.late ? 'warn' : 'ok') : x.overdue ? 'bad' : ''}">${x.done ? (x.graded ? 'مصحَّح' : x.late ? 'سُلّم متأخرًا' : 'سُلّم') : x.after ? 'سُلّم بعد الفترة' : x.overdue ? 'لم يُسلَّم' : 'لم يحن موعده'}</span></td><td dir="ltr">${x.score || '—'}</td><td>${x.pct == null ? '—' : fmtNum(x.pct) + '٪'}</td></tr>`).join('')}</tbody></table>` : '<div class="pempty">لم تُرسل واجبات في هذه الفترة.</div>'}
 
     ${sec('4', 'الاختبارات ونتائجها')}
     <div class="dr-cards">${card('الاختبارات', fmtNum(E.list.length))}${card('المحاكي', fmtNum(E.sims.length))}${card('متوسط النتائج', E.avg == null ? '—' : fmtNum(E.avg) + '٪', VERDICT(E.avg)[0])}${card('أعلى نتيجة', E.best == null ? '—' : fmtNum(E.best) + '٪', '', 'ok')}${card('آخر نتيجة', E.last == null ? '—' : fmtNum(E.last) + '٪')}${card('أسئلة التدريب', fmtNum(E.practice.answered), E.practice.pct == null ? '' : `دقة ${fmtNum(E.practice.pct)}٪`)}</div>
     <h3 class="dr-h">اتجاه النتائج</h3>${trendLine(E.trend)}
-    ${E.list.length ? `<table class="ptab dr-t"><thead><tr><th style="width:28px">م</th><th>الاختبار</th><th style="width:56px">المقرر</th><th style="width:50px">الأسئلة</th><th style="width:50px">الصحيحة</th><th style="width:50px">الخاطئة</th><th style="width:50px">المتروكة</th><th style="width:46px">النسبة</th><th style="width:74px">التقدير</th></tr></thead><tbody>${E.list.map((x, i) => { const [v, vt] = VERDICT(x.pct); return `<tr><td>${fmtNum(i + 1)}</td><td class="nm">${esc(x.title)}</td><td>${esc(x.subject)}</td><td>${fmtNum(x.q?.total || 0)}</td><td>${x.q?.right == null ? '—' : fmtNum(x.q.right)}</td><td>${x.q?.wrong == null ? '—' : fmtNum(x.q.wrong)}</td><td>${x.q?.blank == null ? '—' : fmtNum(x.q.blank)}</td><td>${x.pct == null ? (x.done ? 'بانتظار التصحيح' : 'لم يُؤدَّ') : fmtNum(x.pct) + '٪'}</td><td>${x.pct == null ? '—' : `<span class="pst ${vt === 'info' ? 'ok' : vt}">${v}</span>`}</td></tr>`; }).join('')}</tbody></table>` : ''}
+    ${E.list.length ? `<table class="ptab dr-t"><thead><tr><th style="width:28px">م</th><th>الاختبار</th><th style="width:56px">المقرر</th><th style="width:50px">الأسئلة</th><th style="width:50px">الصحيحة</th><th style="width:50px">الخاطئة</th><th style="width:50px">المتروكة</th><th style="width:46px">النسبة</th><th style="width:74px">التقدير</th></tr></thead><tbody>${E.list.map((x, i) => { const [v, vt] = VERDICT(x.pct); return `<tr><td>${fmtNum(i + 1)}</td><td class="nm">${esc(x.title)}</td><td>${esc(x.subject)}</td><td>${fmtNum(x.q?.total || 0)}</td><td>${x.q?.right == null ? '—' : fmtNum(x.q.right)}</td><td>${x.q?.wrong == null ? '—' : fmtNum(x.q.wrong)}</td><td>${x.q?.blank == null ? '—' : fmtNum(x.q.blank)}</td><td>${x.pct == null ? (x.done ? 'بانتظار التصحيح' : x.after ? 'بعد الفترة' : 'لم يُؤدَّ') : fmtNum(x.pct) + '٪'}</td><td>${x.pct == null ? '—' : `<span class="pst ${vt === 'info' ? 'ok' : vt}">${v}</span>`}</td></tr>`; }).join('')}</tbody></table>` : ''}
     ${E.sims.length ? `<table class="ptab dr-t"><thead><tr><th style="width:28px">م</th><th>محاكي الاختبار</th><th style="width:90px">التاريخ</th><th style="width:70px">الصحيحة</th><th style="width:56px">النسبة</th><th style="width:74px">التقدير</th></tr></thead><tbody>${E.sims.map((x, i) => { const [v, vt] = VERDICT(x.pct); return `<tr><td>${fmtNum(i + 1)}</td><td>${esc(x.focus || 'محاكٍ شامل')}</td><td>${fmtShort(x.date)}</td><td>${fmtNum(x.right)} / ${fmtNum(x.total)}</td><td>${fmtNum(x.pct)}٪</td><td><span class="pst ${vt === 'info' ? 'ok' : vt}">${v}</span></td></tr>`; }).join('')}</tbody></table>` : ''}
 
     ${sec('5', 'تحليل المهارات')}

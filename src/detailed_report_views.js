@@ -4,7 +4,7 @@ import { ic, toast } from './views2_head.js';
 import { printDocs, docShell, fmtGreg } from './print.js';
 import { detailedReport, detailedBody, firstDate, tone } from './detailed_report.js';
 
-export const DR_RANGES = [['all', 'كامل المدة'], ['30', 'آخر 30 يومًا'], ['7', 'آخر 7 أيام'], ['custom', 'فترة أخرى']];
+export const DR_RANGES = [['all', 'من أول حضور حتى اليوم'], ['30', 'آخر 30 يومًا'], ['7', 'آخر 7 أيام'], ['custom', 'فترة أخرى']];
 
 export function rangeOf(D, id, kind, from, to, n = riyadhNow()){
   if(kind === 'custom') return { from, to };
@@ -41,5 +41,5 @@ export function detailedDoc(r){
   return docShell({ docNo:`DR-${r.range.to.replace(/-/g, '')}-${String(r.trainee.id).replace(/[^a-z0-9]/gi, '').slice(-5).toUpperCase()}`, title:'التقرير التفصيلي للمتدرب', sub:'الحضور والواجبات والاختبارات وتحليل المهارات',
     info:[['المتدرب', r.trainee.name, 'wide'], ['القسم', r.sections.join('، ') || '—'], ['الخدمة', [...r.plans, ...r.programs].join('، ') || '—'], ['من', fmtGreg(r.range.from)], ['إلى', fmtGreg(r.range.to)]],
     stats:[['نسبة الحضور', A.rate == null ? '—' : fmtNum(A.rate) + '٪', tone(A.rate) === 'mute' ? '' : tone(A.rate)], ['الغياب', fmtNum(A.absent), A.absent ? 'bad' : 'ok'], ['أداء الواجبات', H.avg == null ? '—' : fmtNum(H.avg) + '٪', tone(H.avg) === 'mute' ? '' : tone(H.avg)], ['متوسط الاختبارات', E.avg == null ? '—' : fmtNum(E.avg) + '٪', tone(E.avg) === 'mute' ? '' : tone(E.avg)], ['المؤشر العام', r.overall == null ? '—' : fmtNum(r.overall) + '٪', tone(r.overall) === 'mute' ? '' : tone(r.overall)]],
-    body:detailedBody(r), note:'تقرير تلقائي من نظام المركز لولي الأمر للاطلاع والمتابعة؛ نتائج المحاكي مؤشر جاهزية تدريبي وليست درجة قياس.' });
+    body:detailedBody(r), note:'تقرير تلقائي من نظام المركز لولي الأمر للاطلاع والمتابعة. تُحتسب كل نتيجة بتاريخ تسليمها الفعلي داخل الفترة، ونتائج المحاكي مؤشر جاهزية تدريبي وليست درجة قياس.' });
 }
