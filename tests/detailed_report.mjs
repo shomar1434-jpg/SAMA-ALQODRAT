@@ -1,0 +1,50 @@
+// الخطوة CZ (طلب المالك 22 ديسمبر): التقرير التفصيلي للمتدرب في بوابة ولي الأمر (A4 / PDF)
+import { chromium } from 'playwright';
+import { serveDist, reporter } from './_server.mjs';
+import { detailedReport, VERDICT } from '../src/detailed_report.js';
+const { ok, failed } = reporter();
+
+// منطق خالص
+const D0 = { trainees:[{ id:'t', full_name:'سعد علي الحربي' }], plans:[{ id:'p', tier:'silver', name:'فضية' }],
+  subscriptions:[{ id:'s', trainee_id:'t', status:'active', section:'boys', subjects:['كمي'], plan_id:'p', start_date:'2026-11-01', end_date:'2027-01-30' }],
+  schedule_templates:[0, 1, 2, 3, 4].map(dow => ({ section:'boys', dow, start:'16:00', end:'18:00' })),
+  sub_attendance:[{ subscription_id:'s', trainee_id:'t', att_date:'2026-11-15', status:'حاضر' }, { subscription_id:'s', trainee_id:'t', att_date:'2026-11-16', status:'متأخر' }],
+  assignments:[{ id:'a1', title:'واجب', subject:'كمي', section:'boys', kind:'homework', publish_date:'2026-11-14', due_date:'2026-11-16', max_score:20 },
+    { id:'a2', title:'اختبار', subject:'كمي', section:'boys', kind:'quiz', type:'exam', publish_date:'2026-11-14', due_date:'2026-11-17', max_score:4, quiz:[{ id:'q1' }, { id:'q2' }, { id:'q3' }, { id:'q4' }] },
+    { id:'a3', title:'لغيره', subject:'كمي', section:'boys', kind:'homework', publish_date:'2026-11-14', due_date:'2026-11-17', max_score:10, targets:['x'] }],
+  submissions:[{ assignment_id:'a1', trainee_id:'t', status:'graded', score:15, submitted_at:'2026-11-16T10:00:00Z' },
+    { assignment_id:'a2', trainee_id:'t', status:'graded', score:2, answers:{ q1:'a', q2:'b', q3:'a' }, review:[{ id:'q1', correct:'a' }, { id:'q2', correct:'a' }, { id:'q3', correct:'a' }, { id:'q4', correct:'a' }], submitted_at:'2026-11-17T10:00:00Z' }],
+  attempts:[{ trainee_id:'t', kind:'sim', total:10, score:6, submitted_at:'2026-11-17T12:00:00Z', snapshot:[], answers:{} }] };
+const r = detailedReport(D0, 't', { from:'2026-11-15', to:'2026-11-30' }, { date:'2026-11-17', hm:'19:00' });
+ok(r.attendance.held === 3 && r.attendance.present === 2 && r.attendance.late === 1 && r.attendance.absent === 1 && r.attendance.rate === 67, 'الحضور في الفترة: المنعقد والحاضر والمتأخر والغائب والنسبة');
+ok(r.hw.total === 2 && r.hw.done === 2 && r.hw.avg === 63, 'الواجبات المستهدَف بها وحدها ومتوسط أدائها');
+const q = r.exams.list[0];
+ok(r.exams.list.length === 1 && q.q.right === 2 && q.q.wrong === 1 && q.q.blank === 1 && q.pct === 50, 'الاختبار: الصحيحة والخاطئة والمتروكة والنسبة');
+ok(r.exams.sims.length === 1 && r.exams.trend.length === 2 && r.exams.avg === 55, 'اتجاه النتائج من الاختبارات والمحاكي');
+ok(r.overall === 62 && VERDICT(95)[0] === 'ممتاز' && VERDICT(40)[0] === 'يحتاج مراجعة', 'المؤشر العام والتقدير');
+ok(r.summary.lines[0].includes('سعد') && r.summary.tips.length > 0, 'الملخص والتوصيات');
+
+// البوابة
+const { server, origin: U } = serveDist();
+const b = await chromium.launch();
+const p = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+const errs = []; p.on('pageerror', e => errs.push(e.message));
+await p.goto(U); await p.waitForTimeout(900);
+const link = await p.evaluate(() => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); return D.guardian_links.find(l => l.status === 'verified' && D.subscriptions.some(s => s.trainee_id === l.trainee_id)); });
+await p.goto(U + 'guardian/'); await p.waitForTimeout(700);
+await p.fill('#pl-phone', link.guardian_phone); await p.click('#plB'); await p.waitForTimeout(300); await p.fill('#pl-code', '1234'); await p.click('#plB'); await p.waitForTimeout(1000);
+ok(await p.isVisible('#drCard') && /التقرير التفصيلي/.test(await p.textContent('#drCard')), 'بطاقة «التقرير التفصيلي» في بوابة ولي الأمر');
+ok(await p.isHidden('#drC'), 'خانتا التاريخ مخفيتان حتى اختيار «فترة أخرى»');
+await p.selectOption('#drK', 'custom'); await p.fill('#drF', '2026-12-10'); await p.fill('#drT', '2026-12-01'); await p.click('#drGo'); await p.waitForTimeout(400);
+ok(!(await p.isVisible('#printRoot.on')), 'الفترة المقلوبة مرفوضة');
+await p.selectOption('#drK', 'all'); await p.click('#drGo'); await p.waitForTimeout(800);
+const txt = await p.textContent('#printRoot');
+ok(await p.isVisible('#printRoot.on') && /التقرير التفصيلي للمتدرب/.test(txt) && /مدير المركز/.test(txt) && await p.$('#printRoot .ph-logos img'), 'التقرير بالنموذج المعتمد: الترويسة والتوقيع والختم');
+ok(['ملخص الأداء العام', 'الحضور والغياب', 'الواجبات ونسبة أدائها', 'الاختبارات ونتائجها', 'تحليل المهارات', 'التوصيات'].every(h => txt.includes(h)), 'الأقسام الستة بعناوينها');
+ok((await p.$$('#printRoot .dr-ring svg')).length === 3 && (await p.$$('#printRoot .dr-chart')).length >= 1, 'الحلقات البيانية والرسوم');
+ok(!/\b[12]\d{9}\b/.test(txt), 'لا رقم هوية في التقرير');
+await p.click('#pbBack'); await p.waitForTimeout(300);
+ok(!(await p.isVisible('#printRoot.on')), 'الرجوع من المعاينة');
+ok(!errs.length, 'لا أخطاء في الصفحة' + (errs.length ? ': ' + errs.join(' | ') : ''));
+await b.close(); server.close();
+if (failed()) process.exit(1);
