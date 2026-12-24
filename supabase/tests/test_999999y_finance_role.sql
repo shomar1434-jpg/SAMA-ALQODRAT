@@ -62,6 +62,7 @@ begin
   -- تذكير القسط: الاستحقاق 27، والتذكير يوم 26 بعد التاسعة صباحًا
   perform set_config('app.uid', '', true);
   assert inst_due_date('2026-12-26') = '2026-12-27' and inst_due_date('2026-12-28') = '2027-01-27' and inst_due_date('2026-12-27') = '2026-12-27', 'الاستحقاق يوم 27';
+  update orders set pay_schedule = null where id = v_o;   -- استُلمت الدفعة الأولى اليوم فيبدأ توزيعها الشهر التالي؛ هنا يُختبر الافتراضي
   assert run_installment_reminders('2026-12-25 10:00') = 0, 'لا تذكير قبل يوم 26';
   assert run_installment_reminders('2026-12-26 08:00') = 0, 'لا تذكير قبل التاسعة';
   n := run_installment_reminders('2026-12-26 10:00');

@@ -18,6 +18,7 @@ import { SECTIONS, sectionOfGender, planTotal } from './qudurat.js';
 import { waTo } from './absence_notify.js';
 import { payHtml, bindPay, opsHtml, bindOps, isFull } from './billing_views.js';
 import { checkCertFee } from './ledger_logic.js';
+import { addMonth, firstDue, payEven, payAuto, payChunk } from './pay_schedule.js';
 import { openReviews, reviewsOfSub, REVIEW_KIND, REVIEW_DECISION } from './plan_review_logic.js';
 import { gridRows, gridTotals, KIND_TXT, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
 import { readXlsx, writeXlsx } from './xlsx_lite.js';
@@ -34,7 +35,7 @@ const filtered = rows => rows.filter(r => (BF.st === 'all' || (BF.st === 'due' ?
   && (!BF.rev || openRevOf(r).length) && (!BF.kind || r.kind === BF.kind) && (!BF.plan || r.plan_id === BF.plan) && (!BF.sec || r.section === BF.sec) && matchPerson(BF.sc, BF.q, r.t, r.t.guardian_phone, r.o.number, r.plan_name));
 
 export function pageBilling(){
-  const d = today(), due = nextDue(d), all = gridRows(AD, d).sort((a, b) => nameCmp(a.name, b.name)), list = filtered(all), t = gridTotals(list);
+  const d = today(), due = nextDue(d), all = gridRows(AD, d).sort((a, b) => nameCmp(a.name, b.name)), list = filtered(all), t = gridTotals(list, due);
   const plans = (AD.plans || []).filter(p => p.mode === 'in_person').sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const dueN = dueRows(AD, due).length;
   $('#main').innerHTML = titleBar(`${ic('wallet')}قسم الفوترة`, 'جدول <em>الفوترة</em>', 'صف لكل اشتراك بأعمدة ملف الإكسل المشترك. عدّل الاسم والجوالين مباشرة، ومن «عمليات» استلم الدفعات وأصدر الفواتير وأضف الخصم بسببه وألغِ أو استرد. كل عملية تُسجَّل باسم منفّذها. استحقاق القسط يوم 27 من كل شهر، والتذكير يوم 26.') +
@@ -61,7 +62,7 @@ export function pageBilling(){
         <td class="num"><b>${fmtNum(r.paid)}</b></td><td class="num" data-rem>${fmtNum(r.remaining)}</td><td class="num">${fmtNum(r.inst_left)}</td><td class="num">${r.inst_amount ? fmtNum(r.inst_amount) : '—'}</td>
         <td><input class="inp bg-in num" data-bf="phone" data-t="${r.t.id}" value="${esc(r.phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال المتدرب"></td>
         <td><input class="inp bg-in num" data-bf="guardian_phone" data-t="${r.t.id}" value="${esc(r.guardian_phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال ولي الأمر" placeholder="05XXXXXXXX"></td>
-        <td class="num">${r.next_due ? fmtShort(r.next_due) : '—'}</td><td><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></td>
+        <td class="num">${r.next_due ? fmtShort(r.next_due) : '—'}${r.late ? '<div class="hint"><span class="pill bad">متأخرة</span></div>' : ''}</td><td><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></td>
         <td><button class="btn sm" data-bgop="${r.id}">${ic('wallet')} عمليات</button></td></tr>`).join('')}</tbody>
       <tfoot><tr><th colspan="4">الإجمالي (${fmtNum(t.count)})</th><th class="num">${fmtNum(t.amount)}</th><th class="num">${fmtNum(t.discount)}</th><th></th><th class="num">${fmtNum(t.paid)}</th><th class="num">${fmtNum(t.remaining)}</th><th colspan="7"></th></tr></tfoot></table></div></div>`
       : emptyBox(all.length ? 'لا صفوف بهذه التصفية' : 'لا توجد اشتراكات بعد', all.length ? '' : 'أضف صفًا جديدًا أو استورد ملف الإكسل.')}`;
@@ -106,6 +107,38 @@ function reviewHtml(r){
           ${x.kind === 'plan' ? `<button class="btn sm" data-revok="${x.id}" data-dec="changed">${REVIEW_DECISION.changed}</button><span class="hint">غيّر الباقة أولًا من «تغيير الباقة» أسفل البطاقة، ثم أغلق الملاحظة.</span>` : ''}</div>`
       : `<p class="hint" style="margin:0"><span class="pill dot ok">${x.status === 'kept' ? (x.kind === 'status' ? 'الحالة صحيحة' : REVIEW_DECISION.kept) : REVIEW_DECISION.changed}</span> ${esc(x.resolve_note)} · ${esc((AD.actors || []).find(a => a.id === x.resolved_by)?.name || '')}</p>`}</div>`).join('')}`;
 }
+/* توزيع المتبقي على الشهور (الخطوة DE، قرار المالك): مبلغ كل شهر بيد مسؤولة الفوترة، والمجموع = المتبقي */
+const monthTxt = due => new Date(due + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory', { month:'long', year:'numeric', timeZone:'UTC' });
+function schedHtml(r){
+  if(r.kind !== 'plan' || !(r.remaining > 0) || r.o.cancelled_at || !isFull()) return '';
+  return `<h4 class="ord-sec">توزيع الدفعات على الشهور</h4><div data-sched>
+    <p class="hint" style="margin:0 0 8px">الاستحقاق يوم 27 من كل شهر. عدّل الشهر أو المبلغ، على أن يساوي المجموع المتبقي (${sar(r.remaining)}).</p>
+    <div id="scRows"></div>
+    <div class="ord-acts" style="margin:8px 0"><button type="button" class="btn sm" id="scAdd">${ic('plus')} إضافة شهر</button>
+      <label for="sc-n" class="hint">توزيع متساوٍ على</label><select class="inp" id="sc-n" style="width:auto"><option value="">اختر</option>${[1, 2, 3, 4, 5, 6, 8, 10, 12].map(n => `<option value="${n}">${n === 1 ? 'شهر واحد' : n === 2 ? 'شهرين' : n <= 10 ? `${fmtNum(n)} أشهر` : `${fmtNum(n)} شهرًا`}</option>`).join('')}</select>
+      <button type="button" class="btn sm" id="scAuto">التوزيع التلقائي</button></div>
+    <div class="ord-acts"><span id="scSum" role="status" style="flex:1;min-width:200px"></span><button type="button" class="btn sm pri" id="scSave">${ic('check')} حفظ التوزيع</button></div></div>`;
+}
+function bindSched(r, run){
+  if(!$('[data-sched]')) return;
+  const f = firstDue(today()), low = r.pays[0]?.due < f ? r.pays[0].due : f; let rows = r.pays.map(x => ({ ...x }));
+  const months = Array.from({ length:25 }, (_, i) => addMonth(low.slice(0, 7) < today().slice(0, 7) ? addMonth(today(), 0) : low, i));
+  const num = v => +toLatin(String(v)).replace(/[^\d.]/g, '') || 0, sum = () => Math.round(rows.reduce((a, x) => a + (+x.amount || 0), 0) * 100) / 100;
+  const total = () => { const s = sum(), df = Math.round((r.remaining - s) * 100) / 100, dup = new Set(rows.map(x => x.due)).size !== rows.length;
+    $('#scSum').innerHTML = `المجموع <b class="num">${sar(s)}</b> من ${sar(r.remaining)} ${dup ? '<span class="pill bad">شهر مكرر</span>' : df === 0 ? '<span class="pill ok">مطابق</span>' : df > 0 ? `<span class="pill warn">باقٍ ${sar(df)}</span>` : `<span class="pill bad">زائد ${sar(-df)}</span>`}`;
+    $('#scSave').disabled = df !== 0 || dup || !rows.length || rows.some(x => !(x.amount > 0)); };
+  const draw = () => { $('#scRows').innerHTML = rows.map((x, i) => `<div data-sc="${i}" style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+      <select class="inp" data-scm="${i}" aria-label="شهر الدفعة ${i + 1}" style="flex:1.4;min-width:0">${[...new Set([x.due, ...months])].sort().map(m => `<option value="${m}" ${m === x.due ? 'selected' : ''}>${monthTxt(m)}</option>`).join('')}</select>
+      <input class="inp num" data-sca="${i}" aria-label="مبلغ الدفعة ${i + 1}" inputmode="decimal" value="${x.amount || ''}" style="flex:1;min-width:0"><button type="button" class="btn sm" data-scx="${i}" aria-label="حذف الدفعة ${i + 1}" ${rows.length === 1 ? 'disabled' : ''}>${ic('x')}</button></div>`).join('');
+    $$('[data-scm]').forEach(e => e.onchange = () => { rows[+e.dataset.scm].due = e.value; rows.sort((a, b) => a.due.localeCompare(b.due)); draw(); });
+    $$('[data-sca]').forEach(e => e.oninput = () => { rows[+e.dataset.sca].amount = num(e.value); total(); });
+    $$('[data-scx]').forEach(e => e.onclick = () => { rows.splice(+e.dataset.scx, 1); draw(); }); total(); };
+  $('#scAdd').onclick = () => { const l = rows.length ? rows[rows.length - 1].due : ''; rows.push({ due:l && addMonth(l) > f ? addMonth(l) : f, amount:Math.max(0, Math.round((r.remaining - sum()) * 100) / 100) }); draw(); };
+  $('#sc-n').onchange = e => { if(e.target.value){ rows = payEven(r.remaining, f, +e.target.value); draw(); } };
+  $('#scAuto').onclick = () => { rows = payAuto(r.remaining, f, payChunk(r.plan?.installment_amount)); draw(); };
+  $('#scSave').onclick = e => run(e.currentTarget, () => Store.setSchedule(r.o.id, rows), 'حُفظ توزيع الدفعات');
+  draw();
+}
 function billingCard(orderId){
   const d = today(), r = gridRows(AD, d).find(x => x.id === orderId); if(!r) return;
   const o = r.o, msg = to => instMessage(to, r.plan_name, r.inst_amount || r.remaining);
@@ -114,10 +147,11 @@ function billingCard(orderId){
   modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(r.name)}</h3><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></div>
     <p class="hint" style="margin:4px 0 10px">${r.kind !== 'plan' ? `${KIND_TXT[r.kind]}: ` : ''}${esc(r.plan_name)} · ${esc(SECTIONS[r.section] || '')} · طلب <span dir="ltr">${esc(o.number)}</span> · <span dir="ltr">${esc(r.nid)}</span></p>
     <dl class="ord-dl"><dt>مبلغ الباقة</dt><dd>${sar(r.amount)}${r.discount ? ` · خصم ${sar(r.discount)}${r.discount_note ? ` (${esc(r.discount_note)})` : ''}` : ''}</dd>
-      <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.kind !== 'plan' ? (r.remaining ? ' · دفعة كاملة' : '') : r.inst_left ? ` · ${fmtNum(r.inst_left)} ${r.inst_left === 1 ? 'قسط' : 'أقساط'} × ${sar(r.inst_amount)}` : ''}</dd>
-      ${r.next_due ? `<dt>القسط القادم</dt><dd>${fmtShort(r.next_due)} (التذكير ${fmtShort(remindDate(r.next_due))})</dd>` : ''}</dl>
+      <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.kind !== 'plan' ? (r.remaining ? ' · دفعة كاملة' : '') : r.inst_left ? ` · ${r.inst_left === 1 ? 'دفعة واحدة' : r.inst_left === 2 ? 'دفعتان' : `${fmtNum(r.inst_left)} دفعات`}` : ''}</dd>
+      ${r.next_due ? `<dt>القسط القادم</dt><dd>${sar(r.inst_amount)} · ${fmtShort(r.next_due)}${r.late ? ' <span class="pill bad">متأخرة</span>' : ''} (التذكير ${fmtShort(remindDate(r.next_due))})</dd>` : ''}</dl>
     ${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
     ${reviewHtml(r)}
+    ${schedHtml(r)}
     <h4 class="ord-sec">استلام دفعة وإصدار فاتورتها</h4>${payHtml(o)}
     ${o.cancelled_at || !isFull() ? '' : `<h4 class="ord-sec">الخصم بالريال</h4>
       <div class="grid g2"><div class="field"><label for="bc-da">مبلغ الخصم (ريال)</label><input class="inp num" id="bc-da" inputmode="decimal" value="${r.discount || ''}" placeholder="0"></div>
@@ -131,7 +165,7 @@ function billingCard(orderId){
   const run = async (btn, fn, ok, reopen) => { E(''); setBusy(btn, true, 'جارٍ الحفظ');
     try { await fn(); await reloadAD(); closeModal(); toast(ok); pageBilling(); if(reopen !== false && (AD.orders || []).some(x => x.id === o.id)) billingCard(o.id); } catch(x){ setBusy(btn, false); E(x.message); } };
   $('#om-x').onclick = closeModal;
-  bindPay(o, run); bindOps(o, run);
+  bindPay(o, run); bindOps(o, run); bindSched(r, run);
   $$('[data-revok]').forEach(b => b.onclick = () => { const id = b.dataset.revok, n = $(`#rv-n-${id}`).value; if(String(n).trim().length < 3){ $(`#rv-e-${id}`).textContent = 'اكتب ملاحظة المراجعة'; return; }
     run(b, () => Store.resolvePlanReview(id, b.dataset.dec, n), 'أُغلقت ملاحظة المراجعة'); });
   if($('#bc-ds')){ const base = r.amount, pv = () => { const a = +toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || 0; $('#bc-dp').textContent = `الإجمالي بعد الخصم ${sar(Math.max(0, Math.round((base - a) * 100) / 100))} · المدفوع ${sar(o.paid_amount)}`; };

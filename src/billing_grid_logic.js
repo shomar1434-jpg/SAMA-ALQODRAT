@@ -11,6 +11,8 @@ import { planTotal, TIERS, subEnd } from './qudurat.js';
 import { orderRemaining } from './order_logic.js';
 import { splitTable, normPhone9, parseDate, TIER_KEYS } from './import_logic.js';
 
+import { payPlan, dueAmountAt } from './pay_schedule.js';
+
 export const DUE_DAY = 27;
 const r2 = v => Math.round((+v || 0) * 100) / 100;
 const pad = n => String(n).padStart(2, '0');
@@ -55,7 +57,8 @@ export function dueRows(D, due){
     const s = subOf(D, o), p = planOf(D, s), t = (D.trainees || []).find(x => x.id === o.trainee_id);
     if(!s || !p || !t || s.status === 'cancelled' || t.is_test) continue;
     if(!(r2(o.total - o.paid_amount) > 0.005) || String(s.created_at || '').slice(0, 10) > due) continue;
-    out.push({ o, s, plan:p, t, planName:tierName(p), amount:instAmount(o, p) });
+    const amount = dueAmountAt(payPlan(o, p, due), due); if(!(amount > 0)) continue;   // دفعة هذا الموعد وما تأخر قبله
+    out.push({ o, s, plan:p, t, planName:tierName(p), amount });
   }
   return out;
 }
@@ -91,10 +94,11 @@ export function gridRows(D, today){
     const s = subOf(D, o), p = planOf(D, s), t = t0;
     const total = r2(o.total), base = p ? planTotal(p) : r2(total + (+o.discount || 0)), amount = Math.max(base, total), paid = r2(o.paid_amount), rem = orderRemaining(o);
     const status = o.cancelled_at ? 'cancelled' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
-    rows.push({ id:o.id, o, s, plan:p, t, name:t.full_name || '', nid:t.national_id || '', plan_name:p ? tierName(p) : o.title, plan_id:p?.id || '', section:s?.section || '',
+    const pays = payPlan(o, p, today), next = pays[0];
+    rows.push({ id:o.id, o, s, plan:p, t, pays, name:t.full_name || '', nid:t.national_id || '', plan_name:p ? tierName(p) : o.title, plan_id:p?.id || '', section:s?.section || '',
       date:String(o.created_at || s?.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '', advance:advanceOf(D, o), paid, remaining:rem,
-      inst_left:o.cancelled_at ? 0 : instLeft(o, p), inst_amount:o.cancelled_at ? 0 : instAmount(o, p), phone:t.phone || '', guardian_phone:t.guardian_phone || '',
-      next_due:rem > 0 && !o.cancelled_at ? nextDue(today) : '', status, kind:'plan' });
+      inst_left:pays.length, inst_amount:next ? next.amount : 0, phone:t.phone || '', guardian_phone:t.guardian_phone || '',
+      next_due:next ? next.due : '', late:!!next && next.due < today, status, kind:'plan' });
   }
   return rows;
 }
@@ -110,10 +114,10 @@ function oneOffRow(D, o, t){
     plan_id:'', section:t.gender === 'أنثى' ? 'girls' : 'boys', date:String(o.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '',
     advance:advanceOf(D, o), paid, remaining:rem, inst_left:rem > 0 ? 1 : 0, inst_amount:rem, phone:t.phone || '', guardian_phone:t.guardian_phone || '', next_due:'', status };
 }
-export function gridTotals(rows){
+export function gridTotals(rows, due){
   const live = rows.filter(r => r.status !== 'cancelled');
   return { count:live.length, amount:r2(live.reduce((a, r) => a + r.amount, 0)), discount:r2(live.reduce((a, r) => a + r.discount, 0)), paid:r2(live.reduce((a, r) => a + r.paid, 0)),
-    remaining:r2(live.reduce((a, r) => a + r.remaining, 0)), due:live.filter(r => r.remaining > 0).length, dueAmount:r2(live.reduce((a, r) => a + r.inst_amount, 0)) };
+    remaining:r2(live.reduce((a, r) => a + r.remaining, 0)), due:live.filter(r => r.remaining > 0).length, dueAmount:r2(live.reduce((a, r) => a + (r.pays ? dueAmountAt(r.pays, due || '9999') : 0), 0)) };
 }
 
 /* الخصم بالريال مع سبب مكتوب ↔ admin_set_discount */

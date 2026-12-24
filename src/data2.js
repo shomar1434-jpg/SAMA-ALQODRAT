@@ -18,7 +18,7 @@ import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
 import { newActCode, resolveIdent, reqLive, REQ_TTL_MIN, REQ_MAX_HOUR, ACT_FAIL, ACT_LOCKED, ACT_MAX_FAILS, lockSince, lockMsg, actLeft, actLeftTxt, WINDOW_MINUTES, windowLive, sha256, LINK_TTL_MIN, LINK_MAX_HOUR, DEV_LINK_FAIL, linkLive, pwOk, PW_RULE, PW_FAIL } from './device_logic.js';
 import { checkProfile, checkGroup, GROUPS_MAX } from './trainer_logic.js';
-import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlocked, orderPublic, checkTransfer, validIban } from './order_logic.js';
+import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlocked, orderPublic, checkTransfer, validIban, planOfOrder } from './order_logic.js';
 import { checkRole, auditFilter, auditRedact } from './admin_logic.js';
 import { checkBirthGuardian, isKidsProgram, selfLinkLogic, LINK_FAIL, LINK_LOCKED, checkMinorConsent } from './identity_logic.js';
 import { checkElearning, isElearningTarget, xapiOutboxLocal, NAT_MAX } from './xapi_logic.js';
@@ -27,6 +27,7 @@ import { weeklyNotes } from './weekly_logic.js';
 import { financeView, discountApply, installmentNotes } from './billing_grid_logic.js';
 import { checkExpense, checkCertFee, EXPENSE_BUILTIN } from './ledger_logic.js';
 import { checkReviewNote, withPlanAt } from './plan_review_logic.js';
+import { checkSchedule, payAuto, payChunk, firstDue, afterPay } from './pay_schedule.js';
 import { lectureTrainees, liveStartNotes, cleanChat, REACTIONS, clampPip, firstName, canStart, STUDENT_KINDS, EVENTS_PER_MIN } from './live_logic.js';
 import { courseTitle, traineeCourses, teacherCourses, teacherOwns, courseTraineeIds, courseTeacherIds, checkUnit, checkItem, checkTopic, checkReply, unitVisible, unitNotes, firstName as cFirst, MOD_ACTIONS, POSTS_PER_MIN, TOPICS_PER_DAY } from './course_logic.js';
 import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG } from './break_logic.js';
@@ -988,7 +989,7 @@ export const LocalStore = {
     if(confirmed && o.payment==='confirmed') throw new Error('سبق تأكيد سداد هذا الطلب.');
     if(confirmed){ const a=Math.round(+amount*100)/100; if(!(a>0)) throw new Error('اكتب المبلغ الواصل فعليًا'); if(o.total>0 && a>r2(o.total-(+o.paid_amount||0))) throw new Error(`المبلغ أكبر من المتبقي (${Math.max(0,r2(o.total-(+o.paid_amount||0)))} ريال)`);
       if(!PAY_METHODS[method]) throw new Error('اختر طريقة السداد'); const prior=+o.paid_amount||0;
-      o.paid_amount=Math.round((prior+a)*100)/100; o.payment='confirmed'; D.invoice_seq=(D.invoice_seq||0)+1;
+      o.paid_amount=Math.round((prior+a)*100)/100; o.payment='confirmed'; afterPay(o, prior, planOfOrder(D, o), riyadhNow().date); D.invoice_seq=(D.invoice_seq||0)+1;
       const inv={id:uid(), ...buildInvoice(o, D.trainees.find(t=>t.id===o.trainee_id), {amount:a, seq:D.invoice_seq, date:riyadhNow().date, prior, method:PAY_METHODS[method]}), created_at:new Date().toISOString()}; D.invoices.push(inv);
       this._orderEvent(o,'payment_confirmed','admin',`${a} ريال · فاتورة ${inv.number}`); }
     else { if(D.invoices.some(i=>i.order_id===o.id&&i.doc_type==='refund'&&i.status==='issued')) throw new Error('للطلب إشعار استرداد ساري؛ ألغِه أولًا قبل إلغاء تأكيد السداد'); const base=+(o.opening?.paid)||0; if(o.payment!=='confirmed' || !D.invoices.some(i=>i.order_id===o.id && i.status==='issued')) throw new Error('لا دفعات مؤكدة داخل النظام لإلغائها'); if(String(reason||'').trim().length<3) throw new Error('اكتب سبب إلغاء تأكيد السداد');
@@ -1002,7 +1003,7 @@ export const LocalStore = {
     if(o.approval==='rejected') throw new Error('الطلب مرفوض'); if(o.payment!=='confirmed') throw new Error('أكّد الدفعة الأولى أولًا');
     const a=Math.round(+f.amount*100)/100, prior=+o.paid_amount||0, date=f.date||riyadhNow().date; if(!(a>0)) throw new Error('اكتب مبلغ الدفعة'); if(!PAY_METHODS[f.method]) throw new Error('اختر طريقة السداد');
     if(a>Math.round((o.total-prior)*100)/100) throw new Error(`المبلغ أكبر من المتبقي (${Math.max(0,o.total-prior)} ريال)`); if(date>riyadhNow().date) throw new Error('تاريخ الدفعة في المستقبل');
-    o.paid_amount=Math.round((prior+a)*100)/100; D.invoice_seq=(D.invoice_seq||0)+1;
+    o.paid_amount=Math.round((prior+a)*100)/100; afterPay(o, prior, planOfOrder(D, o), riyadhNow().date); D.invoice_seq=(D.invoice_seq||0)+1;
     const inv={id:uid(), ...buildInvoice(o, D.trainees.find(t=>t.id===o.trainee_id), {amount:a, seq:D.invoice_seq, date:riyadhNow().date, prior, method:PAY_METHODS[f.method], transfer_date:date, transfer_ref:String(f.reference||'').trim().slice(0,60)}), created_at:new Date().toISOString()}; D.invoices.push(inv);
     this._orderEvent(o,'payment_added','admin',`${a} ريال · ${PAY_METHODS[f.method]} · فاتورة ${inv.number}`); this.audit('order.payment_added', o.id); this.save(); return {ok:true, invoice:inv.number}; },
   /* ---- عمليات الفوترة (الخطوة AH) ↔ …_billing_ops.sql ---- */
@@ -1014,7 +1015,7 @@ export const LocalStore = {
     if(date>today) throw new Error('تاريخ السداد في المستقبل');
     /* قرار المالك: يُقبل أي مبلغ موجب؛ «المطلوب الآن» اقتراح لا حد أدنى ↔ …_pay_any_amount.sql */
     if(o.total>0 && sum>r2(o.total-prior)) throw new Error(`المبلغ أكبر من المتبقي (${Math.max(0,r2(o.total-prior))} ريال)`);
-    o.paid_amount=r2(prior+sum); o.payment='confirmed'; D.invoice_seq=(D.invoice_seq||0)+1;
+    o.paid_amount=r2(prior+sum); o.payment='confirmed'; afterPay(o, prior, planOfOrder(D, o), today); D.invoice_seq=(D.invoice_seq||0)+1;
     const inv={id:uid(), ...buildInvoice(o, D.trainees.find(t=>t.id===o.trainee_id), {amount:sum, seq:D.invoice_seq, date:today, prior, method:linesMethod(lines), transfer_date:date, transfer_ref:linesRef(lines)||(first?o.claim?.reference||'':''), lines}), created_at:new Date().toISOString()}; D.invoices.push(inv);
     this._orderEvent(o, first?'payment_confirmed':'payment_added', 'admin', `${sum} ريال · ${linesText(lines)} · فاتورة ${inv.number}`); this.audit('order.receive', o.id); this.save(); return {ok:true, invoice:inv.number, id:inv.id}; },
   /* ترقية أو تخفيض الباقة: يبقى تاريخ البداية (قرار المالك) وتُحسب النهاية للباقة الجديدة ↔ admin_change_plan */
@@ -1074,6 +1075,12 @@ export const LocalStore = {
     const op=this._newOrder({trainee_id:x.trainee_id, kind:'certificate', title:'رسوم إصدار شهادة: '+x.label, total:x.amount, due_now:x.amount}), o=this.data.orders.find(y=>y.id===op.id);
     o.approval='approved'; o.events=[{at:new Date().toISOString(), action:'created', by:'admin', reason:'رسوم إصدار شهادة'}]; this.save(); return {ok:true, order_id:o.id, number:o.number}; },
   /* الخصم بالريال مع سبب مكتوب (الخطوة DB) ↔ admin_set_discount */
+  /* توزيع المتبقي على الشهور (الخطوة DE) ↔ admin_set_schedule؛ null = التوزيع التلقائي */
+  async setSchedule(id, rows){ await this._role('full', true); const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
+    if(o.kind!=='plan') throw new Error('التوزيع للباقات فقط'); if(o.cancelled_at || o.approval==='rejected') throw new Error('الطلب ملغى أو مرفوض');
+    const today=riyadhNow().date, rem=r2(o.total-(+o.paid_amount||0)); if(!(rem>0)) throw new Error('لا متبقي على الطلب');
+    const out=rows ? checkSchedule(rows, rem, today) : payAuto(rem, firstDue(today), payChunk(planOfOrder(this.data, o)?.installment_amount));
+    o.pay_schedule={base:+o.paid_amount||0, rows:out}; this._orderEvent(o,'schedule','admin',out.map(x=>`${x.due.slice(0,7)}: ${x.amount}`).join(' · ')); this.audit('orders.update', o.id, {after:{pay_schedule:out}}); this.save(); return {ok:true, rows:out}; },
   async setDiscount(id, amount, reason){ await this._role('full', true); const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
     const sub=(this.data.subscriptions||[]).find(x=>x.id===o.subscription_id), r=discountApply(o, amount, reason, sub&&(this.data.plans||[]).find(p=>p.id===sub.plan_id)); Object.assign(o, {discount:r.discount, total:r.total, due_now:Math.min(o.due_now, r.total), discount_note:r.discount>0?r.reason:''});
     this._orderEvent(o,'discount','admin',`خصم ${r.discount} ريال · ${r.reason}`); this.audit('orders.update', o.id, {after:{discount:r.discount, total:r.total}}); this.save(); return {ok:true, total:r.total, discount:r.discount}; },
@@ -1458,6 +1465,7 @@ export const CloudStore = {
   async voidExpense(id, reason){ return this._e(await this._rpcB('admin_void_expense',{p_id:id, p_reason:String(reason||'')})); },
   async expenseReceipt(id){ return this._e(await this._rpcB('admin_expense_receipt',{p_id:id})); },
   async certFee(f){ const x=checkCertFee(f); return this._e(await this._rpcB('admin_cert_fee',{p:x})); },
+  async setSchedule(id, rows){ return this._e(await this._rpcB('admin_set_schedule',{p_id:id, p_rows:rows||null})); },
   async setDiscount(id, amount, reason){ return this._e(await this._rpcB('admin_set_discount',{p_id:id, p_amount:+amount, p_reason:String(reason||'')})); },
   _strip(o, keys){ const r={...o}; keys.forEach(k=>delete r[k]); return r; },
   async saveProgram(p){ const row=this._strip(p,['id','created_at','cohort']); if(!row.code) row.code = p.accreditation_no ? 'p'+p.accreditation_no : 'px'+Math.random().toString(36).slice(2,8); this._e(p.id ? await this.sb.from('programs').update(row).eq('id',p.id) : await this.sb.from('programs').insert(row)); },
