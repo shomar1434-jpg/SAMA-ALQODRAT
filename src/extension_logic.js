@@ -53,5 +53,7 @@ export function subTags(D, s){
   const out = [], n = Number(s?.extra_sessions) || 0;
   if(n > 0) out.push({ key:'extra', text:`+${fmtNum(n)} ${n === 1 ? 'جلسة مضافة' : n === 2 ? 'جلستان مضافتان' : n <= 10 ? 'جلسات مضافة' : 'جلسة مضافة'}`, tone:'info' });
   if(s?.upgraded_at) out.push({ key:'upgrade', text: wasUpgrade(D, s) ? 'تمت الترقية' : 'تغيّرت الباقة', tone:'ok' });
+  // «تأكد من الباقة» (الخطوة DD): ملاحظة مراجعة مفتوحة، لا تغيّر شيئًا
+  for(const r of (D?.plan_reviews || [])) if(r.subscription_id === s?.id && r.status === 'open') out.push({ key:'review', text: r.kind === 'status' ? 'تأكد من حالة الاشتراك' : 'تأكد من الباقة', tone:'warn' });
   return out;
 }

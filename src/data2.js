@@ -26,6 +26,7 @@ import { ratingDue, checkRating } from './rating_logic.js';
 import { weeklyNotes } from './weekly_logic.js';
 import { financeView, discountApply, installmentNotes } from './billing_grid_logic.js';
 import { checkExpense, checkCertFee, EXPENSE_BUILTIN } from './ledger_logic.js';
+import { checkReviewNote, withPlanAt } from './plan_review_logic.js';
 import { lectureTrainees, liveStartNotes, cleanChat, REACTIONS, clampPip, firstName, canStart, STUDENT_KINDS, EVENTS_PER_MIN } from './live_logic.js';
 import { courseTitle, traineeCourses, teacherCourses, teacherOwns, courseTraineeIds, courseTeacherIds, checkUnit, checkItem, checkTopic, checkReply, unitVisible, unitNotes, firstName as cFirst, MOD_ACTIONS, POSTS_PER_MIN, TOPICS_PER_DAY } from './course_logic.js';
 import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG } from './break_logic.js';
@@ -516,7 +517,7 @@ export const LocalStore = {
     this.save(); return structuredClone(saved);
   },
   async adminData(){ this.ensureLectures(); this.autoArchive(); this.autoReport(); this.autoPurgeArchive(); this.save(); const D=JSON.parse(JSON.stringify(this.data));
-    D.actors=(D.admins||[]).map(a=>({id:a.id, name:a.name, role:a.role})); D.expenses=D.expenses||[]; D.expense_types=D.expense_types||EXPENSE_BUILTIN.map((name,i)=>({name, builtin:true, sort:i+1})); delete D.expense_receipts;
+    D.actors=(D.admins||[]).map(a=>({id:a.id, name:a.name, role:a.role})); D.plan_reviews=withPlanAt(D.plan_reviews||[], D.subscriptions||[]).map(r=>({...r, trainee_id:(D.subscriptions||[]).find(s=>s.id===r.subscription_id)?.trainee_id, plan_id:(D.subscriptions||[]).find(s=>s.id===r.subscription_id)?.plan_id})); D.expenses=D.expenses||[]; D.expense_types=D.expense_types||EXPENSE_BUILTIN.map((name,i)=>({name, builtin:true, sort:i+1})); delete D.expense_receipts;
     return (await this.adminMe())?.role==='finance' ? financeView(D) : D; },   // مسؤول الفوترة يرى ما يلزم الفوترة فقط ↔ finance_data()
   /* تقرير اليوم: محليًا يُولَّد عند أول فتح للإدارة بعد 20:30 (لا خادم مجدول في الوضع التجريبي). سحابيًا: pg_cron */
   autoReport(){ const n=riyadhNow(), D=this.data; D.daily_reports=D.daily_reports||[]; if(isPastReportTime(n) && !D.daily_reports.some(r=>r.date===n.date)){ const r=makeReport(D, n.date, 'snapshot', '', n); if(!r.existing){ r.report.auto=true; D.daily_reports.push(r.report); } } },
@@ -1053,6 +1054,11 @@ export const LocalStore = {
   async saveOrderMeta(id, f){ const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); const total=Math.round(+f.total*100)/100;
     if(!(total>0)) throw new Error('اكتب إجمالي الرسوم'); if(total<(+o.paid_amount||0)) throw new Error('الإجمالي أقل من المدفوع');
     o.total=total; o.due_now=Math.min(o.due_now,total); o.discount_note=String(f.discount_note||'').trim().slice(0,200); this._orderEvent(o,'edited','admin',`${total} ريال${o.discount_note?' · '+o.discount_note:''}`); this.save(); return {ok:true}; },
+  /* «تأكد من الباقة» (الخطوة DD) ↔ admin_resolve_plan_review */
+  async resolvePlanReview(id, decision, note){ const r=(this.data.plan_reviews||[]).find(x=>x.id===id); if(!r) throw new Error('الملاحظة غير موجودة');
+    const n=checkReviewNote(note); if(!['kept','changed'].includes(decision)) throw new Error('قرار غير صالح'); if(r.status!=='open') throw new Error('الملاحظة مغلقة');
+    const s=(this.data.subscriptions||[]).find(x=>x.id===r.subscription_id); if(decision==='changed' && r.kind==='plan' && s?.plan_id===r.plan_at) throw new Error('لم تتغير الباقة بعد؛ غيّرها من «تغيير الباقة» أولًا');
+    Object.assign(r,{status:decision, resolve_note:n, resolved_by:'demo-admin', resolved_at:new Date().toISOString()}); this.audit('plan_reviews.update', r.id, {after:{status:decision}}); this.save(); return {ok:true}; },
   /* المصروفات ورسوم الشهادات (الخطوة DC) ↔ admin_save_expense / admin_void_expense / admin_expense_receipt / admin_cert_fee */
   async saveExpense(f){ await this._role('full', true); const D=this.data, x=checkExpense(f), n=riyadhNow();
     D.expenses=D.expenses||[]; D.expense_types=D.expense_types||EXPENSE_BUILTIN.map((name,i)=>({name, builtin:true, sort:i+1}));
@@ -1439,13 +1445,15 @@ export const CloudStore = {
     const hm = v => String(v||'').slice(0,5), tm = r => ({...r, time:new Date(r.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})});
     const actors = (await this.sb.rpc('admin_actor_names')).data || [];   // «نُفّذت بواسطة» (الخطوة DB)
     const ledger = (await this.sb.rpc('finance_ledger')).data || {};      // المصروفات وأنواعها (الخطوة DC)
+    const reviews = (await this.sb.rpc('plan_reviews_data')).data || [];  // «تأكد من الباقة» (الخطوة DD؛ فارغ قبل الترحيل)
     const att=this._e(a).map(x=>({...x, time:new Date(x.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})}));
     return {programs:this._e(p), packages:this._e(k), trainees:this._e(t), cohorts:this._e(c), enrollments:this._e(e), attendance:att, settings:this._e(s), certificates:this._e(ce), partners:this._e(pt).map(x=>({...x, order:x.sort_order})),
       plans:this._e(pl), schedule_templates:this._e(tp).map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})), schedule_exceptions:this._e(ex).map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})),
-      subscriptions:this._e(su), sub_attendance:this._e(sa).map(tm), checkin_attempts:this._e(at).map(x=>({...x, trainee_hint:x.trainee_hint})), custom_requests:this._e(cr), audit_logs:[], teachers:this._e(te), guardian_links:this._e(gl), notifications:this._e(nt), assignments:[], submissions:[], daily_reports:this._e(dr), policies:this._e(po), policy_acceptances:this._e(pa), profile_change_requests:this._e(pcr), questions:this._e(qs), actors, expenses:(ledger.expenses||[]).map(e=>({...e, amount:+e.amount})), expense_types:ledger.expense_types||[], orders:this._e(ord).map(o=>({...o, events:this._e(oev).filter(e=>e.order_id===o.id)})), invoices:this._e(inv).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))})), program_requests:this._e(prq), absence_alerts:abs.error?[]:(abs.data||[]), teacher_contacts:tcs.error?[]:(tcs.data||[])};
+      subscriptions:this._e(su), sub_attendance:this._e(sa).map(tm), checkin_attempts:this._e(at).map(x=>({...x, trainee_hint:x.trainee_hint})), custom_requests:this._e(cr), audit_logs:[], teachers:this._e(te), guardian_links:this._e(gl), notifications:this._e(nt), assignments:[], submissions:[], daily_reports:this._e(dr), policies:this._e(po), policy_acceptances:this._e(pa), profile_change_requests:this._e(pcr), questions:this._e(qs), actors, plan_reviews:reviews, expenses:(ledger.expenses||[]).map(e=>({...e, amount:+e.amount})), expense_types:ledger.expense_types||[], orders:this._e(ord).map(o=>({...o, events:this._e(oev).filter(e=>e.order_id===o.id)})), invoices:this._e(inv).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))})), program_requests:this._e(prq), absence_alerts:abs.error?[]:(abs.data||[]), teacher_contacts:tcs.error?[]:(tcs.data||[])};
   },
-  async _financeData(){ const d=this._e(await this.sb.rpc('finance_data')); const ev=d.order_events||[], lg=(await this.sb.rpc('finance_ledger')).data||{};
-    return financeView({...d, expenses:(lg.expenses||[]).map(e=>({...e, amount:+e.amount})), expense_types:lg.expense_types||[], orders:(d.orders||[]).map(o=>({...o, events:ev.filter(e=>e.order_id===o.id)})), invoices:(d.invoices||[]).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))}))}); },
+  async _financeData(){ const d=this._e(await this.sb.rpc('finance_data')); const ev=d.order_events||[], lg=(await this.sb.rpc('finance_ledger')).data||{}, rv=(await this.sb.rpc('plan_reviews_data')).data||[];
+    return financeView({...d, plan_reviews:rv, expenses:(lg.expenses||[]).map(e=>({...e, amount:+e.amount})), expense_types:lg.expense_types||[], orders:(d.orders||[]).map(o=>({...o, events:ev.filter(e=>e.order_id===o.id)})), invoices:(d.invoices||[]).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))}))}); },
+  async resolvePlanReview(id, decision, note){ return this._e(await this._rpcB('admin_resolve_plan_review',{p_id:id, p_decision:decision, p_note:String(note||'')})); },
   async saveExpense(f){ const x=checkExpense(f); return this._e(await this._rpcB('admin_save_expense',{p:{...x, type:f.type===x.type?x.type:f.type, other_type:x.type, receipt:f.receipt||null}})); },
   async voidExpense(id, reason){ return this._e(await this._rpcB('admin_void_expense',{p_id:id, p_reason:String(reason||'')})); },
   async expenseReceipt(id){ return this._e(await this._rpcB('admin_expense_receipt',{p_id:id})); },

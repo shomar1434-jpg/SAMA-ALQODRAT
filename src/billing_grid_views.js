@@ -18,10 +18,11 @@ import { SECTIONS, sectionOfGender, planTotal } from './qudurat.js';
 import { waTo } from './absence_notify.js';
 import { payHtml, bindPay, opsHtml, bindOps, isFull } from './billing_views.js';
 import { checkCertFee } from './ledger_logic.js';
+import { openReviews, reviewsOfSub, REVIEW_KIND, REVIEW_DECISION } from './plan_review_logic.js';
 import { gridRows, gridTotals, KIND_TXT, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
 import { readXlsx, writeXlsx } from './xlsx_lite.js';
 
-const BF = { q:'', sc:'all', st:'all', plan:'', sec:'', kind:'' };
+const BF = { q:'', sc:'all', st:'all', plan:'', sec:'', kind:'', rev:false };
 const sar = v => `${fmtNum(v)} ريال`;
 const today = () => riyadhNow().date;
 const actorName = by => { if(!by || by === 'admin') return 'الإدارة'; if(by === 'trainee') return 'صاحب الطلب'; return (AD.actors || []).find(a => a.id === by)?.name || 'الإدارة'; };
@@ -30,14 +31,14 @@ export function download(blob, name){
   catch(e){ toast('تعذّر التنزيل هنا'); }
 }
 const filtered = rows => rows.filter(r => (BF.st === 'all' || (BF.st === 'due' ? r.remaining > 0 && r.status !== 'cancelled' : r.status === BF.st))
-  && (!BF.kind || r.kind === BF.kind) && (!BF.plan || r.plan_id === BF.plan) && (!BF.sec || r.section === BF.sec) && matchPerson(BF.sc, BF.q, r.t, r.t.guardian_phone, r.o.number, r.plan_name));
+  && (!BF.rev || openRevOf(r).length) && (!BF.kind || r.kind === BF.kind) && (!BF.plan || r.plan_id === BF.plan) && (!BF.sec || r.section === BF.sec) && matchPerson(BF.sc, BF.q, r.t, r.t.guardian_phone, r.o.number, r.plan_name));
 
 export function pageBilling(){
   const d = today(), due = nextDue(d), all = gridRows(AD, d).sort((a, b) => nameCmp(a.name, b.name)), list = filtered(all), t = gridTotals(list);
   const plans = (AD.plans || []).filter(p => p.mode === 'in_person').sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const dueN = dueRows(AD, due).length;
   $('#main').innerHTML = titleBar(`${ic('wallet')}قسم الفوترة`, 'جدول <em>الفوترة</em>', 'صف لكل اشتراك بأعمدة ملف الإكسل المشترك. عدّل الاسم والجوالين مباشرة، ومن «عمليات» استلم الدفعات وأصدر الفواتير وأضف الخصم بسببه وألغِ أو استرد. كل عملية تُسجَّل باسم منفّذها. استحقاق القسط يوم 27 من كل شهر، والتذكير يوم 26.') +
-    `<div class="grid g4" style="margin-bottom:14px" id="bgCards">${[['الاشتراكات', fmtNum(t.count), 'g'], ['المدفوع', sar(t.paid), 'ok'], ['المتبقي', sar(t.remaining), 'bad'], [`مستحقات ${fmtShort(due)} (${fmtNum(dueN)})`, sar(t.dueAmount), 'warn']]
+    reviewBanner() + `<div class="grid g4" style="margin-bottom:14px" id="bgCards">${[['الاشتراكات', fmtNum(t.count), 'g'], ['المدفوع', sar(t.paid), 'ok'], ['المتبقي', sar(t.remaining), 'bad'], [`مستحقات ${fmtShort(due)} (${fmtNum(dueN)})`, sar(t.dueAmount), 'warn']]
       .map(([k, v, c]) => `<div class="card pad ostat"><span class="hint"><span class="pill dot ${c}" aria-hidden="true" style="padding:0 4px;margin-inline-end:4px"></span>${k}</span><b class="num">${v}</b></div>`).join('')}</div>
     <div class="filters" style="margin-bottom:10px">
       <button class="btn pri sm" id="bgNew">${ic('plus')} صف جديد</button>
@@ -55,7 +56,7 @@ export function pageBilling(){
     ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb bg-t" id="bgT"><thead><tr><th>اسم المتدرب رباعيًا</th><th>السجل المدني</th><th>الباقة</th><th>تاريخ الاشتراك</th><th>مبلغ الباقة</th><th>الخصم</th><th>الدفعة المقدمة</th><th>المدفوع</th><th>المتبقي</th><th>الأقساط المتبقية</th><th>مبلغ القسط</th><th>جوال المتدرب</th><th>جوال ولي الأمر</th><th>القسط القادم</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${list.map(r => `<tr data-bgid="${r.id}">
         <td><input class="inp bg-in" data-bf="full_name" data-t="${r.t.id}" value="${esc(r.name)}" aria-label="اسم المتدرب" maxlength="80"></td>
-        <td class="num" dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}<div class="hint">${r.kind === 'plan' ? esc(SECTIONS[r.section] || '') : `<span class="pill info" data-kind="${r.kind}">${KIND_TXT[r.kind]}</span>`}</div></td><td class="num">${r.date ? fmtShort(r.date) : '—'}</td>
+        <td class="num" dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}${revBadge(r)}<div class="hint">${r.kind === 'plan' ? esc(SECTIONS[r.section] || '') : `<span class="pill info" data-kind="${r.kind}">${KIND_TXT[r.kind]}</span>`}</div></td><td class="num">${r.date ? fmtShort(r.date) : '—'}</td>
         <td class="num">${fmtNum(r.amount)}</td><td class="num">${r.discount ? `<span title="${esc(r.discount_note)}">${fmtNum(r.discount)}</span>` : '—'}</td><td class="num">${fmtNum(r.advance)}</td>
         <td class="num"><b>${fmtNum(r.paid)}</b></td><td class="num" data-rem>${fmtNum(r.remaining)}</td><td class="num">${fmtNum(r.inst_left)}</td><td class="num">${r.inst_amount ? fmtNum(r.inst_amount) : '—'}</td>
         <td><input class="inp bg-in num" data-bf="phone" data-t="${r.t.id}" value="${esc(r.phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال المتدرب"></td>
@@ -67,7 +68,7 @@ export function pageBilling(){
   const set = (k, v) => { BF[k] = v; pageBilling(); };
   let qT; $('#bg-q').oninput = e => { BF.q = e.target.value; clearTimeout(qT); qT = setTimeout(() => { pageBilling(); const el = $('#bg-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 300); };
   $('#bg-sc').onchange = e => set('sc', e.target.value); $('#bg-s').onchange = e => set('st', e.target.value); $('#bg-p').onchange = e => set('plan', e.target.value); $('#bg-sec').onchange = e => set('sec', e.target.value); $('#bg-k').onchange = e => set('kind', e.target.value);
-  $('#bgNew').onclick = newRowModal; $('#bgCert').onclick = () => certFeeModal(); $('#bgImp').onclick = importModal; $('#bgDue').onclick = () => dueModal(due);
+  $('#bgNew').onclick = newRowModal; if($('#bgRev')) $('#bgRev').onclick = () => { BF.rev = !BF.rev; pageBilling(); }; $('#bgCert').onclick = () => certFeeModal(); $('#bgImp').onclick = importModal; $('#bgDue').onclick = () => dueModal(due);
   $('#bgX').onclick = () => download(writeXlsx(exportRows(list), 'الفوترة'), `sama-billing-${d}.xlsx`);
   $('#bgP').onclick = () => printDocs([gridDoc(list, d)], 'جدول الفوترة');
   $$('[data-bgop]').forEach(b => b.onclick = () => billingCard(b.dataset.bgop));
@@ -85,6 +86,26 @@ export function pageBilling(){
 }
 
 /* ---------- بطاقة الصف: العمليات ---------- */
+const openRevOf = r => r.s ? reviewsOfSub(AD, r.s.id).filter(x => x.status === 'open') : [];
+const revBadge = r => openRevOf(r).map(x => `<span class="pill warn" data-planrev="${x.id}" style="margin-inline-start:4px">${REVIEW_KIND[x.kind]}</span>`).join('');
+function reviewBanner(){
+  const n = openReviews(AD).length; if(!n) return '';
+  return `<div class="card pad" data-planrev-banner style="margin-bottom:12px;border-inline-start:4px solid var(--warning);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <span style="flex:1;min-width:220px"><b>تأكد من الباقة: ${fmtNum(n)} ${n <= 10 ? 'ملاحظات' : 'ملاحظة'} للمراجعة</b><br><span class="hint">فروق بين كشف المركز والنظام. لم يتغير شيء في الاشتراكات؛ راجع كل صف وأغلق ملاحظته بقرار.</span></span>
+    <button class="btn sm" id="bgRev" aria-pressed="${BF.rev}">${BF.rev ? 'عرض كل الصفوف' : 'عرض صفوف المراجعة'}</button></div>`;
+}
+function reviewHtml(r){
+  const list = r.s ? reviewsOfSub(AD, r.s.id) : []; if(!list.length) return '';
+  const cur = r.plan_name;
+  return `<h4 class="ord-sec">${ic('alert')} مراجعة الباقة</h4>${list.map(x => `<div class="card pad" data-revbox="${x.id}" style="margin-bottom:8px;${x.status === 'open' ? 'border-inline-start:4px solid var(--warning)' : ''}">
+      <b>${REVIEW_KIND[x.kind]}</b> <span class="hint">${esc(x.source || '')}</span>
+      <dl class="ord-dl" style="margin:6px 0"><dt>في الكشف</dt><dd>${esc(x.file_value || '—')}</dd><dt>في النظام</dt><dd>${x.kind === 'status' ? esc(r.s?.status === 'cancelled' ? 'ملغى' : 'قائم') : esc(cur)}</dd>${x.note ? `<dt>ملاحظة</dt><dd>${esc(x.note)}</dd>` : ''}</dl>
+      ${x.status === 'open' ? `<div class="field" style="margin:0 0 6px"><label for="rv-n-${x.id}">ملاحظة المراجعة <i>*</i></label><input class="inp" id="rv-n-${x.id}" maxlength="300" placeholder="مثل: راجعت إيصال الاشتراك، الباقة صحيحة"></div>
+        <div class="errtxt" id="rv-e-${x.id}" role="alert"></div>
+        <div class="ord-acts"><button class="btn sm pri" data-revok="${x.id}" data-dec="kept">${ic('check')} ${x.kind === 'status' ? 'الحالة في النظام صحيحة' : REVIEW_DECISION.kept}</button>
+          ${x.kind === 'plan' ? `<button class="btn sm" data-revok="${x.id}" data-dec="changed">${REVIEW_DECISION.changed}</button><span class="hint">غيّر الباقة أولًا من «تغيير الباقة» أسفل البطاقة، ثم أغلق الملاحظة.</span>` : ''}</div>`
+      : `<p class="hint" style="margin:0"><span class="pill dot ok">${x.status === 'kept' ? (x.kind === 'status' ? 'الحالة صحيحة' : REVIEW_DECISION.kept) : REVIEW_DECISION.changed}</span> ${esc(x.resolve_note)} · ${esc((AD.actors || []).find(a => a.id === x.resolved_by)?.name || '')}</p>`}</div>`).join('')}`;
+}
 function billingCard(orderId){
   const d = today(), r = gridRows(AD, d).find(x => x.id === orderId); if(!r) return;
   const o = r.o, msg = to => instMessage(to, r.plan_name, r.inst_amount || r.remaining);
@@ -96,6 +117,7 @@ function billingCard(orderId){
       <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.kind !== 'plan' ? (r.remaining ? ' · دفعة كاملة' : '') : r.inst_left ? ` · ${fmtNum(r.inst_left)} ${r.inst_left === 1 ? 'قسط' : 'أقساط'} × ${sar(r.inst_amount)}` : ''}</dd>
       ${r.next_due ? `<dt>القسط القادم</dt><dd>${fmtShort(r.next_due)} (التذكير ${fmtShort(remindDate(r.next_due))})</dd>` : ''}</dl>
     ${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
+    ${reviewHtml(r)}
     <h4 class="ord-sec">استلام دفعة وإصدار فاتورتها</h4>${payHtml(o)}
     ${o.cancelled_at || !isFull() ? '' : `<h4 class="ord-sec">الخصم بالريال</h4>
       <div class="grid g2"><div class="field"><label for="bc-da">مبلغ الخصم (ريال)</label><input class="inp num" id="bc-da" inputmode="decimal" value="${r.discount || ''}" placeholder="0"></div>
@@ -110,6 +132,8 @@ function billingCard(orderId){
     try { await fn(); await reloadAD(); closeModal(); toast(ok); pageBilling(); if(reopen !== false && (AD.orders || []).some(x => x.id === o.id)) billingCard(o.id); } catch(x){ setBusy(btn, false); E(x.message); } };
   $('#om-x').onclick = closeModal;
   bindPay(o, run); bindOps(o, run);
+  $$('[data-revok]').forEach(b => b.onclick = () => { const id = b.dataset.revok, n = $(`#rv-n-${id}`).value; if(String(n).trim().length < 3){ $(`#rv-e-${id}`).textContent = 'اكتب ملاحظة المراجعة'; return; }
+    run(b, () => Store.resolvePlanReview(id, b.dataset.dec, n), 'أُغلقت ملاحظة المراجعة'); });
   if($('#bc-ds')){ const base = r.amount, pv = () => { const a = +toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || 0; $('#bc-dp').textContent = `الإجمالي بعد الخصم ${sar(Math.max(0, Math.round((base - a) * 100) / 100))} · المدفوع ${sar(o.paid_amount)}`; };
     $('#bc-da').oninput = pv;
     $('#bc-ds').onclick = e => run(e.currentTarget, () => Store.setDiscount(o.id, toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || '0', $('#bc-dr').value), 'حُفظ الخصم وسببه'); }

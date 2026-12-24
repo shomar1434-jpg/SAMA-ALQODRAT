@@ -141,7 +141,7 @@ export function financeView(D){
     enrollments:(D.enrollments || []).map(e => pick(e, ['id', 'trainee_id', 'cohort_id', 'status', 'created_at'])),
     settings:{ id:1, bank:D.settings?.bank, require_order_approval:D.settings?.require_order_approval },
     actors:D.actors || (D.admins || []).map(a => ({ id:a.id, name:a.name, role:a.role })),
-    notifications:(D.notifications || []).filter(x => x.kind === 'installment'), wa_outbox:D.wa_outbox || [], expenses:D.expenses || [], expense_types:D.expense_types || [], finance:true };
+    notifications:(D.notifications || []).filter(x => x.kind === 'installment'), wa_outbox:D.wa_outbox || [], expenses:D.expenses || [], expense_types:D.expense_types || [], plan_reviews:D.plan_reviews || [], finance:true };
   EMPTY.forEach(k => { out[k] = []; });
   return out;
 }
