@@ -1982,3 +1982,10 @@ body.lr-lock{overflow:hidden}
 .dr-skc .dr-hb>div{grid-template-columns:28mm 1fr 10mm auto}
 .dr-tips{margin:2px 0 6px;padding-inline-start:18px;font-size:11px}.dr-tips li{margin:2px 0}
 .dr .pempty{padding:8px;text-align:center;color:#5d7375;font-size:10.5px;border:1px dashed #c9dcd8;border-radius:8px;margin:4px 0}
+
+/* جدول الفوترة (الخطوة DB) */
+.bg-t td{vertical-align:middle;white-space:nowrap}
+.bg-t .bg-in{min-width:120px;height:36px;padding:4px 8px}
+.bg-t .bg-in[data-bf="full_name"]{min-width:200px}
+.bg-t .bg-in[aria-busy="true"]{opacity:.6}
+.bg-t tfoot th{background:var(--surface-2);font-weight:600}

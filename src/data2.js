@@ -24,6 +24,7 @@ import { checkBirthGuardian, isKidsProgram, selfLinkLogic, LINK_FAIL, LINK_LOCKE
 import { checkElearning, isElearningTarget, xapiOutboxLocal, NAT_MAX } from './xapi_logic.js';
 import { ratingDue, checkRating } from './rating_logic.js';
 import { weeklyNotes } from './weekly_logic.js';
+import { financeView, discountApply, installmentNotes } from './billing_grid_logic.js';
 import { lectureTrainees, liveStartNotes, cleanChat, REACTIONS, clampPip, firstName, canStart, STUDENT_KINDS, EVENTS_PER_MIN } from './live_logic.js';
 import { courseTitle, traineeCourses, teacherCourses, teacherOwns, courseTraineeIds, courseTeacherIds, checkUnit, checkItem, checkTopic, checkReply, unitVisible, unitNotes, firstName as cFirst, MOD_ACTIONS, POSTS_PER_MIN, TOPICS_PER_DAY } from './course_logic.js';
 import { checkBreak, planBreak, breakNoteText, canRevokeBreak, REVOKE_LOCK_MSG } from './break_logic.js';
@@ -513,7 +514,9 @@ export const LocalStore = {
     this.audit('assistant_responses.'+(previous?'update':'insert'),row.id);
     this.save(); return structuredClone(saved);
   },
-  async adminData(){ this.ensureLectures(); this.autoArchive(); this.autoReport(); this.autoPurgeArchive(); this.save(); return JSON.parse(JSON.stringify(this.data)); },
+  async adminData(){ this.ensureLectures(); this.autoArchive(); this.autoReport(); this.autoPurgeArchive(); this.save(); const D=JSON.parse(JSON.stringify(this.data));
+    D.actors=(D.admins||[]).map(a=>({id:a.id, name:a.name, role:a.role}));
+    return (await this.adminMe())?.role==='finance' ? financeView(D) : D; },   // مسؤول الفوترة يرى ما يلزم الفوترة فقط ↔ finance_data()
   /* تقرير اليوم: محليًا يُولَّد عند أول فتح للإدارة بعد 20:30 (لا خادم مجدول في الوضع التجريبي). سحابيًا: pg_cron */
   autoReport(){ const n=riyadhNow(), D=this.data; D.daily_reports=D.daily_reports||[]; if(isPastReportTime(n) && !D.daily_reports.some(r=>r.date===n.date)){ const r=makeReport(D, n.date, 'snapshot', '', n); if(!r.existing){ r.report.auto=true; D.daily_reports.push(r.report); } } },
   async generateReport(date, kind='snapshot', note=''){ const D=this.data; D.daily_reports=D.daily_reports||[]; const r=makeReport(D, date, kind, note); if(!r.existing){ D.daily_reports.push(r.report); this.audit('daily_report.'+r.report.kind, date); this.save(); } return r; },
@@ -839,7 +842,7 @@ export const LocalStore = {
   async ytSync(){ this._assignVideos(); this.save(); return {ok:true, skipped:true, local:true}; },
   /* صندوق الوارد (الخطوة D): تنبيهات بدء الجلسة تُنشأ عند الحاجة (في السحابة: pg_cron كل دقيقة)، ومفتاح منع التكرار */
   runReminders(){ const D=this.data; D.notifications=D.notifications||[]; const keys=new Set(D.notifications.map(x=>x.dedupe_key).filter(Boolean));
-    const n=riyadhNow(), add=[...sessionReminders(D, n), ...weeklyNotes(D, n).map(x=>({id:uid(), at:new Date().toISOString(), read_at:null, ...x}))].filter(x=>!keys.has(x.dedupe_key)); if(add.length){ D.notifications.push(...add); this.save(); } return add.length; },
+    const n=riyadhNow(), add=[...sessionReminders(D, n), ...installmentNotes(D, n).map(x=>({id:uid(), at:new Date().toISOString(), read_at:null, ...x})), ...weeklyNotes(D, n).map(x=>({id:uid(), at:new Date().toISOString(), read_at:null, ...x}))].filter(x=>!keys.has(x.dedupe_key)); if(add.length){ D.notifications.push(...add); this.save(); } return add.length; },
   async inboxState(role){ const s=await this.portalSession(role); if(!s) return {items:[], unread:0}; this.load(); this.runReminders(); const sc=scopeData(this.data, role, s.phone); return sc ? inboxOf(sc, role) : {items:[], unread:0}; },
   async adminNotify(f){ const D=this.data, text=String(f.text||'').trim(); if(text.length<3) throw new Error('اكتب نص الرسالة'); if(text.length>600) throw new Error('الرسالة أطول من 600 حرف');
     if(!['student','guardian','teacher'].includes(f.audience)) throw new Error('اختر الفئة المستهدفة');
@@ -1001,9 +1004,9 @@ export const LocalStore = {
     const inv={id:uid(), ...buildInvoice(o, D.trainees.find(t=>t.id===o.trainee_id), {amount:a, seq:D.invoice_seq, date:riyadhNow().date, prior, method:PAY_METHODS[f.method], transfer_date:date, transfer_ref:String(f.reference||'').trim().slice(0,60)}), created_at:new Date().toISOString()}; D.invoices.push(inv);
     this._orderEvent(o,'payment_added','admin',`${a} ريال · ${PAY_METHODS[f.method]} · فاتورة ${inv.number}`); this.audit('order.payment_added', o.id); this.save(); return {ok:true, invoice:inv.number}; },
   /* ---- عمليات الفوترة (الخطوة AH) ↔ …_billing_ops.sql ---- */
-  async _role(min){ const me=await this.adminMe(); if(min==='owner' ? me?.role!=='owner' : !['owner','full'].includes(me?.role)) throw new Error(min==='owner'?'هذه العملية يعتمدها المالك وحده':'تأكيد السداد لمدير النظام فقط'); },
+  async _role(min, bill){ const me=await this.adminMe(); if(bill && me?.role==='finance') return; if(min==='owner' ? me?.role!=='owner' : !['owner','full'].includes(me?.role)) throw new Error(min==='owner'?'هذه العملية يعتمدها المالك وحده':'تأكيد السداد لمدير النظام فقط'); },
   /* استلام مبلغ بطريقة أو أكثر: فاتورة واحدة تُفصَّل فيها الطرق؛ أول استلام يؤكد السداد ↔ admin_receive_payment */
-  async receivePayment(id, f){ await this._role('full'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); D.invoices=D.invoices||[];
+  async receivePayment(id, f){ await this._role('full', true); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); D.invoices=D.invoices||[];
     if(o.approval==='rejected') throw new Error('الطلب مرفوض'); if(o.cancelled_at) throw new Error('الطلب ملغى');
     const {lines, sum}=checkLines(f.lines), today=riyadhNow().date, date=f.date||(o.payment!=='confirmed'&&o.claim?.date)||today, prior=+o.paid_amount||0, first=o.payment!=='confirmed';
     if(date>today) throw new Error('تاريخ السداد في المستقبل');
@@ -1025,14 +1028,14 @@ export const LocalStore = {
     o.title='باقة '+planName(pl); o.total=total; o.due_now=Math.min(o.due_now,total); const sur=Math.max(0,r2(o.paid_amount-total));
     this._orderEvent(o,'plan_changed','admin',`من باقة ${planName(old)} إلى باقة ${planName(pl)} · الإجمالي ${total} ريال${sur?` · فائض ${sur} ريال`:''} · ${String(f.reason).trim()}`); this.audit('order.plan_change', o.id); this.save(); return {ok:true, surplus:sur}; },
   /* إلغاء وانسحاب: يلغي الاشتراك أو التسجيل ويبقي الطلب وسجله؛ الاسترداد قرار مستقل ↔ admin_cancel_order */
-  async cancelOrder(id, reason){ await this._role('owner'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
+  async cancelOrder(id, reason){ await this._role('owner', true); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
     if(o.cancelled_at) throw new Error('الطلب ملغى مسبقًا'); if(String(reason||'').trim().length<3) throw new Error('اكتب سبب الإلغاء');
     o.cancelled_at=new Date().toISOString(); o.cancel_reason=String(reason).trim().slice(0,300); o.provisional=false;
     if(o.subscription_id){ const s=D.subscriptions.find(x=>x.id===o.subscription_id); if(s) s.status='cancelled'; }
     D.enrollments.filter(e=>(o.enrollment_ids||[]).includes(e.id)).forEach(e=>{ e.status='ملغى'; });
     this._orderEvent(o,'cancelled','admin',reason); this.audit('order.cancel', o.id); this.save(); return {ok:true, refundable:refundable(o)}; },
   /* الاسترداد بأمر المالك: إشعار استرداد بطرق الرد، مرتبط بآخر فاتورة للطلب ↔ admin_refund */
-  async refundOrder(id, f){ await this._role('owner'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); D.invoices=D.invoices||[];
+  async refundOrder(id, f){ await this._role('owner', true); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); D.invoices=D.invoices||[];
     const max=refundable(o); if(!(max>0)) throw new Error('لا مبلغ قابل للاسترداد: يكون بعد إلغاء الطلب أو عند فائض بعد تخفيض الباقة');
     const {lines, sum}=checkLines(f.lines); if(sum>max) throw new Error(`المبلغ أكبر من القابل للاسترداد (${max} ريال)`); if(String(f.reason||'').trim().length<3) throw new Error('اكتب سبب الاسترداد');
     const today=riyadhNow().date, last=D.invoices.filter(i=>i.order_id===o.id&&i.status==='issued'&&i.doc_type!=='refund').sort((a,b)=>b.number.localeCompare(a.number))[0];
@@ -1041,7 +1044,7 @@ export const LocalStore = {
       number:refundNumber(D.refund_seq, today.slice(0,4)), remaining:orderRemaining(o), doc_type:'refund', ref_invoice:last?.number||'', reason:String(f.reason).trim().slice(0,300), created_at:new Date().toISOString()}; D.invoices.push(doc);
     this._orderEvent(o,'refunded','admin',`${sum} ريال · ${linesText(lines)} · ${doc.number} · ${doc.reason}`); this.audit('order.refund', o.id); this.save(); return {ok:true, number:doc.number, id:doc.id}; },
   /* إلغاء إشعار استرداد صدر خطأً: يعيد المبلغ إلى المدفوع ↔ admin_void_refund */
-  async voidRefund(id, reason){ await this._role('owner'); const D=this.data, i=(D.invoices||[]).find(x=>x.id===id); if(!i||i.doc_type!=='refund') throw new Error('الإشعار غير موجود'); if(i.status!=='issued') throw new Error('الإشعار ملغى مسبقًا');
+  async voidRefund(id, reason){ await this._role('owner', true); const D=this.data, i=(D.invoices||[]).find(x=>x.id===id); if(!i||i.doc_type!=='refund') throw new Error('الإشعار غير موجود'); if(i.status!=='issued') throw new Error('الإشعار ملغى مسبقًا');
     if(String(reason||'').trim().length<3) throw new Error('اكتب سبب الإلغاء'); const o=D.orders.find(x=>x.id===i.order_id);
     i.status='void'; i.void_reason=String(reason).trim().slice(0,300); i.voided_at=new Date().toISOString(); o.paid_amount=r2(o.paid_amount+i.paid); o.refunded=r2(o.refunded-i.paid);
     this._orderEvent(o,'refund_voided','admin',`${i.number} · ${reason}`); this.audit('order.refund_void', o.id); this.save(); return {ok:true}; },
@@ -1049,6 +1052,10 @@ export const LocalStore = {
   async saveOrderMeta(id, f){ const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); const total=Math.round(+f.total*100)/100;
     if(!(total>0)) throw new Error('اكتب إجمالي الرسوم'); if(total<(+o.paid_amount||0)) throw new Error('الإجمالي أقل من المدفوع');
     o.total=total; o.due_now=Math.min(o.due_now,total); o.discount_note=String(f.discount_note||'').trim().slice(0,200); this._orderEvent(o,'edited','admin',`${total} ريال${o.discount_note?' · '+o.discount_note:''}`); this.save(); return {ok:true}; },
+  /* الخصم بالريال مع سبب مكتوب (الخطوة DB) ↔ admin_set_discount */
+  async setDiscount(id, amount, reason){ await this._role('full', true); const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
+    const r=discountApply(o, amount, reason); Object.assign(o, {discount:r.discount, total:r.total, due_now:Math.min(o.due_now, r.total), discount_note:r.discount>0?r.reason:''});
+    this._orderEvent(o,'discount','admin',`خصم ${r.discount} ريال · ${r.reason}`); this.audit('orders.update', o.id, {after:{discount:r.discount, total:r.total}}); this.save(); return {ok:true, total:r.total, discount:r.discount}; },
   /* تعديل بيانات المتدرب من الإدارة (استكمال الناقص) */
   async saveTrainee(id, f){ const D=this.data, t=D.trainees.find(x=>x.id===id); if(!t) throw new Error('المتدرب غير موجود'); const p={};
     if('full_name' in f){ if(String(f.full_name).trim().length<3) throw new Error('اكتب الاسم'); p.full_name=String(f.full_name).trim().replace(/\s+/g,' '); }
@@ -1382,7 +1389,9 @@ export const CloudStore = {
   async checkin(nid, code, programCode, opts={}){ return this._e(await this.sb.rpc('checkin',{p_nid:nid, p_code:code||null, p_program:programCode||null, p_device:opts.device||'', p_choice:opts.choice||null})); },
   async todayCode(){ return this._e(await this.sb.rpc('daily_code')); },
   async isAdmin(){ const {data:{session}} = await this.sb.auth.getSession(); if(!session) return false; return !!(await this.adminMe()); },
-  async adminMe(){ const r=await this.sb.rpc('admin_me'); return r.error?null:(r.data||null); },
+  async adminMe(){ const r=await this.sb.rpc('admin_me'); const me=r.error?null:(r.data||null); this._fin=me?.role==='finance'; return me; },
+  /* مسؤول الفوترة: عمليات الفوترة تمر عبر billing_op (قائمة ثابتة في الخادم) وتُسجَّل باسمه (الخطوة DB) */
+  _rpcB(name, args){ return this._fin ? this.sb.rpc('billing_op',{p_op:name, p_args:args||{}}) : this.sb.rpc(name, args); },
   async adminGuide(){ const {data, error}=await this.sb.storage.from('guides').download('admin.html');
     if(error){ const m=String(error.message||error.statusCode||''); if(/not.?found|404|400/i.test(m)) { const me=await this.adminMe(); if(!['owner','full'].includes(me?.role)) throw new Error(GUIDE_DENIED); return null; } throw new Error('تعذّر تحميل الدليل'); }
     return new Blob([await data.text()],{type:'text/html'}); },
@@ -1403,6 +1412,7 @@ export const CloudStore = {
   async resetAdminPassword(id){ const {data, error}=await this.sb.functions.invoke('admin-invite',{body:{action:'reset_password', user_id:id}});
     if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّرت إعادة التعيين؛ حاول مرة أخرى'); } return data; },
   async adminData(){
+    if((await this.adminMe())?.role==='finance') return this._financeData();
     await this.sb.rpc('archive_ended_cohorts');
     const since = addDays(riyadhNow().date,-400), q=(t,f)=>f(this.sb.from(t).select('*'));
     const [p,k,t,c,e,a,s,ce,pt,pl,tp,ex,su,sa,at,cr,te,gl,nt,dr,po,pa,pcr,qs,ord,oev,inv,prq,abs,tcs] = await Promise.all([
@@ -1412,11 +1422,15 @@ export const CloudStore = {
       q('sub_attendance',x=>x.gte('att_date',since).limit(100000)), q('checkin_attempts',x=>x.gte('date',addDays(riyadhNow().date,-30)).limit(20000)), q('custom_requests',x=>x.order('created_at',{ascending:false}).limit(500)),
       q('teachers',x=>x.order('full_name')), q('guardian_links',x=>x), q('notifications',x=>x.gte('date',addDays(riyadhNow().date,-30)).limit(5000)), q('daily_reports',x=>x.gte('date',addDays(riyadhNow().date,-60)).order('date',{ascending:false})), q('policies',x=>x.order('created_at')), q('policy_acceptances',x=>x.limit(50000)), q('profile_change_requests',x=>x.order('created_at',{ascending:false}).limit(500)), q('questions',x=>x.neq('status','deleted').limit(20000)), q('orders',x=>x.order('created_at',{ascending:false}).limit(5000)), q('order_events',x=>x.order('at').limit(50000)), q('invoices',x=>x.order('created_at',{ascending:false}).limit(20000)), q('program_requests',x=>x.order('created_at').limit(5000)), q('absence_alerts',x=>x.limit(50000)), q('teacher_contacts',x=>x)]);
     const hm = v => String(v||'').slice(0,5), tm = r => ({...r, time:new Date(r.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})});
+    const actors = (await this.sb.rpc('admin_actor_names')).data || [];   // «نُفّذت بواسطة» (الخطوة DB)
     const att=this._e(a).map(x=>({...x, time:new Date(x.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})}));
     return {programs:this._e(p), packages:this._e(k), trainees:this._e(t), cohorts:this._e(c), enrollments:this._e(e), attendance:att, settings:this._e(s), certificates:this._e(ce), partners:this._e(pt).map(x=>({...x, order:x.sort_order})),
       plans:this._e(pl), schedule_templates:this._e(tp).map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})), schedule_exceptions:this._e(ex).map(x=>({...x, start:hm(x.start_time), end:hm(x.end_time)})),
-      subscriptions:this._e(su), sub_attendance:this._e(sa).map(tm), checkin_attempts:this._e(at).map(x=>({...x, trainee_hint:x.trainee_hint})), custom_requests:this._e(cr), audit_logs:[], teachers:this._e(te), guardian_links:this._e(gl), notifications:this._e(nt), assignments:[], submissions:[], daily_reports:this._e(dr), policies:this._e(po), policy_acceptances:this._e(pa), profile_change_requests:this._e(pcr), questions:this._e(qs), orders:this._e(ord).map(o=>({...o, events:this._e(oev).filter(e=>e.order_id===o.id)})), invoices:this._e(inv).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))})), program_requests:this._e(prq), absence_alerts:abs.error?[]:(abs.data||[]), teacher_contacts:tcs.error?[]:(tcs.data||[])};
+      subscriptions:this._e(su), sub_attendance:this._e(sa).map(tm), checkin_attempts:this._e(at).map(x=>({...x, trainee_hint:x.trainee_hint})), custom_requests:this._e(cr), audit_logs:[], teachers:this._e(te), guardian_links:this._e(gl), notifications:this._e(nt), assignments:[], submissions:[], daily_reports:this._e(dr), policies:this._e(po), policy_acceptances:this._e(pa), profile_change_requests:this._e(pcr), questions:this._e(qs), actors, orders:this._e(ord).map(o=>({...o, events:this._e(oev).filter(e=>e.order_id===o.id)})), invoices:this._e(inv).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))})), program_requests:this._e(prq), absence_alerts:abs.error?[]:(abs.data||[]), teacher_contacts:tcs.error?[]:(tcs.data||[])};
   },
+  async _financeData(){ const d=this._e(await this.sb.rpc('finance_data')); const ev=d.order_events||[];
+    return financeView({...d, orders:(d.orders||[]).map(o=>({...o, events:ev.filter(e=>e.order_id===o.id)})), invoices:(d.invoices||[]).map(i=>({...i, total:+i.total, paid:+i.paid, remaining:+i.remaining, lines:(i.lines||[]).map(x=>({...x, amount:+x.amount}))}))}); },
+  async setDiscount(id, amount, reason){ return this._e(await this._rpcB('admin_set_discount',{p_id:id, p_amount:+amount, p_reason:String(reason||'')})); },
   _strip(o, keys){ const r={...o}; keys.forEach(k=>delete r[k]); return r; },
   async saveProgram(p){ const row=this._strip(p,['id','created_at','cohort']); if(!row.code) row.code = p.accreditation_no ? 'p'+p.accreditation_no : 'px'+Math.random().toString(36).slice(2,8); this._e(p.id ? await this.sb.from('programs').update(row).eq('id',p.id) : await this.sb.from('programs').insert(row)); },
   async deleteProgram(id){ this._e(await this.sb.from('programs').delete().eq('id',id)); },
@@ -1446,7 +1460,7 @@ export const CloudStore = {
   async cancelSessions(f){ const r=await this.sb.rpc('admin_cancel_sessions',{p:{from:f.from, to:f.to, sections:f.sections?.length?f.sections:['boys','girls'], reason:f.reason, note:f.note||'', preview:!!f.preview}}); return this._e(r); },
   async revokeSessionBreak(id){ return this._e(await this.sb.rpc('admin_revoke_session_break',{p_id:id})); },
   async sessionBreaks(){ return this._e(await this.sb.from('session_breaks').select('*').order('seq',{ascending:false}).limit(50)); },
-  async saveSubscription(f){ return this._e(await this.sb.rpc('admin_save_subscription',{p:{...f, plan:undefined}})); },
+  async saveSubscription(f){ return this._e(await this._rpcB('admin_save_subscription',{p:{...f, plan:undefined}})); },
   async cancelSubscription(id, on=true){ const s=this._e(await this.sb.from('subscriptions').select('start_date').eq('id',id).single()); this._e(await this.sb.from('subscriptions').update({status: on?'cancelled':(s.start_date?'active':'pending')}).eq('id',id)); },
   async setSubAttendance(subscription_id, date, status){ this._e(await this.sb.rpc('set_sub_attendance',{p_sub:subscription_id, p_date:date, p_status:status})); },
   async requestCustomPlan(f){ return this._e(await this.sb.rpc('request_custom_plan',{p:{...f, _device:regDevice()}})); },
@@ -1605,21 +1619,21 @@ export const CloudStore = {
   async xapiOutbox(limit=300){ return this._e(await this.sb.rpc('admin_xapi_outbox',{p_limit:limit})); },
   async xapiSend(){ const {data, error}=await this.sb.functions.invoke('xapi-send',{body:{action:'send'}}); if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّر الإرسال'); } return data; },
   async orderReportTransfer(f){ return this._e(await this.sb.rpc('order_report_transfer',{p:f})); },
-  async reviewOrder(id, decision, reason, expected_version){ return this._e(await this.sb.rpc('admin_review_order',{p_id:id, p_decision:decision, p_reason:reason||'', p_version:expected_version??null})); },
-  async confirmOrderPayment(id, amount, confirmed=true, reason='', method='transfer'){ return this._e(await this.sb.rpc('admin_confirm_payment',{p_id:id, p_amount:+amount||0, p_confirmed:confirmed, p_reason:reason||'', p_method:method})); },
-  async addOrderPayment(id, f){ return this._e(await this.sb.rpc('admin_add_payment',{p_id:id, p:f})); },
-  async receivePayment(id, f){ return this._e(await this.sb.rpc('admin_receive_payment',{p_id:id, p:f})); },
-  async changePlan(id, f){ return this._e(await this.sb.rpc('admin_change_plan',{p_id:id, p:f})); },
-  async cancelOrder(id, reason){ return this._e(await this.sb.rpc('admin_cancel_order',{p_id:id, p_reason:String(reason||'')})); },
-  async refundOrder(id, f){ return this._e(await this.sb.rpc('admin_refund',{p_id:id, p:f})); },
-  async voidRefund(id, reason){ return this._e(await this.sb.rpc('admin_void_refund',{p_id:id, p_reason:String(reason||'')})); },
-  async saveOrderMeta(id, f){ return this._e(await this.sb.rpc('admin_save_order_meta',{p_id:id, p:f})); },
-  async saveTrainee(id, f){ return this._e(await this.sb.rpc('admin_save_trainee',{p_id:id, p:f})); },
+  async reviewOrder(id, decision, reason, expected_version){ return this._e(await this._rpcB('admin_review_order',{p_id:id, p_decision:decision, p_reason:reason||'', p_version:expected_version??null})); },
+  async confirmOrderPayment(id, amount, confirmed=true, reason='', method='transfer'){ return this._e(await this._rpcB('admin_confirm_payment',{p_id:id, p_amount:+amount||0, p_confirmed:confirmed, p_reason:reason||'', p_method:method})); },
+  async addOrderPayment(id, f){ return this._e(await this._rpcB('admin_add_payment',{p_id:id, p:f})); },
+  async receivePayment(id, f){ return this._e(await this._rpcB('admin_receive_payment',{p_id:id, p:f})); },
+  async changePlan(id, f){ return this._e(await this._rpcB('admin_change_plan',{p_id:id, p:f})); },
+  async cancelOrder(id, reason){ return this._e(await this._rpcB('admin_cancel_order',{p_id:id, p_reason:String(reason||'')})); },
+  async refundOrder(id, f){ return this._e(await this._rpcB('admin_refund',{p_id:id, p:f})); },
+  async voidRefund(id, reason){ return this._e(await this._rpcB('admin_void_refund',{p_id:id, p_reason:String(reason||'')})); },
+  async saveOrderMeta(id, f){ return this._e(await this._rpcB('admin_save_order_meta',{p_id:id, p:f})); },
+  async saveTrainee(id, f){ return this._e(await this._rpcB('admin_save_trainee',{p_id:id, p:f})); },
   async resolveImportNote(id, idx, done=true){ return this._e(await this.sb.rpc('admin_resolve_import_note',{p_id:id, p_idx:idx, p_done:done})); },
-  async importLegacy(rows){ if(!Array.isArray(rows)||!rows.length) throw new Error('لا صفوف للاستيراد؛ اختر الملف من جديد'); return this._e(await this.sb.rpc('admin_import_legacy',{p:rows})); },
-  async attachReceipt(id, image){ return this._e(await this.sb.rpc('admin_attach_receipt',{p_id:id, p_image:image})); },
-  async invoiceReceipt(id){ return this._e(await this.sb.rpc('admin_invoice_receipt',{p_id:id})); },
-  async setOrderProvisional(id, on, reason){ return this._e(await this.sb.rpc('admin_order_provisional',{p_id:id, p_on:!!on, p_reason:reason||''})); },
+  async importLegacy(rows){ if(!Array.isArray(rows)||!rows.length) throw new Error('لا صفوف للاستيراد؛ اختر الملف من جديد'); return this._e(await this._rpcB('admin_import_legacy',{p:rows})); },
+  async attachReceipt(id, image){ return this._e(await this._rpcB('admin_attach_receipt',{p_id:id, p_image:image})); },
+  async invoiceReceipt(id){ return this._e(await this._rpcB('admin_invoice_receipt',{p_id:id})); },
+  async setOrderProvisional(id, on, reason){ return this._e(await this._rpcB('admin_order_provisional',{p_id:id, p_on:!!on, p_reason:reason||''})); },
   async saveBank(b){ return this._e(await this.sb.rpc('admin_save_bank',{p:b})); },
   async guardianSelfLink(national_id){ const r=this._e(await this.sb.rpc('guardian_self_link',{p_nid:String(national_id||'').trim()})); if(!r?.ok) throw new Error(LINK_FAIL); return r; },
   async saveGuardianLink(l){ const t=this._e(await this.sb.from('trainees').select('id').eq('national_id',l.national_id).maybeSingle()); if(!t) throw new Error('لا يوجد متدرب بهذا السجل المدني');

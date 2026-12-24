@@ -2,8 +2,9 @@
    أدوار المسؤولين وسجل الحركات (الخطوة Z) — مطابق لـ supabase/migrations/…_admin_roles_audit.sql
    owner: المالك الأساسي (واحد) · full: مدير نظام كامل يمنحه المالك صراحة · staff: مسؤول عادي (التشغيل اليومي)
    ===================================================================== */
-export const ADMIN_ROLES = { owner:'المالك الأساسي', full:'مدير نظام كامل', staff:'مسؤول عادي' };
+export const ADMIN_ROLES = { owner:'المالك الأساسي', full:'مدير نظام كامل', staff:'مسؤول عادي', finance:'مسؤول الفوترة' };
 export const ROLE_HINT = {
+  finance:'قسم الفوترة والمدفوعات فقط: جدول الفوترة والطلبات والفواتير. يؤكد السداد ويستلم المبالغ ويصدر الفواتير، ويضيف الخصم بالريال، ويلغي ويسترد، وكل ذلك بسبب مكتوب ويُسجَّل باسمه. لا يرى الحضور ولا المتدربين ولا أي قسم آخر.',
   full:'يدير المسؤولين العاديين، ويعدّل الإعدادات، ويؤكد السداد ويلغيه. لا يمس المالك ولا يرى أرشيف الحركات.',
   staff:'التشغيل اليومي: الحضور، المتدربون، الدفعات، الطلبات، البنوك والواجبات. لا يدير المسؤولين ولا يعدّل الإعدادات ولا يؤكد السداد أو يلغيه.'
 };
@@ -11,7 +12,9 @@ export const isFull = role => role === 'owner' || role === 'full';
 export const isOwner = role => role === 'owner';
 /* صفحات لا يراها إلا من له الدور المطلوب */
 export const PAGE_ROLE = { 'admin-settings':'full', 'admin-admins':'full', 'admin-archive':'full', 'admin-audit':'owner', 'admin-futurex':'full' };
-export const canSeePage = (role, page) => { const need = PAGE_ROLE[page]; return !need || (need === 'owner' ? isOwner(role) : isFull(role)); };
+/* مسؤول الفوترة (الخطوة DB): قسم الفوترة والمدفوعات وحده؛ والخادم يرفض غيره بصرف النظر عن الواجهة */
+export const FINANCE_PAGES = ['admin-billing', 'admin-invoices', 'admin-orders'];
+export const canSeePage = (role, page) => { if(role === 'finance') return FINANCE_PAGES.includes(page); const need = PAGE_ROLE[page]; return !need || (need === 'owner' ? isOwner(role) : isFull(role)); };
 
 /* قواعد إدارة المسؤولين (الواجهة؛ والخادم يطبّقها نفسها) */
 export function adminRules(actor, target){
@@ -25,10 +28,10 @@ export function adminRules(actor, target){
   };
 }
 export function checkRole(actor, role, reason, recent){
-  if(!['full', 'staff'].includes(role)) throw new Error('دور غير صالح');
-  if(role === 'full' && !isOwner(actor.role)) throw new Error('منح «مدير نظام كامل» للمالك الأساسي وحده');
+  if(!['full', 'staff', 'finance'].includes(role)) throw new Error('دور غير صالح');
+  if((role === 'full' || role === 'finance') && !isOwner(actor.role)) throw new Error('منح هذا الدور للمالك الأساسي وحده');
   if(reason != null && String(reason).trim().length < 3) throw new Error('اكتب سبب التغيير');
-  if(role === 'full' && !recent) throw new Error('أعد إدخال كلمة المرور لتأكيد منح الصلاحيات الكاملة');
+  if((role === 'full' || role === 'finance') && !recent) throw new Error('أعد إدخال كلمة المرور لتأكيد منح الصلاحيات');
 }
 
 /* ---------- سجل الحركات ---------- */

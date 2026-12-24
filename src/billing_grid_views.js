@@ -1,0 +1,209 @@
+/* =====================================================================
+   «جدول الفوترة» #admin-billing (الخطوة DB، طلب المالك 24 ديسمبر): واجهة إدخال بأعمدة ملف الإكسل المشترك
+   بين مسؤول الفوترة ومديرة المركز. التعديل المباشر للاسم والجوالين، و«عمليات» لكل صف: استلام دفعة وإصدار فاتورتها،
+   والخصم بالريال مع سبب مكتوب، وتغيير الباقة، والإلغاء والاسترداد بسبب مكتوب؛ كلها تُسجَّل باسم منفّذها.
+   استيراد ملف Excel بمعاينة، والتصدير Excel وPDF، و«مستحقات 27» بتذكير واتساب بنص المالك.
+   المنطق في src/billing_grid_logic.js، والملفات في src/xlsx_lite.js.
+   ===================================================================== */
+import { $, $$, esc, fmtNum, fmtShort, riyadhNow, matchPerson, scopeSelect, nameCmp, validSaudiId } from './utils.js';
+import { ic, emptyBox, toast } from './views2_head.js';
+import { Store } from './data2.js';
+import { titleBar } from './views2_main.js';
+import { modal, closeModal } from './views2_programs.js';
+import { AD, reloadAD } from './views2_admin.js';
+import { setBusy, toLatin } from './features.js';
+import { docShell, printDocs } from './print.js';
+import { EV_TXT } from './order_logic.js';
+import { SECTIONS, sectionOfGender, planTotal } from './qudurat.js';
+import { waTo } from './absence_notify.js';
+import { payHtml, bindPay, opsHtml, bindOps, isFull } from './billing_views.js';
+import { gridRows, gridTotals, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
+import { readXlsx, writeXlsx } from './xlsx_lite.js';
+
+const BF = { q:'', sc:'all', st:'all', plan:'', sec:'' };
+const sar = v => `${fmtNum(v)} ريال`;
+const today = () => riyadhNow().date;
+const actorName = by => { if(!by || by === 'admin') return 'الإدارة'; if(by === 'trainee') return 'صاحب الطلب'; return (AD.actors || []).find(a => a.id === by)?.name || 'الإدارة'; };
+function download(blob, name){
+  try { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast(`نُزّل ${name}`); }
+  catch(e){ toast('تعذّر التنزيل هنا'); }
+}
+const filtered = rows => rows.filter(r => (BF.st === 'all' || (BF.st === 'due' ? r.remaining > 0 && r.status !== 'cancelled' : r.status === BF.st))
+  && (!BF.plan || r.plan_id === BF.plan) && (!BF.sec || r.section === BF.sec) && matchPerson(BF.sc, BF.q, r.t, r.t.guardian_phone, r.o.number, r.plan_name));
+
+export function pageBilling(){
+  const d = today(), due = nextDue(d), all = gridRows(AD, d).sort((a, b) => nameCmp(a.name, b.name)), list = filtered(all), t = gridTotals(list);
+  const plans = (AD.plans || []).filter(p => p.mode === 'in_person').sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const dueN = dueRows(AD, due).length;
+  $('#main').innerHTML = titleBar(`${ic('wallet')}قسم الفوترة`, 'جدول <em>الفوترة</em>', 'صف لكل اشتراك بأعمدة ملف الإكسل المشترك. عدّل الاسم والجوالين مباشرة، ومن «عمليات» استلم الدفعات وأصدر الفواتير وأضف الخصم بسببه وألغِ أو استرد. كل عملية تُسجَّل باسم منفّذها. استحقاق القسط يوم 27 من كل شهر، والتذكير يوم 26.') +
+    `<div class="grid g4" style="margin-bottom:14px" id="bgCards">${[['الاشتراكات', fmtNum(t.count), 'g'], ['المدفوع', sar(t.paid), 'ok'], ['المتبقي', sar(t.remaining), 'bad'], [`مستحقات ${fmtShort(due)}`, `${fmtNum(dueN)} · ${sar(t.dueAmount)}`, 'warn']]
+      .map(([k, v, c]) => `<div class="card pad ostat"><span class="hint"><span class="pill dot ${c}" aria-hidden="true" style="padding:0 4px;margin-inline-end:4px"></span>${k}</span><b class="num">${v}</b></div>`).join('')}</div>
+    <div class="filters" style="margin-bottom:10px">
+      <button class="btn pri sm" id="bgNew">${ic('plus')} صف جديد</button>
+      <button class="btn sm" id="bgImp">${ic('upload')} استيراد إكسل</button>
+      <button class="btn sm" id="bgX" ${list.length ? '' : 'disabled'}>${ic('download')} تصدير إكسل</button>
+      <button class="btn sm" id="bgP" ${list.length ? '' : 'disabled'}>${ic('form')} PDF</button>
+      <button class="btn sm" id="bgDue">${ic('bell')} مستحقات ${fmtShort(due)} (${fmtNum(dueN)})</button></div>
+    <div class="filters">
+      <div class="field" style="margin:0;flex:1;min-width:200px"><label for="bg-q">بحث</label><input class="inp" id="bg-q" type="search" placeholder="الاسم أو السجل المدني أو الجوال أو رقم الطلب" value="${esc(BF.q)}"></div>${scopeSelect('bg-sc', BF.sc)}
+      <div class="field" style="margin:0"><label for="bg-s">الحالة</label><select class="inp" id="bg-s">${[['all', 'الكل'], ['due', 'عليه متبقٍ'], ...Object.entries(ROW_ST)].map(([k, v]) => `<option value="${k}" ${BF.st === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field" style="margin:0"><label for="bg-p">الباقة</label><select class="inp" id="bg-p"><option value="">كل الباقات</option>${plans.map(p => `<option value="${p.id}" ${BF.plan === p.id ? 'selected' : ''}>${esc(tierName(p))}</option>`).join('')}</select></div>
+      <div class="field" style="margin:0"><label for="bg-sec">القسم</label><select class="inp" id="bg-sec"><option value="">القسمان</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}" ${BF.sec === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb bg-t" id="bgT"><thead><tr><th>اسم المتدرب رباعيًا</th><th>السجل المدني</th><th>الباقة</th><th>تاريخ الاشتراك</th><th>مبلغ الباقة</th><th>الخصم</th><th>الدفعة المقدمة</th><th>المدفوع</th><th>المتبقي</th><th>الأقساط المتبقية</th><th>مبلغ القسط</th><th>جوال المتدرب</th><th>جوال ولي الأمر</th><th>القسط القادم</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${list.map(r => `<tr data-bgid="${r.id}">
+        <td><input class="inp bg-in" data-bf="full_name" data-t="${r.t.id}" value="${esc(r.name)}" aria-label="اسم المتدرب" maxlength="80"></td>
+        <td class="num" dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}<div class="hint">${esc(SECTIONS[r.section] || '')}</div></td><td class="num">${r.date ? fmtShort(r.date) : '—'}</td>
+        <td class="num">${fmtNum(r.amount)}</td><td class="num">${r.discount ? `<span title="${esc(r.discount_note)}">${fmtNum(r.discount)}</span>` : '—'}</td><td class="num">${fmtNum(r.advance)}</td>
+        <td class="num"><b>${fmtNum(r.paid)}</b></td><td class="num" data-rem>${fmtNum(r.remaining)}</td><td class="num">${fmtNum(r.inst_left)}</td><td class="num">${r.inst_amount ? fmtNum(r.inst_amount) : '—'}</td>
+        <td><input class="inp bg-in num" data-bf="phone" data-t="${r.t.id}" value="${esc(r.phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال المتدرب"></td>
+        <td><input class="inp bg-in num" data-bf="guardian_phone" data-t="${r.t.id}" value="${esc(r.guardian_phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال ولي الأمر" placeholder="05XXXXXXXX"></td>
+        <td class="num">${r.next_due ? fmtShort(r.next_due) : '—'}</td><td><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></td>
+        <td><button class="btn sm" data-bgop="${r.id}">${ic('wallet')} عمليات</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr><th colspan="4">الإجمالي (${fmtNum(t.count)})</th><th class="num">${fmtNum(t.amount)}</th><th class="num">${fmtNum(t.discount)}</th><th></th><th class="num">${fmtNum(t.paid)}</th><th class="num">${fmtNum(t.remaining)}</th><th colspan="7"></th></tr></tfoot></table></div></div>`
+      : emptyBox(all.length ? 'لا صفوف بهذه التصفية' : 'لا توجد اشتراكات بعد', all.length ? '' : 'أضف صفًا جديدًا أو استورد ملف الإكسل.')}`;
+  const set = (k, v) => { BF[k] = v; pageBilling(); };
+  let qT; $('#bg-q').oninput = e => { BF.q = e.target.value; clearTimeout(qT); qT = setTimeout(() => { pageBilling(); const el = $('#bg-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 300); };
+  $('#bg-sc').onchange = e => set('sc', e.target.value); $('#bg-s').onchange = e => set('st', e.target.value); $('#bg-p').onchange = e => set('plan', e.target.value); $('#bg-sec').onchange = e => set('sec', e.target.value);
+  $('#bgNew').onclick = newRowModal; $('#bgImp').onclick = importModal; $('#bgDue').onclick = () => dueModal(due);
+  $('#bgX').onclick = () => download(writeXlsx(exportRows(list), 'الفوترة'), `sama-billing-${d}.xlsx`);
+  $('#bgP').onclick = () => printDocs([gridDoc(list, d)], 'جدول الفوترة');
+  $$('[data-bgop]').forEach(b => b.onclick = () => billingCard(b.dataset.bgop));
+  $$('.bg-in').forEach(inp => {
+    const was = inp.value;
+    if(inp.dataset.bf !== 'full_name') inp.addEventListener('input', () => { inp.value = toLatin(inp.value).replace(/\D/g, ''); });
+    inp.addEventListener('change', async () => { const f = inp.dataset.bf, v = f === 'full_name' ? inp.value.trim().replace(/\s+/g, ' ') : inp.value;
+      if(v === was) return;
+      if(f === 'full_name' && v.split(' ').length < 3){ inp.value = was; return toast('اكتب الاسم الثلاثي على الأقل'); }
+      if(f !== 'full_name' && !/^05\d{8}$/.test(v)){ inp.value = was; return toast('رقم الجوال 10 أرقام يبدأ بـ05'); }
+      inp.setAttribute('aria-busy', 'true');
+      try { await Store.saveTrainee(inp.dataset.t, { [f]:v }); await reloadAD(); toast('حُفظ التعديل'); pageBilling(); }
+      catch(x){ inp.value = was; inp.removeAttribute('aria-busy'); toast(x.message); } });
+  });
+}
+
+/* ---------- بطاقة الصف: العمليات ---------- */
+function billingCard(orderId){
+  const d = today(), r = gridRows(AD, d).find(x => x.id === orderId); if(!r) return;
+  const o = r.o, msg = to => instMessage(to, r.plan_name, r.inst_amount || r.remaining);
+  const wa = [['trainee', r.phone, 'للمتدرب'], ['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
+  const ops = opsHtml(o).replace(/(<h4 class="ord-sec">)\d\. /g, '$1');   // عناوين البطاقة بلا ترقيم
+  modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(r.name)}</h3><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></div>
+    <p class="hint" style="margin:4px 0 10px">${esc(r.plan_name)} · ${esc(SECTIONS[r.section] || '')} · طلب <span dir="ltr">${esc(o.number)}</span> · <span dir="ltr">${esc(r.nid)}</span></p>
+    <dl class="ord-dl"><dt>مبلغ الباقة</dt><dd>${sar(r.amount)}${r.discount ? ` · خصم ${sar(r.discount)}${r.discount_note ? ` (${esc(r.discount_note)})` : ''}` : ''}</dd>
+      <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.inst_left ? ` · ${fmtNum(r.inst_left)} ${r.inst_left === 1 ? 'قسط' : 'أقساط'} × ${sar(r.inst_amount)}` : ''}</dd>
+      ${r.next_due ? `<dt>القسط القادم</dt><dd>${fmtShort(r.next_due)} (التذكير ${fmtShort(remindDate(r.next_due))})</dd>` : ''}</dl>
+    ${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
+    <h4 class="ord-sec">استلام دفعة وإصدار فاتورتها</h4>${payHtml(o)}
+    ${o.cancelled_at || !isFull() ? '' : `<h4 class="ord-sec">الخصم بالريال</h4>
+      <div class="grid g2"><div class="field"><label for="bc-da">مبلغ الخصم (ريال)</label><input class="inp num" id="bc-da" inputmode="decimal" value="${+o.discount || ''}" placeholder="0"></div>
+        <div class="field"><label for="bc-dr">سبب الخصم (إلزامي)</label><input class="inp" id="bc-dr" maxlength="200" value="${esc(o.discount_note || '')}" placeholder="مثل: عرض الإخوة"></div></div>
+      <div class="ord-acts"><span class="hint" id="bc-dp" style="flex:1;min-width:200px">الإجمالي قبل الخصم ${sar(+o.total + (+o.discount || 0))}. اكتب صفرًا لإلغاء الخصم.</span><button class="btn sm pri" id="bc-ds">${ic('check')} حفظ الخصم</button></div>`}
+    ${ops}
+    <div class="errtxt" id="omE" role="alert"></div>
+    <details class="ord-log" open><summary>آخر العمليات (${fmtNum((o.events || []).length)})</summary><ol>${(o.events || []).slice().reverse().slice(0, 12).map(e => `<li data-ev="${esc(e.action)}"><b>${EV_TXT[e.action] || e.action}</b> · ${esc(actorName(e.by))} · <span class="num">${fmtShort(String(e.at).slice(0, 10))}</span>${e.reason ? ` · ${esc(e.reason)}` : ''}</li>`).join('')}</ol></details>
+    <div style="text-align:end;margin-top:12px"><button class="btn" id="om-x">إغلاق</button></div>`);
+  const E = x => { $('#omE').textContent = x; };
+  const run = async (btn, fn, ok, reopen) => { E(''); setBusy(btn, true, 'جارٍ الحفظ');
+    try { await fn(); await reloadAD(); closeModal(); toast(ok); pageBilling(); if(reopen !== false && (AD.orders || []).some(x => x.id === o.id)) billingCard(o.id); } catch(x){ setBusy(btn, false); E(x.message); } };
+  $('#om-x').onclick = closeModal;
+  bindPay(o, run); bindOps(o, run);
+  if($('#bc-ds')){ const base = +o.total + (+o.discount || 0), pv = () => { const a = +toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || 0; $('#bc-dp').textContent = `الإجمالي بعد الخصم ${sar(Math.max(0, Math.round((base - a) * 100) / 100))} · المدفوع ${sar(o.paid_amount)}`; };
+    $('#bc-da').oninput = pv;
+    $('#bc-ds').onclick = e => run(e.currentTarget, () => Store.setDiscount(o.id, toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || '0', $('#bc-dr').value), 'حُفظ الخصم وسببه'); }
+}
+
+/* ---------- صف جديد: متدرب واشتراك وطلب موافق عليه، ثم استلام المبلغ ---------- */
+function newRowModal(){
+  const plans = (AD.plans || []).filter(p => p.active !== false && p.mode === 'in_person' && p.status !== 'coming_soon').sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  modal(`<h3>${ic('plus')} صف جديد في جدول الفوترة</h3>
+    <form id="bnF" class="grid g2" novalidate>
+      <div class="field" style="grid-column:1/-1"><label for="bn-name">اسم المتدرب رباعيًا <i>*</i></label><input class="inp" id="bn-name" name="full_name" maxlength="80"></div>
+      <div class="field"><label for="bn-nid">رقم السجل المدني <i>*</i></label><input class="inp num" id="bn-nid" name="national_id" inputmode="numeric" maxlength="10" dir="ltr"><span class="hint" id="bnFound"></span></div>
+      <div class="field"><label for="bn-plan">الباقة المحددة للاشتراك <i>*</i></label><select class="inp" id="bn-plan" name="plan_id">${plans.map(p => `<option value="${p.id}">${esc(tierName(p))} — ${fmtNum(planTotal(p))} ريال</option>`).join('')}</select></div>
+      <div class="field"><label for="bn-phone">جوال المتدرب <i>*</i></label><input class="inp num" id="bn-phone" name="phone" inputmode="numeric" maxlength="10" dir="ltr" placeholder="05XXXXXXXX"></div>
+      <div class="field"><label for="bn-gphone">جوال ولي الأمر</label><input class="inp num" id="bn-gphone" name="guardian_phone" inputmode="numeric" maxlength="10" dir="ltr" placeholder="05XXXXXXXX"></div>
+      <div class="field"><label for="bn-gender">الجنس <i>*</i></label><select class="inp" id="bn-gender" name="gender"><option>ذكر</option><option>أنثى</option></select></div>
+      <div class="field"><label for="bn-start">بداية الباقة (اختياري)</label><input class="inp" type="date" id="bn-start" name="start_date" max="${today()}"><span class="hint">فارغًا: تبدأ من أول حضور بالباركود.</span></div>
+      <div class="errtxt" id="bnE" role="alert" style="grid-column:1/-1"></div>
+      <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="bnC">إلغاء</button><button class="btn pri" id="bnS">${ic('check')} حفظ ثم استلام المبلغ</button></div></form>`);
+  $('#bnC').onclick = closeModal;
+  ['#bn-nid', '#bn-phone', '#bn-gphone'].forEach(q => $(q).addEventListener('input', e => { e.target.value = toLatin(e.target.value).replace(/\D/g, ''); }));
+  $('#bn-nid').addEventListener('input', e => { const x = e.target.value.length === 10 && (AD.trainees || []).find(y => y.national_id === e.target.value); $('#bnFound').textContent = x ? `متدرب مسجّل: ${x.full_name}` : '';
+    if(x){ $('#bn-name').value = x.full_name; $('#bn-phone').value = x.phone || ''; $('#bn-gphone').value = x.guardian_phone || ''; $('#bn-gender').value = x.gender || 'ذكر'; } });
+  $('#bnF').onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), err = m => { $('#bnE').textContent = m; };
+    if(f.full_name.trim().split(/\s+/).length < 3) return err('اكتب الاسم الثلاثي على الأقل.');
+    if(!validSaudiId(f.national_id)) return err('رقم السجل المدني غير صحيح (10 أرقام تبدأ بـ1 أو 2).');
+    if(!/^05\d{8}$/.test(f.phone || '')) return err('جوال المتدرب 10 أرقام يبدأ بـ05.');
+    if(f.guardian_phone && !/^05\d{8}$/.test(f.guardian_phone)) return err('جوال ولي الأمر غير صحيح.');
+    if(f.guardian_phone && f.guardian_phone === f.phone) return err('جوال ولي الأمر يجب أن يختلف عن جوال المتدرب.');
+    const b = $('#bnS'); setBusy(b, true, 'جارٍ الحفظ');
+    try { const r = await Store.saveSubscription({ full_name:f.full_name.trim().replace(/\s+/g, ' '), national_id:f.national_id, phone:f.phone, gender:f.gender, plan_id:f.plan_id, section:sectionOfGender(f.gender), start_date:f.start_date || null });
+      await reloadAD(); const t = (AD.trainees || []).find(x => x.national_id === f.national_id);
+      if(t && f.guardian_phone && !t.guardian_phone){ await Store.saveTrainee(t.id, { guardian_phone:f.guardian_phone }); await reloadAD(); }
+      closeModal(); toast('أُضيف الصف'); pageBilling(); if(r?.order_id) billingCard(r.order_id); }
+    catch(x){ setBusy(b, false); err(x.message); } };
+}
+
+/* ---------- استيراد ملف الإكسل بمعاينة ---------- */
+function importModal(){
+  modal(`<h3>${ic('upload')} استيراد ملف الإكسل</h3>
+    <p class="hint" style="margin:-4px 0 10px">الأعمدة المطلوبة: اسم المتدرب، رقم السجل المدني، الباقة المحددة للاشتراك، تاريخ الاشتراك، جوال المتدرب. واختيارية: الخصم وسببه، الدفعة المقدمة، المدفوع، جوال ولي الأمر، القسم. الأعمدة المحسوبة (المبلغ، المتبقي، الأقساط) تُحسب من المنصة. المسجّل مسبقًا في الباقة نفسها لا يُكرَّر.</p>
+    <div class="grid g2"><div class="field"><label for="bi-f">الملف (xlsx أو csv)</label><input class="inp" type="file" id="bi-f" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+      <div class="field"><label for="bi-g">القسم إن لم يكن في الملف</label><select class="inp" id="bi-g"><option value="ذكر">البنون</option><option value="أنثى">البنات</option></select></div></div>
+    <div class="ord-acts"><button type="button" class="btn sm" id="bi-tpl">${ic('download')} تنزيل نموذج الملف</button></div>
+    <div id="biOut" aria-live="polite"></div><div class="errtxt" id="biE" role="alert"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="biC">إغلاق</button><button class="btn pri" id="biGo" disabled>${ic('check')} استيراد الصفوف الجاهزة</button></div>`);
+  let rows = [];
+  $('#biC').onclick = closeModal;
+  $('#bi-tpl').onclick = () => download(writeXlsx([[...SHEET_HEAD.slice(0, 9), 'جوال المتدرب', 'جوال ولي الأمر', 'القسم']], 'الفوترة'), 'sama-billing-template.xlsx');
+  const parse = async () => { const file = $('#bi-f').files[0]; $('#biE').textContent = ''; $('#biOut').innerHTML = ''; $('#biGo').disabled = true; if(!file) return;
+    try { if(file.size > 5 * 1024 * 1024) throw new Error('الملف أكبر من 5 ميغابايت');
+      const table = /\.csv$/i.test(file.name) ? await file.text() : /\.xls$/i.test(file.name) ? (() => { throw new Error('صيغة xls القديمة غير مدعومة؛ احفظ الملف بصيغة xlsx أو CSV'); })() : await readXlsx(await file.arrayBuffer());
+      rows = parseBillingSheet(table, AD, today(), $('#bi-g').value); const s = sheetSummary(rows);
+      $('#biOut').innerHTML = `<p class="alert t-info" style="margin:10px 0" data-bisum><span class="aic">${ic('alert')}</span><span>${fmtNum(s.count)} صفًا: <b>${fmtNum(s.ok)} جاهز</b> · ${fmtNum(s.exists)} مسجّل مسبقًا · ${fmtNum(s.bad)} فيه خطأ</span></p>
+        <div class="tblwrap" style="max-height:340px;overflow:auto"><table class="tb"><thead><tr><th>الاسم</th><th>السجل</th><th>الباقة</th><th>المبلغ</th><th>المدفوع</th><th>الحالة</th></tr></thead><tbody>${rows.map(r => `<tr data-bir="${r.errors.length ? 'bad' : r.exists ? 'exists' : 'ok'}">
+          <td>${esc(r.full_name)}</td><td class="num" dir="ltr">${esc(r.national_id)}</td><td>${esc(r.tier ? tierName({ tier:r.tier }) : '—')}</td><td class="num">${fmtNum(r.total)}</td><td class="num">${fmtNum(r.paid)}</td>
+          <td>${r.errors.length ? `<span class="pill bad">${esc(r.errors[0])}</span>` : r.exists ? '<span class="pill g">مسجّل مسبقًا</span>' : '<span class="pill ok">جاهز</span>'}${r.notes.length ? `<div class="hint">${esc(r.notes.join(' · '))}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      $('#biGo').disabled = !s.ok; $('#biGo').innerHTML = `${ic('check')} استيراد ${fmtNum(s.ok)} صفًا`; }
+    catch(x){ rows = []; $('#biE').textContent = x.message; } };
+  $('#bi-f').onchange = parse; $('#bi-g').onchange = parse;
+  $('#biGo').onclick = async e => { const ready = rows.filter(r => !r.errors.length && !r.exists); if(!ready.length) return; setBusy(e.currentTarget, true, 'جارٍ الاستيراد');
+    try { const res = await Store.importLegacy(ready); await reloadAD(); closeModal(); toast(`استُورد ${fmtNum(res.added)} صفًا${res.skipped?.length ? ` وتُخطّي ${fmtNum(res.skipped.length)}` : ''}`); pageBilling(); }
+    catch(x){ setBusy(e.currentTarget, false); $('#biE').textContent = x.message; } };
+}
+
+/* ---------- مستحقات يوم 27: تذكير واتساب بنص المالك ---------- */
+const sentKey = due => `sama_wa_inst_${due}`;
+const sentSet = due => { try { return new Set(JSON.parse(localStorage.getItem(sentKey(due)) || '[]')); } catch(e){ return new Set(); } };
+const markSent = (due, k) => { try { const s = sentSet(due); s.add(k); localStorage.setItem(sentKey(due), JSON.stringify([...s])); } catch(e){} };
+function dueModal(due){
+  const rows = dueRows(AD, due).sort((a, b) => nameCmp(a.t.full_name, b.t.full_name)), sent = sentSet(due);
+  const portal = o => (AD.notifications || []).some(n => n.kind === 'installment' && String(n.dedupe_key || '').includes(o.id) && String(n.dedupe_key).endsWith(due));
+  const auto = (o, ph) => (AD.wa_outbox || []).find(w => w.order_id === o.id && w.phone === ph && w.due_date === due);
+  const items = rows.flatMap(r => [['trainee', r.t.phone, 'المتدرب'], ['guardian', r.t.guardian_phone, 'ولي الأمر']].filter(([to, ph]) => /^05\d{8}$/.test(ph || '') && (to === 'trainee' || ph !== r.t.phone))
+    .map(([to, ph, l]) => ({ r, to, ph, l, k:`${r.o.id}:${to}`, url:waTo(ph, instMessage(to, r.planName, r.amount)) })));
+  modal(`<h3>${ic('bell')} مستحقات ${fmtShort(due)}</h3>
+    <p class="hint" style="margin:-4px 0 10px">التذكير يوم ${fmtShort(remindDate(due))}: يصل إشعار تلقائي في بوابة المتدرب وولي الأمر، وتُرسل رسالة واتساب من رقم المركز (آليًا بعد ربط واتساب الأعمال، أو من هنا بضغطة). ${fmtNum(rows.length)} متدربًا عليهم قسط.</p>
+    ${items.length ? `<div class="ord-acts" style="margin-bottom:8px"><button class="btn pri sm" id="duNext">${ic('send')} إرسال للتالي</button><span class="hint" id="duLeft"></span></div>
+      <div class="tblwrap" style="max-height:380px;overflow:auto"><table class="tb"><thead><tr><th>المتدرب</th><th>الباقة</th><th>مبلغ القسط</th><th>المستلم</th><th>الحالة</th><th></th></tr></thead><tbody>${items.map(x => { const a = auto(x.r.o, x.ph);
+        return `<tr data-du="${x.k}"><td>${esc(x.r.t.full_name)}</td><td>${esc(x.r.planName)}</td><td class="num">${fmtNum(x.r.amount)}</td><td>${x.l}<div class="hint num" dir="ltr">${esc(x.ph)}</div></td>
+          <td>${a?.status === 'sent' ? '<span class="pill ok">أُرسلت آليًا</span>' : sent.has(x.k) ? '<span class="pill ok">فُتحت في واتساب</span>' : '<span class="pill g">لم تُرسل</span>'}${portal(x.r.o) ? '<div class="hint">وصل إشعار البوابة</div>' : ''}</td>
+          <td><a class="btn sm" target="_blank" rel="noopener" href="${x.url}" data-dus="${x.k}">${ic('send')} واتساب</a></td></tr>`; }).join('')}</tbody></table></div>` : emptyBox('لا مستحقات في هذا الموعد', 'كل المشتركين سدّدوا ما عليهم.')}
+    <div style="text-align:end;margin-top:12px"><button class="btn" id="duX">إغلاق</button></div>`);
+  $('#duX').onclick = closeModal;
+  const left = () => { const n = items.filter(x => !sentSet(due).has(x.k)).length; if($('#duLeft')) $('#duLeft').textContent = `متبقٍ ${fmtNum(n)} من ${fmtNum(items.length)}`; };
+  const mark = k => { markSent(due, k); const a = $(`[data-dus="${k}"]`), td = a?.closest('tr').children[4]; if(td) td.firstElementChild.outerHTML = '<span class="pill ok">فُتحت في واتساب</span>'; left(); };
+  $$('[data-dus]').forEach(a => a.addEventListener('click', () => mark(a.dataset.dus)));
+  if($('#duNext')) $('#duNext').onclick = () => { const x = items.find(y => !sentSet(due).has(y.k)); if(!x) return toast('أُرسل للجميع'); mark(x.k); window.open(x.url, '_blank', 'noopener'); };
+  left();
+}
+
+/* ---------- PDF ---------- */
+function gridDoc(list, d){
+  const t = gridTotals(list);
+  return docShell({ docNo:`BIL-${d.replace(/-/g, '')}`, title:'جدول الفوترة', sub:`حتى ${fmtShort(d)}`, land:true,
+    stats:[['الاشتراكات', fmtNum(t.count)], ['المدفوع', fmtNum(t.paid), 'ok'], ['المتبقي', fmtNum(t.remaining)], ['الخصومات', fmtNum(t.discount)]],
+    body:`<table class="inv-t"><thead><tr>${['الاسم', 'السجل المدني', 'الباقة', 'تاريخ الاشتراك', 'مبلغ الباقة', 'الخصم', 'المقدمة', 'المدفوع', 'المتبقي', 'الأقساط', 'القسط', 'جوال المتدرب', 'جوال ولي الأمر', 'الحالة'].map(h => `<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${list.map(r => `<tr><td>${esc(r.name)}</td><td dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}</td><td>${r.date ? fmtShort(r.date) : ''}</td><td>${fmtNum(r.amount)}</td><td>${r.discount ? fmtNum(r.discount) : ''}</td><td>${fmtNum(r.advance)}</td><td>${fmtNum(r.paid)}</td><td>${fmtNum(r.remaining)}</td><td>${fmtNum(r.inst_left)}</td><td>${r.inst_amount ? fmtNum(r.inst_amount) : ''}</td><td dir="ltr">${esc(r.phone)}</td><td dir="ltr">${esc(r.guardian_phone)}</td><td>${ROW_ST[r.status]}</td></tr>`).join('')}</tbody></table>`,
+    note:`الاستحقاق يوم 27 من كل شهر ميلادي. المدفوع هو المعتمد بعد الاسترداد. مستند داخلي وليس فاتورة ضريبية.` });
+}

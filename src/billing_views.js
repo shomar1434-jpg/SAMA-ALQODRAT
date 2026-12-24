@@ -15,8 +15,9 @@ import { planTotal, planName } from './qudurat.js';
 import { docShell, printDocs, fmtGreg } from './print.js';
 
 const sar = v => `${fmtNum(v)} ريال`;
-export const isOwner = () => ME?.role === 'owner';
-export const isFull = () => ['owner', 'full'].includes(ME?.role);
+/* مسؤول الفوترة (الخطوة DB): يستلم ويؤكد ويصدر الفواتير، ويلغي ويسترد بسبب مكتوب (قرار المالك) */
+export const isOwner = () => ['owner', 'finance'].includes(ME?.role);
+export const isFull = () => ['owner', 'full', 'finance'].includes(ME?.role);
 
 /* ---------- محرر سطور السداد ---------- */
 const lineRow = (id, n, x = {}) => `<div class="pl-row" data-pl="${n}">
@@ -66,7 +67,7 @@ export function opsHtml(o){
         <div class="field"><label for="om-pt">الإجمالي الجديد (ريال)</label><input class="inp num" id="om-pt" inputmode="decimal"></div>
         <div class="field"><label for="om-pr">سبب التغيير</label><input class="inp" id="om-pr" maxlength="200"></div></div>
       <div class="ord-acts"><span class="hint" id="om-pv" style="flex:1;min-width:200px"></span><button class="btn sm pri" id="om-chg" disabled>${ic('check')} اعتماد تغيير الباقة</button></div>` : '';
-  if(!isOwner()) return chg + (o.cancelled_at || refund > 0 ? `<h4 class="ord-sec">${chg ? '5' : '4'}. الإلغاء والاسترداد</h4><p class="hint" style="margin:0">${o.cancelled_at ? 'الطلب ملغى. ' : ''}${refund > 0 ? `قابل للاسترداد ${sar(refund)}. ` : ''}الإلغاء والاسترداد يعتمدهما المالك.</p>` : '');
+  if(!isOwner()) return chg + (o.cancelled_at || refund > 0 ? `<h4 class="ord-sec">${chg ? '5' : '4'}. الإلغاء والاسترداد</h4><p class="hint" style="margin:0">${o.cancelled_at ? 'الطلب ملغى. ' : ''}${refund > 0 ? `قابل للاسترداد ${sar(refund)}. ` : ''}الإلغاء والاسترداد يعتمدهما المالك أو مسؤول الفوترة.</p>` : '');
   return `${chg}
     <h4 class="ord-sec">${sub && !o.cancelled_at ? '5' : '4'}. الإلغاء والاسترداد</h4>
     ${o.cancelled_at ? `<p class="alert t-danger" style="margin:0 0 8px"><span class="aic">${ic('x')}</span><span>الطلب ملغى ${fmtShort(String(o.cancelled_at).slice(0, 10))}: ${esc(o.cancel_reason || '')}</span></p>`

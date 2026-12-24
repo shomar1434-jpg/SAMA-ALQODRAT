@@ -14,7 +14,7 @@ import { adminBase } from './config.js';
 import { ADMIN_ROLES, ROLE_HINT, adminRules, isOwner, isFull, AUDIT_SECTIONS, AUDIT_OPS, auditSection, auditOp, auditChanges } from './admin_logic.js';
 
 const fmtAt = at => { try { return new Date(at).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { timeZone:'Asia/Riyadh', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }); } catch(e){ return String(at || ''); } };
-const rolePill = (r, active = true) => `<span class="pill ${!active ? 'g' : r === 'owner' ? 'ok' : r === 'full' ? 'info' : 'g'}">${ADMIN_ROLES[r] || r}${active ? '' : ' · معطَّل'}</span>`;
+const rolePill = (r, active = true) => `<span class="pill ${!active ? 'g' : r === 'owner' ? 'ok' : r === 'full' ? 'info' : r === 'finance' ? 'warn' : 'g'}">${ADMIN_ROLES[r] || r}${active ? '' : ' · معطَّل'}</span>`;
 export const joinLink = () => adminBase() + '#admin-join';
 /* نتيجة الدعوة: بريد أُرسل، أو كلمة مرور مؤقتة تظهر مرة واحدة */
 function inviteResult(r, email){
@@ -62,7 +62,7 @@ export async function pageAdmins(){
       <form id="adF" class="grid g3" novalidate>
         <div class="field"><label for="ad-n">اسم المسؤول</label><input class="inp" id="ad-n" maxlength="80"></div>
         <div class="field"><label for="ad-e">البريد الإلكتروني (وسيلة الدخول)</label><input class="inp" id="ad-e" type="email" dir="ltr"></div>
-        <div class="field"><label for="ad-r">الدور</label><select class="inp" id="ad-r"><option value="staff">${ADMIN_ROLES.staff}</option>${isOwner(me.role) ? `<option value="full">${ADMIN_ROLES.full}</option>` : ''}</select></div>
+        <div class="field"><label for="ad-r">الدور</label><select class="inp" id="ad-r"><option value="staff">${ADMIN_ROLES.staff}</option>${isOwner(me.role) ? `<option value="full">${ADMIN_ROLES.full}</option><option value="finance">${ADMIN_ROLES.finance}</option>` : ''}</select></div>
         <p class="hint" id="adH" style="grid-column:1/-1;margin:0">${ROLE_HINT.staff}</p>
         <div class="errtxt" id="adE" role="alert" style="grid-column:1/-1"></div>
         <div style="grid-column:1/-1"><button class="btn pri" id="adS">${ic('plus')} إضافة الدعوة</button></div></form>
@@ -97,7 +97,7 @@ export async function pageAdmins(){
       try { await Store.setAdminActive(a.id, on, $('#aa-r').value.trim()); closeModal(); toast(on ? 'فُعّل الحساب' : 'عُطّل الحساب'); pageAdmins(); } catch(x){ setBusy(s, false); $('#aaE').textContent = x.message; } }; });
   $$('[data-ar]').forEach(b => b.onclick = () => { const a = L.find(x => x.id === b.dataset.ar);
     modal(`<h3>دور ${esc(a.name)}</h3><form id="arF" class="grid" novalidate>
-      <div class="field"><label for="ar-r">الدور</label><select class="inp" id="ar-r">${['staff', 'full'].map(r => `<option value="${r}" ${a.role === r ? 'selected' : ''}>${ADMIN_ROLES[r]}</option>`).join('')}</select></div>
+      <div class="field"><label for="ar-r">الدور</label><select class="inp" id="ar-r">${['staff', 'full', 'finance'].map(r => `<option value="${r}" ${a.role === r ? 'selected' : ''}>${ADMIN_ROLES[r]}</option>`).join('')}</select></div>
       <p class="hint" id="arH" style="margin:0">${ROLE_HINT[a.role] || ''}</p>
       <div class="field"><label for="ar-why">سبب التغيير</label><input class="inp" id="ar-why" maxlength="200"></div><div class="errtxt" id="arE" role="alert"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="arC">رجوع</button><button class="btn pri" id="arS">${ic('check')} حفظ</button></div></form>`);

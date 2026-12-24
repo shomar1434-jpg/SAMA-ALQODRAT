@@ -36,7 +36,7 @@ async function handle(req: Request): Promise<Response> {
   const url = Deno.env.get("SUPABASE_URL")!, anon = Deno.env.get("SUPABASE_ANON_KEY")!, service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   let body: { email?: string; name?: string; role?: string; redirect?: string; action?: string; user_id?: string };
   try { body = await req.json(); } catch { return json({ error: "طلب غير صالح" }, 400); }
-  const email = String(body.email || "").trim().toLowerCase(), name = String(body.name || "").trim(), role = body.role === "full" ? "full" : "staff";
+  const email = String(body.email || "").trim().toLowerCase(), name = String(body.name || "").trim(), role = body.role === "full" || body.role === "finance" ? body.role : "staff";
   const redirect = ALLOWED_REDIRECT.test(String(body.redirect || "")) ? String(body.redirect) : undefined;
 
   // التفويض يُحسم في قاعدة البيانات بصلاحيات المتصل لا بمفتاح الخدمة
