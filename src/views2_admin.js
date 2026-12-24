@@ -27,6 +27,7 @@ import { pageBank } from './admin_bank.js';
 import { pageOrders, openOrdersCount } from './order_views.js';
 import { pageInvoices } from './invoice_views.js';
 import { pageBilling } from './billing_grid_views.js';
+import { reviewCount } from './billing_grid_logic.js';
 import { pageExpenses, pageFReports } from './ledger_views.js';
 import { pageData } from './import_views.js';
 import { pageAccess } from './access_views.js';
@@ -73,6 +74,7 @@ export async function viewAdmin(r){
   try{ AD = await Store.adminData(); }catch(e){ $('#main').innerHTML=emptyBox('تعذّر تحميل البيانات', esc(e.message)); return; }
   if(!flt.to){ flt.to=riyadhNow().date; flt.from=addDays(flt.to,-29); }
   const fu=$('.side a[href="#admin-followup"]'); if(fu){ const n=followupRows().filter(x=>x.level==='bad').length; if(n) fu.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} حالة حرجة">${fmtNum(n)}</span>`); }
+  { const ba=$('.side a[href="#admin-billing"]'), n=ba?reviewCount(AD):0; if(n) ba.insertAdjacentHTML('beforeend',`<span class="badge-n" data-revn aria-label="${n} حسابًا يحتاج مراجعة مالية">${fmtNum(n)}</span>`); }
   { const oa=$('.side a[href="#admin-orders"]'), n=openOrdersCount(AD); if(oa && n) oa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} طلبًا يحتاج إجراء">${fmtNum(n)}</span>`); }
   { const aa=$('.side a[href="#admin-assistant"]'); if(aa) Store.adminInterests().then(d=>{ const n=(d.demand||[]).filter(x=>x.alerted_at&&!x.handled_at).length; if(n && aa.isConnected && !aa.querySelector('.badge-n')) aa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} إقبال مرتفع يحتاج إبلاغ المهتمين">${fmtNum(n)}</span>`); }).catch(()=>{}); }
   return ({ 'admin-billing':pageBilling, 'admin-expenses':pageExpenses, 'admin-freports':pageFReports, 'admin-assistant':pageAssistant, 'admin-archive':()=>pageArchive(titleBar, +AD.settings?.archive_retention_days||90), 'admin-studio':()=>pageStudio(titleBar), 'admin-followup':pageFollowup, 'admin-rules':pageRules, 'admin-qudurat':pageQudurat, 'admin-users':pageUsers, 'admin-daily':pageDaily, 'admin-absence':pageAbsence, 'admin-policies':pagePolicies, 'admin-notify':pageNotify, 'admin-bank':pageBank, 'admin-orders':pageOrders, 'admin-invoices':pageInvoices, 'admin-data':pageData, 'admin-access':pageAccess, 'admin':pageDashboard, 'admin-attendance':pageAttendance, 'admin-cohorts':pageCohorts, 'admin-trainees':pageTrainees, 'admin-programs':pagePrograms, 'admin-reports':pageReports, 'admin-partners':pagePartners, 'admin-settings':pageSettings, 'admin-admins':pageAdmins, 'admin-audit':pageAudit, 'admin-futurex':pageFuturex, 'admin-courses':()=>pageCourses(titleBar) })[r]();

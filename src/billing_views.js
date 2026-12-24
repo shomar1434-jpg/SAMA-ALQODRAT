@@ -60,8 +60,8 @@ export function opsHtml(o){
   const sub = o.subscription_id ? (AD.subscriptions || []).find(s => s.id === o.subscription_id) : null, cur = sub && (AD.plans || []).find(p => p.id === sub.plan_id);
   const plans = (AD.plans || []).filter(p => p.active !== false && p.mode !== 'remote' && p.status !== 'coming_soon' && p.id !== sub?.plan_id).sort((a, b) => planTotal(a) - planTotal(b));
   const refund = refundable(o);
-  /* تغيير الباقة لأي مسؤول (الخطوة CY، طلب المالك 20 ديسمبر)؛ الإلغاء والاسترداد للمالك وحده */
-  const chg = sub && cur && !o.cancelled_at ? `<h4 class="ord-sec">4. تغيير الباقة (ترقية أو تخفيض)</h4>
+  /* تغيير الباقة لمسؤول الفوترة والمالك ومدير النظام (الخطوة DH)؛ الإلغاء والاسترداد للمالك ومسؤول الفوترة */
+  const chg = sub && cur && !o.cancelled_at && isFull() ? `<h4 class="ord-sec">4. تغيير الباقة (ترقية أو تخفيض)</h4>
       <p class="hint" style="margin:0 0 6px">الباقة الحالية ${esc(planName(cur))} (${sar(planTotal(cur))}). تبقى بداية الاشتراك ${sub.start_date ? fmtShort(sub.start_date) : '(لم يبدأ)'} وتُحسب النهاية للباقة الجديدة مع الجلسات المضافة إن وُجدت. الباقات عن بُعد غير متاحة بعد.</p>
       <div class="grid g3"><div class="field"><label for="om-pl">الباقة الجديدة</label><select class="inp" id="om-pl"><option value="">اختر</option>${plans.map(p => `<option value="${p.id}" data-t="${planTotal(p)}">${esc(planName(p))} — ${fmtNum(planTotal(p))}</option>`).join('')}</select></div>
         <div class="field"><label for="om-pt">الإجمالي الجديد (ريال)</label><input class="inp num" id="om-pt" inputmode="decimal"></div>

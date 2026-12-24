@@ -4,7 +4,7 @@ import { serveDist, reporter } from './_server.mjs';
 import { withPlanAt, openReviews, checkReviewNote } from '../src/plan_review_logic.js';
 import { subTags } from '../src/extension_logic.js';
 const { ok, failed } = reporter();
-ok(withPlanAt([{ id:'r', subscription_id:'s' }], [{ id:'s', plan_id:'p1' }])[0].plan_at === 'p1', 'الباقة وقت التسجيل');
+ok(withPlanAt([{ id:'r', subscription_id:'s' }], [{ id:'s', plan_id:'p1' }], [])[0].plan_at === 'p1', 'الباقة وقت التسجيل');
 ok(openReviews({ plan_reviews:[{ status:'open' }, { status:'kept' }] }).length === 1, 'المفتوحة فقط');
 ok((() => { try { checkReviewNote(''); return false; } catch { return true; } })(), 'ملاحظة المراجعة إلزامية');
 ok(subTags({ plan_reviews:[{ subscription_id:'s', status:'open', kind:'plan' }] }, { id:'s' }).some(t => t.key === 'review'), 'وسم «تأكد من الباقة» في المشتركين');
@@ -56,5 +56,24 @@ await p.fill('#rv-n-rv3', 'صُحّحت'); await p.click('[data-revok="rv3"][dat
 ok(/لم تتغير المدفوعات/.test(await p.textContent('#omE')), '«صُحّحت المدفوعات» مرفوض ما دام المتبقي لم يتغير');
 await p.fill('#rv-n-rv3', 'راجعت الإيصال'); await p.click('[data-revok="rv3"][data-dec="kept"]'); await p.waitForTimeout(1200);
 ok(await p.evaluate(oid => { const D = window.__SAMA__.LocalStore.data; return D.plan_reviews[0].status === 'kept' && D.orders.find(o => o.id === oid).paid_amount === 690; }, seed.oid), 'الإغلاق لا يغيّر المبلغ');
+// تصحيح الباقة وأمر الشراء من حساب مسؤولة الفوترة (الخطوة DH)
+const fx = await p.evaluate(({ sid, oid }) => { const S = window.__SAMA__.LocalStore, D = S.data, o = D.orders.find(x => x.id === oid), s = D.subscriptions.find(x => x.id === sid), pl = t => D.plans.find(q => q.tier === t && q.mode === 'in_person');
+  D.orders = [o]; D.subscriptions = D.subscriptions.filter(x => x.id === sid || x.trainee_id !== s.trainee_id); Object.assign(s, { plan_id:pl('basic').id, status:'active', start_date:'2026-10-06', end_date:'2027-03-01', extra_sessions:0, upgraded_at:null }); Object.assign(o, { total:1650, paid_amount:850, discount:0, discount_note:'', approval:'approved', payment:'confirmed', cancelled_at:null });
+  D.plan_reviews = [{ id:'rv4', subscription_id:sid, kind:'plan', file_value:'الذهبية', source:'كشف', note:'', status:'open', plan_at:s.plan_id, created_at:new Date().toISOString() }]; D.admins.find(a => a.id === 'demo-admin').role = 'finance'; S.save(); return { gold:pl('gold').id, basic:pl('basic').id }; }, seed);
+await p.goto(U + 'admin/#admin-billing'); await p.reload(); await p.waitForTimeout(1500);
+ok(await p.isVisible('.side [data-revn]') && await p.isVisible(`#bgT tr[data-bgid="${seed.oid}"] [data-mismatch]`), 'شارة القائمة ووسم «أمر الشراء لا يطابق الباقة» لمسؤولة الفوترة');
+await p.click('#bgRev'); await p.waitForTimeout(400); await p.click(`#bgT tr[data-bgid="${seed.oid}"] [data-bgop]`); await p.waitForSelector('#fixBox');
+await p.fill('#rv-n-rv4', 'صحيحة'); await p.click('[data-revok="rv4"][data-dec="kept"]'); await p.waitForTimeout(400);
+ok(/لا يطابق الباقة/.test(await p.textContent('#omE')), 'لا تُغلق الملاحظة وأمر الشراء مخالف');
+await p.selectOption('#fx-pl', fx.gold); await p.fill('#fx-ds', '40'); await p.fill('#fx-rs', 'الإيصال يثبت الذهبية'); await p.click('#fxGo');
+ok(/سبب الخصم/.test(await p.textContent('#fxE2')), 'الخصم بلا سبب مرفوض');
+await p.fill('#fx-dn', 'عرض اليوم الوطني'); await p.evaluate(() => document.querySelector('#fixBox').scrollIntoView({ block:'start' })); if (process.env.SHOT2) { await p.waitForTimeout(400); await p.screenshot({ path:process.env.SHOT2 }); }
+await p.click('#fxGo'); await p.waitForTimeout(1200);
+const af = await p.evaluate(({ sid, oid }) => { const D = window.__SAMA__.LocalStore.data, o = D.orders.find(x => x.id === oid), s = D.subscriptions.find(x => x.id === sid); return { plan:s.plan_id, end:s.end_date, up:s.upgraded_at, total:o.total, paid:o.paid_amount, disc:o.discount, ev:o.events.at(-1)?.action, rv:D.plan_reviews[0].status }; }, seed);
+ok(af.plan === fx.gold && af.total === 1650 && af.disc === 40 && af.paid === 850 && af.end === '2027-03-01' && !af.up && af.ev === 'plan_corrected' && af.rv === 'changed', 'التصحيح يطابق الباقة وأمر الشراء، والمدة والمدفوع كما هما، وتُغلق الملاحظة: ' + JSON.stringify(af));
+ok(!(await p.$('.side [data-revn]')) && !(await p.$('[data-planrev-banner]')), 'تختفي الشارة والتنبيه بعد التصحيح');
+const deny = await p.evaluate(async ({ oid, basic, sid }) => { const S = window.__SAMA__.LocalStore, D = S.data, a = D.admins.find(x => x.id === 'demo-admin'), t = async f => { try { await f(); return ''; } catch(e){ return e.message; } }; a.role = 'staff';
+  const s = D.subscriptions.find(x => x.id === sid), r = [await t(() => S.fixOrder(oid, { plan_id:basic, reason:'تجربة' })), await t(() => S.changePlan(oid, { plan_id:basic, reason:'تجربة' })), await t(() => S.saveSubscription({ id:sid, trainee_id:s.trainee_id, plan_id:basic, start_date:s.start_date }))]; a.role = 'full'; r.push(await t(() => S.saveOrderMeta(oid, { total:2000, discount_note:'' }))); return r; }, { ...seed, ...fx });
+ok(deny.every(Boolean) && /أمر شراء قائم/.test(deny[2]) && /أعلى من سعر الباقة/.test(deny[3]), 'المسؤول العادي ممنوع، والباقة لا تتغير وحدها، والقيمة المخالفة مرفوضة: ' + deny.map(x => x.slice(0, 24)).join(' | '));
 ok(errs.length === 0, 'بلا أخطاء صفحة' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close(); process.exit(failed() ? 1 : 0);

@@ -9,6 +9,7 @@
 import { addDays, validSaudiId } from './utils.js';
 import { planTotal, TIERS, subEnd } from './qudurat.js';
 import { orderRemaining, subOff } from './order_logic.js';
+import { orderMismatch } from './billing_logic.js';
 import { splitTable, normPhone9, parseDate, TIER_KEYS } from './import_logic.js';
 
 import { payPlan, dueAmountAt } from './pay_schedule.js';
@@ -95,7 +96,7 @@ export function gridRows(D, today){
     const total = r2(o.total), base = p ? planTotal(p) : r2(total + (+o.discount || 0)), amount = Math.max(base, total), paid = r2(o.paid_amount), off = subOff(o, s), rem = off ? 0 : orderRemaining(o);
     const status = o.cancelled_at ? 'cancelled' : off ? 'off' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
     const pays = off ? [] : payPlan(o, p, today), next = pays[0];
-    rows.push({ id:o.id, o, s, plan:p, t, pays, name:t.full_name || '', nid:t.national_id || '', plan_name:p ? tierName(p) : o.title, plan_id:p?.id || '', section:s?.section || '',
+    rows.push({ id:o.id, o, s, plan:p, t, pays, mis:orderMismatch(o, s, p), name:t.full_name || '', nid:t.national_id || '', plan_name:p ? tierName(p) : o.title, plan_id:p?.id || '', section:s?.section || '',
       date:String(o.created_at || s?.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '', advance:advanceOf(D, o), paid, remaining:rem,
       inst_left:pays.length, inst_amount:next ? next.amount : 0, phone:t.phone || '', guardian_phone:t.guardian_phone || '',
       next_due:next ? next.due : '', late:!!next && next.due < today, status, kind:'plan' });
@@ -114,6 +115,13 @@ function oneOffRow(D, o, t){
     plan_id:'', section:t.gender === 'أنثى' ? 'girls' : 'boys', date:String(o.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '',
     advance:advanceOf(D, o), paid, remaining:rem, inst_left:rem > 0 ? 1 : 0, inst_amount:rem, phone:t.phone || '', guardian_phone:t.guardian_phone || '', next_due:'', status };
 }
+/* الحسابات التي تحتاج مراجعة مالية: ملاحظة مفتوحة أو أمر شراء لا يطابق باقته (عدد الصفوف لا الملاحظات) */
+export const needsReview = (D, r) => !!r.mis || !!(r.s && (D.plan_reviews || []).some(x => x.status === 'open' && x.subscription_id === r.s.id));
+export function reviewCount(D){
+  const plans = new Map((D.plans || []).map(p => [p.id, p])), subs = new Map((D.subscriptions || []).map(s => [s.id, s])), test = new Set((D.trainees || []).filter(t => t.is_test).map(t => t.id));
+  const open = new Set((D.plan_reviews || []).filter(x => x.status === 'open').map(x => x.subscription_id));
+  return (D.orders || []).filter(o => o.approval !== 'rejected' && !test.has(o.trainee_id) && (open.has(o.subscription_id) || orderMismatch(o, subs.get(o.subscription_id), plans.get(subs.get(o.subscription_id)?.plan_id)))).length;
+}
 export function gridTotals(rows, due){
   const live = rows.filter(r => r.status !== 'cancelled');
   return { count:live.filter(r => r.status !== 'off').length, amount:r2(live.reduce((a, r) => a + (r.status === 'off' ? r.paid : r.amount), 0)), discount:r2(live.reduce((a, r) => a + (r.status === 'off' ? 0 : r.discount), 0)), paid:r2(live.reduce((a, r) => a + r.paid, 0)),
@@ -127,7 +135,7 @@ export function discountApply(o, amount, reason, plan){
   const amt = r2(String(amount ?? '').trim() === '' ? -1 : amount), why = String(reason || '').trim().slice(0, 200);
   if(!(amt >= 0) || !isFinite(amt)) throw new Error('اكتب مبلغ الخصم بالريال (صفر لإلغائه)');
   if(why.length < 3) throw new Error('اكتب سبب الخصم');
-  const base = r2(Math.max((+o.total || 0) + (+o.discount || 0), plan ? planTotal(plan) : 0));   // يشمل خصم الاستيراد السابق ↔ admin_set_discount
+  const base = plan ? planTotal(plan) : r2((+o.total || 0) + (+o.discount || 0));   // يشمل خصم الاستيراد السابق ↔ admin_set_discount
   if(amt >= base) throw new Error('الخصم يساوي الرسوم أو يتجاوزها');
   const total = r2(base - amt);
   if(total < (+o.paid_amount || 0)) throw new Error(`الإجمالي بعد الخصم أقل من المدفوع (${+o.paid_amount})`);

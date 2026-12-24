@@ -17,11 +17,11 @@ begin
   r := admin_save_subscription(jsonb_build_object('national_id', '1675775694', 'full_name', 'خالد سعد علي الغامدي', 'phone', '0557770102', 'gender', 'ذكر', 'plan_id', v_basic, 'section', 'boys', 'start_date', d - 200));
   select trainee_id into v_b from orders where id = (r->>'order_id')::uuid;
   update subscriptions set end_date = d - 100, status = 'active' where trainee_id = v_b;
-  update orders set total = 0, due_now = 0 where trainee_id = v_b;
+  update orders set total = 0, due_now = 0, discount_note = 'منحة كاملة' where trainee_id = v_b;
   r := admin_save_subscription(jsonb_build_object('national_id', '1324005980', 'full_name', 'ماجد سعد علي الغامدي', 'phone', '0557770103', 'gender', 'ذكر', 'plan_id', v_basic, 'section', 'boys', 'start_date', d - 120));
   select trainee_id into v_c from orders where id = (r->>'order_id')::uuid;
   update subscriptions set end_date = d - 20, status = 'active' where trainee_id = v_c;
-  update orders set total = 0, due_now = 0 where trainee_id = v_c;
+  update orders set total = 0, due_now = 0, discount_note = 'منحة كاملة' where trainee_id = v_c;
 
   -- الصلاحيات والتأكيد
   perform set_config('app.uid', v_staff::text, true);
