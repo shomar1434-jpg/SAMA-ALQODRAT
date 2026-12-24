@@ -18,6 +18,7 @@ const subId = await p.evaluate(k => { const D = JSON.parse(localStorage.getItem(
   if (!D.orders.some(o => o.subscription_id === s.id && o.kind === 'plan')) D.orders.push({ id:'ord-ext', number:'SAMA-2026-009999', kind:'plan', trainee_id:s.trainee_id, subscription_id:s.id, enrollment_ids:[], title:'باقة', total:1000, due_now:500, paid_amount:500, payment:'confirmed', approval:'approved', events:[], version:1, created_at:new Date().toISOString() });
   D.orders.filter(o => o.subscription_id === s.id).forEach(o => { o.cancelled_at = null; o.approval = 'approved'; });
   s.start_date = '2026-10-06'; s.end_date = '2027-01-03'; s.status = 'active'; s.extra_sessions = 0; s.upgraded_at = null; s.prev_plan_id = null;
+  { const lo = D.plans.filter(x => x.mode === 'in_person' && x.tier !== 'custom').sort((a, b) => (a.reg_fee + a.installments * a.installment_amount) - (b.reg_fee + b.installments * b.installment_amount))[0]; s.plan_id = lo.id; }   // البيانات عشوائية: ابدأ من الأقل سعرًا ليكون التغيير ترقية دائمًا
   localStorage.setItem(k, JSON.stringify(D)); return s.id; }, KEY);
 await p.reload(); await p.waitForTimeout(1000); if (await p.$('#abaLater')) await p.click('#abaLater');
 await p.selectOption('#qst', 'all').catch(() => {}); await p.waitForTimeout(300);

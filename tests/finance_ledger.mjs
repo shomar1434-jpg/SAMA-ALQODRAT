@@ -88,9 +88,10 @@ const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#exX')]);
 ok(/^sama-expenses-.*\.xlsx$/.test(dl.suggestedFilename()), 'تصدير المصروفات إلى Excel');
 
 // رسوم شهادة من جدول الفوترة
-const tid = await p.evaluate(() => window.__SAMA__.LocalStore.data.trainees.find(t => !t.is_test)?.id);
+const [tid, tname] = await p.evaluate(() => { const t = window.__SAMA__.LocalStore.data.trainees.find(x => !x.is_test); return [t.id, t.national_id]; });
 await p.goto(U + 'admin/#admin-billing'); await p.waitForTimeout(1200);
 await p.click('#bgCert'); await p.waitForSelector('#cfF');
+await p.fill('#cf-q', tname); await p.waitForSelector(`#cf-t option[value="${tid}"]`, { state:'attached' });   // القائمة تعرض أول 200 اسم، والبحث يصل للجميع
 await p.selectOption('#cf-t', tid); await p.fill('#cf-l', 'إفادة حضور برنامج الإسعافات الأولية'); await p.fill('#cf-a', '85'); await p.click('#cfS'); await p.waitForTimeout(1200);
 Dd = await get(); const oc = Dd.orders.find(o => o.kind === 'certificate');
 ok(oc && oc.total === 85 && oc.approval === 'approved' && /رسوم إصدار شهادة/.test(oc.title), 'رسوم الشهادة تنشئ طلبًا موافقًا عليه بالمبلغ المتغير');
