@@ -19,7 +19,7 @@ import { waTo } from './absence_notify.js';
 import { payHtml, bindPay, opsHtml, bindOps, isFull } from './billing_views.js';
 import { checkCertFee } from './ledger_logic.js';
 import { addMonth, firstDue, payEven, payAuto, payChunk } from './pay_schedule.js';
-import { openReviews, reviewsOfSub, REVIEW_KIND, REVIEW_DECISION } from './plan_review_logic.js';
+import { openReviews, reviewsOfSub, REVIEW_KIND, decisionText } from './plan_review_logic.js';
 import { gridRows, gridTotals, KIND_TXT, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
 import { readXlsx, writeXlsx } from './xlsx_lite.js';
 
@@ -92,20 +92,20 @@ const revBadge = r => openRevOf(r).map(x => `<span class="pill warn" data-planre
 function reviewBanner(){
   const n = openReviews(AD).length; if(!n) return '';
   return `<div class="card pad" data-planrev-banner style="margin-bottom:12px;border-inline-start:4px solid var(--warning);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <span style="flex:1;min-width:220px"><b>تأكد من الباقة: ${fmtNum(n)} ${n <= 10 ? 'ملاحظات' : 'ملاحظة'} للمراجعة</b><br><span class="hint">فروق بين كشف المركز والنظام. لم يتغير شيء في الاشتراكات؛ راجع كل صف وأغلق ملاحظته بقرار.</span></span>
+    <span style="flex:1;min-width:220px"><b>ملاحظات المراجعة: ${fmtNum(n)} ${n <= 10 ? 'ملاحظات' : 'ملاحظة'} للمراجعة</b><br><span class="hint">فروق بين كشف المركز والنظام. لم يتغير شيء بسببها؛ راجع كل صف وأغلق ملاحظته بقرار.</span></span>
     <button class="btn sm" id="bgRev" aria-pressed="${BF.rev}">${BF.rev ? 'عرض كل الصفوف' : 'عرض صفوف المراجعة'}</button></div>`;
 }
 function reviewHtml(r){
   const list = r.s ? reviewsOfSub(AD, r.s.id) : []; if(!list.length) return '';
   const cur = r.plan_name;
-  return `<h4 class="ord-sec">${ic('alert')} مراجعة الباقة</h4>${list.map(x => `<div class="card pad" data-revbox="${x.id}" style="margin-bottom:8px;${x.status === 'open' ? 'border-inline-start:4px solid var(--warning)' : ''}">
+  return `<h4 class="ord-sec">${ic('alert')} ملاحظات المراجعة</h4>${list.map(x => `<div class="card pad" data-revbox="${x.id}" style="margin-bottom:8px;${x.status === 'open' ? 'border-inline-start:4px solid var(--warning)' : ''}">
       <b>${REVIEW_KIND[x.kind]}</b> <span class="hint">${esc(x.source || '')}</span>
-      <dl class="ord-dl" style="margin:6px 0"><dt>في الكشف</dt><dd>${esc(x.file_value || '—')}</dd><dt>في النظام</dt><dd>${x.kind === 'status' ? esc(r.s?.status === 'cancelled' ? 'ملغى' : 'قائم') : esc(cur)}</dd>${x.note ? `<dt>ملاحظة</dt><dd>${esc(x.note)}</dd>` : ''}</dl>
-      ${x.status === 'open' ? `<div class="field" style="margin:0 0 6px"><label for="rv-n-${x.id}">ملاحظة المراجعة <i>*</i></label><input class="inp" id="rv-n-${x.id}" maxlength="300" placeholder="مثل: راجعت إيصال الاشتراك، الباقة صحيحة"></div>
+      <dl class="ord-dl" style="margin:6px 0"><dt>في الكشف</dt><dd>${esc(x.file_value || '—')}</dd><dt>في النظام</dt><dd>${x.kind === 'status' ? esc(r.s?.status === 'cancelled' ? 'ملغى' : 'قائم') : x.kind === 'payment' ? `المدفوع ${sar(r.o.paid_amount)} · المتبقي ${sar((+r.o.total || 0) - (+r.o.paid_amount || 0))}` : esc(cur)}</dd>${x.note ? `<dt>ملاحظة</dt><dd>${esc(x.note)}</dd>` : ''}</dl>
+      ${x.status === 'open' ? `<div class="field" style="margin:0 0 6px"><label for="rv-n-${x.id}">ملاحظة المراجعة <i>*</i></label><input class="inp" id="rv-n-${x.id}" maxlength="300" placeholder="${x.kind === 'payment' ? 'مثل: راجعت الإيصال، المدفوع صحيح' : 'مثل: راجعت إيصال الاشتراك، الباقة صحيحة'}"></div>
         <div class="errtxt" id="rv-e-${x.id}" role="alert"></div>
-        <div class="ord-acts"><button class="btn sm pri" data-revok="${x.id}" data-dec="kept">${ic('check')} ${x.kind === 'status' ? 'الحالة في النظام صحيحة' : REVIEW_DECISION.kept}</button>
-          ${x.kind === 'plan' ? `<button class="btn sm" data-revok="${x.id}" data-dec="changed">${REVIEW_DECISION.changed}</button><span class="hint">غيّر الباقة أولًا من «تغيير الباقة» أسفل البطاقة، ثم أغلق الملاحظة.</span>` : ''}</div>`
-      : `<p class="hint" style="margin:0"><span class="pill dot ok">${x.status === 'kept' ? (x.kind === 'status' ? 'الحالة صحيحة' : REVIEW_DECISION.kept) : REVIEW_DECISION.changed}</span> ${esc(x.resolve_note)} · ${esc((AD.actors || []).find(a => a.id === x.resolved_by)?.name || '')}</p>`}</div>`).join('')}`;
+        <div class="ord-acts"><button class="btn sm pri" data-revok="${x.id}" data-dec="kept">${ic('check')} ${decisionText(x.kind, 'kept')}</button>
+          ${x.kind !== 'status' ? `<button class="btn sm" data-revok="${x.id}" data-dec="changed">${decisionText(x.kind, 'changed')}</button><span class="hint">${x.kind === 'payment' ? 'صحّح المدفوع أولًا من عمليات البطاقة، ثم أغلق الملاحظة.' : 'غيّر الباقة أولًا من «تغيير الباقة» أسفل البطاقة، ثم أغلق الملاحظة.'}</span>` : ''}</div>`
+      : `<p class="hint" style="margin:0"><span class="pill dot ok">${decisionText(x.kind, x.status)}</span> ${esc(x.resolve_note)} · ${esc((AD.actors || []).find(a => a.id === x.resolved_by)?.name || '')}</p>`}</div>`).join('')}`;
 }
 /* توزيع المتبقي على الشهور (الخطوة DE، قرار المالك): مبلغ كل شهر بيد مسؤولة الفوترة، والمجموع = المتبقي */
 const monthTxt = due => new Date(due + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory', { month:'long', year:'numeric', timeZone:'UTC' });
