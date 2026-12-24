@@ -8,7 +8,7 @@ export const AP_TXT = { pending_review:'بانتظار المراجعة', needs_
 export const AP_TONE = { pending_review:'warn', needs_information:'info', approved:'ok', rejected:'bad' };
 export const PAY_TXT = { unpaid:'غير مسدد', claimed:'تحويل قيد المطابقة', confirmed:'تم تأكيد السداد' };
 export const PAY_TONE = { unpaid:'g', claimed:'warn', confirmed:'ok' };
-export const EV_TXT = { created:'إنشاء الطلب', transfer_reported:'إبلاغ بتحويل', approved:'موافقة', needs_information:'طلب استكمال معلومات', rejected:'رفض', payment_confirmed:'تأكيد السداد', payment_unconfirmed:'إلغاء تأكيد السداد', payment_added:'تسجيل دفعة', imported:'استيراد من سجل سابق', edited:'تعديل الرسوم', provisional_on:'قبول مؤقت', provisional_off:'إلغاء القبول المؤقت', plan_changed:'تغيير الباقة', cancelled:'إلغاء وانسحاب', refunded:'استرداد', refund_voided:'إلغاء إشعار استرداد' };
+export const EV_TXT = { discount:'خصم بالريال', schedule:'توزيع الدفعات', created:'إنشاء الطلب', transfer_reported:'إبلاغ بتحويل', approved:'موافقة', needs_information:'طلب استكمال معلومات', rejected:'رفض', payment_confirmed:'تأكيد السداد', payment_unconfirmed:'إلغاء تأكيد السداد', payment_added:'تسجيل دفعة', imported:'استيراد من سجل سابق', edited:'تعديل الرسوم', provisional_on:'قبول مؤقت', provisional_off:'إلغاء القبول المؤقت', plan_changed:'تغيير الباقة', cancelled:'إلغاء وانسحاب', refunded:'استرداد', refund_voided:'إلغاء إشعار استرداد' };
 /* بيانات الحساب البنكي المقدمة من المالك (القسم 7)؛ لا تُعرض للعملاء حتى يفعّلها المسؤول */
 export const PAY_METHODS = { transfer:'تحويل بنكي', pos:'شبكة', cash:'نقدًا', other:'أخرى' };
 export const orderRemaining = o => o.cancelled_at ? 0 : Math.max(0, Math.round(((+o.total || 0) - (+o.paid_amount || 0)) * 100) / 100);
