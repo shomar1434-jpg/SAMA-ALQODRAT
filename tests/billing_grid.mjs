@@ -126,5 +126,17 @@ ok(/#admin-billing$/.test(p.url()), 'رابط صفحة خارج الفوترة �
 await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins.find(a => a.id === 'demo-admin').role = 'owner'; S.save(); });
 await p.goto(U + 'admin/#admin-billing'); await p.reload(); await p.waitForTimeout(1500); if (await p.$('#abaLater')) await p.click('#abaLater');
 ok(await p.isVisible('#bgT') && await p.isVisible('.side a[href="#admin-qudurat"]'), 'المالك يرى جدول الفوترة مع بقية القائمة');
+// اشتراك ملغى وطلبه قائم (الخطوة DG): لا متبقٍ ولا مستحق في البطاقات والملخص، والمدفوع باقٍ
+const cards = async () => (await p.$$eval('#bgCards b', x => x.map(e => e.textContent)));
+const T = await p.evaluate(async () => { const S = window.__SAMA__.LocalStore, D = S.data, live = D.orders.filter(o => o.kind === 'plan' && o.approval === 'approved' && !o.cancelled_at && o.subscription_id && !D.trainees.find(t => t.id === o.trainee_id)?.is_test && o.total - o.paid_amount > 0 && D.subscriptions.find(s => s.id === o.subscription_id)?.status !== 'cancelled');
+  return live[0] && { oid:live[0].id, sid:live[0].subscription_id, rem:live[0].total - live[0].paid_amount }; });
+const num = s => +s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9.]/g, '');
+const c0 = await cards();
+await p.evaluate(sid => { const S = window.__SAMA__.LocalStore; S.data.subscriptions.find(s => s.id === sid).status = 'cancelled'; S.save(); }, T.sid);
+await p.reload(); await p.waitForTimeout(1500); if (await p.$('#abaLater')) await p.click('#abaLater');
+const c1 = await cards();
+ok(num(c0[0]) - num(c1[0]) === 1 && num(c0[1]) === num(c1[1]) && num(c0[2]) - num(c1[2]) === T.rem && num(c1[3]) < num(c0[3]), 'البطاقات تستبعد الاشتراك الملغى من العدد والمتبقي والمستحق، والمدفوع باقٍ');
+ok(/الاشتراك ملغى/.test(await p.textContent(`#bgT tr[data-bgid="${T.oid}"]`)), 'الصف موسوم «الاشتراك ملغى»');
+await p.click(`#bgT tr[data-bgid="${T.oid}"] [data-bgop]`); await p.waitForSelector('[data-off]'); ok(true, 'البطاقة توضح أن الطلب ما زال قائمًا'); await p.keyboard.press('Escape');
 ok(errs.length === 0, 'بلا أخطاء صفحة' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close(); process.exit(failed() ? 1 : 0);

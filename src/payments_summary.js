@@ -7,11 +7,11 @@
 import { $, esc, fmtNum, matchPerson, scopeSelect } from './utils.js';
 import { ic, emptyBox } from './views2_head.js';
 import { docShell, printDocs, exportCSV } from './print.js';
-import { installmentsOf, orderRemaining } from './order_logic.js';
+import { installmentsOf, orderRemaining, subOff } from './order_logic.js';
 
 export const SVC_TXT = { qudurat:'القدرات', qudurat_tahsili:'القدرات والتحصيلي', program:'البرامج التدريبية', certificate:'رسوم الشهادات' };
-export const PST_TXT = { paid:'مسدد بالكامل', partial:'سداد جزئي', unpaid:'غير مسدد', cancelled:'ملغى', no_order:'بلا طلب شراء' };
-export const PST_TONE = { paid:'ok', partial:'warn', unpaid:'bad', cancelled:'g', no_order:'info' };
+export const PST_TXT = { paid:'مسدد بالكامل', partial:'سداد جزئي', unpaid:'غير مسدد', cancelled:'ملغى', off:'الاشتراك ملغى', no_order:'بلا طلب شراء' };
+export const PST_TONE = { paid:'ok', partial:'warn', unpaid:'bad', cancelled:'g', off:'g', no_order:'info' };
 const r2 = v => Math.round((+v || 0) * 100) / 100;
 
 /* صف لكل طلب شراء غير مرفوض، ثم صف لكل اشتراك أو تسجيل قائم بلا طلب */
@@ -24,10 +24,10 @@ export function paymentRows(D){
     const prog = cohort && progs.find(p => p.id === cohort.program_id);
     if(s) seenSub.add(s.id); enr.forEach(e => seenEnr.add(e.id));
     const total = r2(o.total), paid = r2(o.paid_amount), ins = installmentsOf(o, pl);
-    const st = o.cancelled_at ? 'cancelled' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+    const st = o.cancelled_at ? 'cancelled' : subOff(o, s) ? 'off' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
     rows.push({ key:o.id, order:o, t:tr(o.trainee_id), type:o.kind === 'plan' ? (pl?.program === 'qudurat_tahsili' ? 'qudurat_tahsili' : 'qudurat') : o.kind === 'certificate' ? 'certificate' : 'program',
       item:pl ? pl.id : prog ? prog.id : '', item_name:pl ? pl.name : (prog?.name || o.title), cohort:cohort ? cohort.number : null,
-      total, paid, remaining:orderRemaining(o), ins, status:st, claimed:o.payment === 'claimed' && o.claim ? r2(o.claim.amount) : 0, date:(o.created_at || '').slice(0, 10) });
+      total, paid, remaining:subOff(o, s) ? 0 : orderRemaining(o), ins, status:st, claimed:o.payment === 'claimed' && o.claim ? r2(o.claim.amount) : 0, date:(o.created_at || '').slice(0, 10) });
   }
   for(const s of subs.filter(x => x.status !== 'cancelled' && !seenSub.has(x.id))){ const pl = plans.find(p => p.id === s.plan_id);
     rows.push({ key:'s' + s.id, order:null, t:tr(s.trainee_id), type:pl?.program === 'qudurat_tahsili' ? 'qudurat_tahsili' : 'qudurat', item:pl?.id || '', item_name:pl?.name || '',
@@ -44,7 +44,7 @@ export function filterRows(rows, f){
 /* الإجماليات: الطلبات فقط (لا التسجيلات بلا طلب)، والملغى بلا متبقٍ */
 export function rowTotals(list){
   const ord = list.filter(r => r.order);
-  return { due:r2(ord.reduce((a, r) => a + (r.status === 'cancelled' ? r.paid : r.total), 0)), paid:r2(ord.reduce((a, r) => a + r.paid, 0)),
+  return { due:r2(ord.reduce((a, r) => a + (r.status === 'cancelled' || r.status === 'off' ? r.paid : r.total), 0)), paid:r2(ord.reduce((a, r) => a + r.paid, 0)),
     remaining:r2(ord.reduce((a, r) => a + r.remaining, 0)), count:ord.length, noOrder:list.length - ord.length,
     claimed:r2(ord.reduce((a, r) => a + r.claimed, 0)), claimedN:ord.filter(r => r.claimed).length };
 }

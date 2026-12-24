@@ -6,7 +6,7 @@
    لكل بند (الباقات، البرامج، الشهادات، العامة)، والمصروفات حسب النوع، والتدفق النقدي حسب الطريقة،
    والتحصيل الشهري، وأعمار المتأخرات. المدخلات غير خاضعة للضريبة حاليًا (قرار المالك).
    ===================================================================== */
-import { PAY_METHODS, orderRemaining } from './order_logic.js';
+import { PAY_METHODS, orderRemaining, subOff } from './order_logic.js';
 
 export const EXPENSE_BUILTIN = ['إيجار', 'كهرباء وماء', 'أجور مدربين', 'رواتب', 'تسويق', 'أدوات ومطبوعات', 'صيانة', 'رسوم حكومية', 'ضيافة'];
 export const OTHER = 'أخرى';
@@ -85,6 +85,7 @@ export function financeReport(D, r, today){
   const tr = new Map((D.trainees || []).map(t => [t.id, t]));
   for(const o of D.orders || []){
     if(o.approval !== 'approved' || o.cancelled_at || tr.get(o.trainee_id)?.is_test) continue;
+    if(o.subscription_id && subOff(o, (D.subscriptions || []).find(s => s.id === o.subscription_id))) continue;
     const rem = orderRemaining(o); if(!(rem > 0)) continue;
     const days = Math.max(0, Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(rDate(o.created_at) + 'T12:00:00Z')) / 86400000));
     const a = aging[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3]; a.amount += rem; a.count++;

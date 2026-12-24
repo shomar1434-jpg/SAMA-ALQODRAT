@@ -8,7 +8,7 @@
    ===================================================================== */
 import { addDays, validSaudiId } from './utils.js';
 import { planTotal, TIERS, subEnd } from './qudurat.js';
-import { orderRemaining } from './order_logic.js';
+import { orderRemaining, subOff } from './order_logic.js';
 import { splitTable, normPhone9, parseDate, TIER_KEYS } from './import_logic.js';
 
 import { payPlan, dueAmountAt } from './pay_schedule.js';
@@ -82,8 +82,8 @@ export function advanceOf(D, o){
   const inv = (D.invoices || []).filter(i => i.order_id === o.id && i.status === 'issued' && i.doc_type !== 'refund').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0];
   return inv ? r2(inv.paid) : 0;
 }
-export const ROW_ST = { paid:'مسدد بالكامل', partial:'سداد جزئي', unpaid:'غير مسدد', cancelled:'ملغى' };
-export const ROW_TONE = { paid:'ok', partial:'warn', unpaid:'bad', cancelled:'g' };
+export const ROW_ST = { paid:'مسدد بالكامل', partial:'سداد جزئي', unpaid:'غير مسدد', cancelled:'ملغى', off:'الاشتراك ملغى' };
+export const ROW_TONE = { paid:'ok', partial:'warn', unpaid:'bad', cancelled:'g', off:'g' };
 
 export function gridRows(D, today){
   const rows = [];
@@ -92,9 +92,9 @@ export function gridRows(D, today){
     const t0 = (D.trainees || []).find(x => x.id === o.trainee_id); if(!t0 || t0.is_test) continue;
     if(o.kind !== 'plan'){ rows.push(oneOffRow(D, o, t0)); continue; }   // البرامج ورسوم الشهادات: دفعة كاملة واحدة (قرار المالك)
     const s = subOf(D, o), p = planOf(D, s), t = t0;
-    const total = r2(o.total), base = p ? planTotal(p) : r2(total + (+o.discount || 0)), amount = Math.max(base, total), paid = r2(o.paid_amount), rem = orderRemaining(o);
-    const status = o.cancelled_at ? 'cancelled' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
-    const pays = payPlan(o, p, today), next = pays[0];
+    const total = r2(o.total), base = p ? planTotal(p) : r2(total + (+o.discount || 0)), amount = Math.max(base, total), paid = r2(o.paid_amount), off = subOff(o, s), rem = off ? 0 : orderRemaining(o);
+    const status = o.cancelled_at ? 'cancelled' : off ? 'off' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+    const pays = off ? [] : payPlan(o, p, today), next = pays[0];
     rows.push({ id:o.id, o, s, plan:p, t, pays, name:t.full_name || '', nid:t.national_id || '', plan_name:p ? tierName(p) : o.title, plan_id:p?.id || '', section:s?.section || '',
       date:String(o.created_at || s?.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '', advance:advanceOf(D, o), paid, remaining:rem,
       inst_left:pays.length, inst_amount:next ? next.amount : 0, phone:t.phone || '', guardian_phone:t.guardian_phone || '',
@@ -116,7 +116,7 @@ function oneOffRow(D, o, t){
 }
 export function gridTotals(rows, due){
   const live = rows.filter(r => r.status !== 'cancelled');
-  return { count:live.length, amount:r2(live.reduce((a, r) => a + r.amount, 0)), discount:r2(live.reduce((a, r) => a + r.discount, 0)), paid:r2(live.reduce((a, r) => a + r.paid, 0)),
+  return { count:live.filter(r => r.status !== 'off').length, amount:r2(live.reduce((a, r) => a + (r.status === 'off' ? r.paid : r.amount), 0)), discount:r2(live.reduce((a, r) => a + (r.status === 'off' ? 0 : r.discount), 0)), paid:r2(live.reduce((a, r) => a + r.paid, 0)),
     remaining:r2(live.reduce((a, r) => a + r.remaining, 0)), due:live.filter(r => r.remaining > 0).length, dueAmount:r2(live.reduce((a, r) => a + (r.pays ? dueAmountAt(r.pays, due || '9999') : 0), 0)) };
 }
 
