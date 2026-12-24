@@ -9,7 +9,7 @@ import { ic, emptyBox } from './views2_head.js';
 import { docShell, printDocs, exportCSV } from './print.js';
 import { installmentsOf, orderRemaining } from './order_logic.js';
 
-export const SVC_TXT = { qudurat:'القدرات', qudurat_tahsili:'القدرات والتحصيلي', program:'البرامج التدريبية' };
+export const SVC_TXT = { qudurat:'القدرات', qudurat_tahsili:'القدرات والتحصيلي', program:'البرامج التدريبية', certificate:'رسوم الشهادات' };
 export const PST_TXT = { paid:'مسدد بالكامل', partial:'سداد جزئي', unpaid:'غير مسدد', cancelled:'ملغى', no_order:'بلا طلب شراء' };
 export const PST_TONE = { paid:'ok', partial:'warn', unpaid:'bad', cancelled:'g', no_order:'info' };
 const r2 = v => Math.round((+v || 0) * 100) / 100;
@@ -25,7 +25,7 @@ export function paymentRows(D){
     if(s) seenSub.add(s.id); enr.forEach(e => seenEnr.add(e.id));
     const total = r2(o.total), paid = r2(o.paid_amount), ins = installmentsOf(o, pl);
     const st = o.cancelled_at ? 'cancelled' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
-    rows.push({ key:o.id, order:o, t:tr(o.trainee_id), type:o.kind === 'plan' ? (pl?.program === 'qudurat_tahsili' ? 'qudurat_tahsili' : 'qudurat') : 'program',
+    rows.push({ key:o.id, order:o, t:tr(o.trainee_id), type:o.kind === 'plan' ? (pl?.program === 'qudurat_tahsili' ? 'qudurat_tahsili' : 'qudurat') : o.kind === 'certificate' ? 'certificate' : 'program',
       item:pl ? pl.id : prog ? prog.id : '', item_name:pl ? pl.name : (prog?.name || o.title), cohort:cohort ? cohort.number : null,
       total, paid, remaining:orderRemaining(o), ins, status:st, claimed:o.payment === 'claimed' && o.claim ? r2(o.claim.amount) : 0, date:(o.created_at || '').slice(0, 10) });
   }

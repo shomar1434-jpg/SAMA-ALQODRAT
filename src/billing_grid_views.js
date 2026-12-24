@@ -17,19 +17,20 @@ import { EV_TXT } from './order_logic.js';
 import { SECTIONS, sectionOfGender, planTotal } from './qudurat.js';
 import { waTo } from './absence_notify.js';
 import { payHtml, bindPay, opsHtml, bindOps, isFull } from './billing_views.js';
-import { gridRows, gridTotals, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
+import { checkCertFee } from './ledger_logic.js';
+import { gridRows, gridTotals, KIND_TXT, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
 import { readXlsx, writeXlsx } from './xlsx_lite.js';
 
-const BF = { q:'', sc:'all', st:'all', plan:'', sec:'' };
+const BF = { q:'', sc:'all', st:'all', plan:'', sec:'', kind:'' };
 const sar = v => `${fmtNum(v)} ريال`;
 const today = () => riyadhNow().date;
 const actorName = by => { if(!by || by === 'admin') return 'الإدارة'; if(by === 'trainee') return 'صاحب الطلب'; return (AD.actors || []).find(a => a.id === by)?.name || 'الإدارة'; };
-function download(blob, name){
+export function download(blob, name){
   try { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); toast(`نُزّل ${name}`); }
   catch(e){ toast('تعذّر التنزيل هنا'); }
 }
 const filtered = rows => rows.filter(r => (BF.st === 'all' || (BF.st === 'due' ? r.remaining > 0 && r.status !== 'cancelled' : r.status === BF.st))
-  && (!BF.plan || r.plan_id === BF.plan) && (!BF.sec || r.section === BF.sec) && matchPerson(BF.sc, BF.q, r.t, r.t.guardian_phone, r.o.number, r.plan_name));
+  && (!BF.kind || r.kind === BF.kind) && (!BF.plan || r.plan_id === BF.plan) && (!BF.sec || r.section === BF.sec) && matchPerson(BF.sc, BF.q, r.t, r.t.guardian_phone, r.o.number, r.plan_name));
 
 export function pageBilling(){
   const d = today(), due = nextDue(d), all = gridRows(AD, d).sort((a, b) => nameCmp(a.name, b.name)), list = filtered(all), t = gridTotals(list);
@@ -40,6 +41,7 @@ export function pageBilling(){
       .map(([k, v, c]) => `<div class="card pad ostat"><span class="hint"><span class="pill dot ${c}" aria-hidden="true" style="padding:0 4px;margin-inline-end:4px"></span>${k}</span><b class="num">${v}</b></div>`).join('')}</div>
     <div class="filters" style="margin-bottom:10px">
       <button class="btn pri sm" id="bgNew">${ic('plus')} صف جديد</button>
+      <button class="btn sm" id="bgCert">${ic('award')} رسوم شهادة</button>
       <button class="btn sm" id="bgImp">${ic('upload')} استيراد إكسل</button>
       <button class="btn sm" id="bgX" ${list.length ? '' : 'disabled'}>${ic('download')} تصدير إكسل</button>
       <button class="btn sm" id="bgP" ${list.length ? '' : 'disabled'}>${ic('form')} PDF</button>
@@ -47,12 +49,13 @@ export function pageBilling(){
     <div class="filters">
       <div class="field" style="margin:0;flex:1;min-width:200px"><label for="bg-q">بحث</label><input class="inp" id="bg-q" type="search" placeholder="الاسم أو السجل المدني أو الجوال أو رقم الطلب" value="${esc(BF.q)}"></div>${scopeSelect('bg-sc', BF.sc)}
       <div class="field" style="margin:0"><label for="bg-s">الحالة</label><select class="inp" id="bg-s">${[['all', 'الكل'], ['due', 'عليه متبقٍ'], ...Object.entries(ROW_ST)].map(([k, v]) => `<option value="${k}" ${BF.st === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="field" style="margin:0"><label for="bg-k">الخدمة</label><select class="inp" id="bg-k"><option value="">الكل</option>${Object.entries(KIND_TXT).map(([k, v]) => `<option value="${k}" ${BF.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="field" style="margin:0"><label for="bg-p">الباقة</label><select class="inp" id="bg-p"><option value="">كل الباقات</option>${plans.map(p => `<option value="${p.id}" ${BF.plan === p.id ? 'selected' : ''}>${esc(tierName(p))}</option>`).join('')}</select></div>
       <div class="field" style="margin:0"><label for="bg-sec">القسم</label><select class="inp" id="bg-sec"><option value="">القسمان</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}" ${BF.sec === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
     ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb bg-t" id="bgT"><thead><tr><th>اسم المتدرب رباعيًا</th><th>السجل المدني</th><th>الباقة</th><th>تاريخ الاشتراك</th><th>مبلغ الباقة</th><th>الخصم</th><th>الدفعة المقدمة</th><th>المدفوع</th><th>المتبقي</th><th>الأقساط المتبقية</th><th>مبلغ القسط</th><th>جوال المتدرب</th><th>جوال ولي الأمر</th><th>القسط القادم</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${list.map(r => `<tr data-bgid="${r.id}">
         <td><input class="inp bg-in" data-bf="full_name" data-t="${r.t.id}" value="${esc(r.name)}" aria-label="اسم المتدرب" maxlength="80"></td>
-        <td class="num" dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}<div class="hint">${esc(SECTIONS[r.section] || '')}</div></td><td class="num">${r.date ? fmtShort(r.date) : '—'}</td>
+        <td class="num" dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}<div class="hint">${r.kind === 'plan' ? esc(SECTIONS[r.section] || '') : `<span class="pill info" data-kind="${r.kind}">${KIND_TXT[r.kind]}</span>`}</div></td><td class="num">${r.date ? fmtShort(r.date) : '—'}</td>
         <td class="num">${fmtNum(r.amount)}</td><td class="num">${r.discount ? `<span title="${esc(r.discount_note)}">${fmtNum(r.discount)}</span>` : '—'}</td><td class="num">${fmtNum(r.advance)}</td>
         <td class="num"><b>${fmtNum(r.paid)}</b></td><td class="num" data-rem>${fmtNum(r.remaining)}</td><td class="num">${fmtNum(r.inst_left)}</td><td class="num">${r.inst_amount ? fmtNum(r.inst_amount) : '—'}</td>
         <td><input class="inp bg-in num" data-bf="phone" data-t="${r.t.id}" value="${esc(r.phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال المتدرب"></td>
@@ -63,8 +66,8 @@ export function pageBilling(){
       : emptyBox(all.length ? 'لا صفوف بهذه التصفية' : 'لا توجد اشتراكات بعد', all.length ? '' : 'أضف صفًا جديدًا أو استورد ملف الإكسل.')}`;
   const set = (k, v) => { BF[k] = v; pageBilling(); };
   let qT; $('#bg-q').oninput = e => { BF.q = e.target.value; clearTimeout(qT); qT = setTimeout(() => { pageBilling(); const el = $('#bg-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 300); };
-  $('#bg-sc').onchange = e => set('sc', e.target.value); $('#bg-s').onchange = e => set('st', e.target.value); $('#bg-p').onchange = e => set('plan', e.target.value); $('#bg-sec').onchange = e => set('sec', e.target.value);
-  $('#bgNew').onclick = newRowModal; $('#bgImp').onclick = importModal; $('#bgDue').onclick = () => dueModal(due);
+  $('#bg-sc').onchange = e => set('sc', e.target.value); $('#bg-s').onchange = e => set('st', e.target.value); $('#bg-p').onchange = e => set('plan', e.target.value); $('#bg-sec').onchange = e => set('sec', e.target.value); $('#bg-k').onchange = e => set('kind', e.target.value);
+  $('#bgNew').onclick = newRowModal; $('#bgCert').onclick = () => certFeeModal(); $('#bgImp').onclick = importModal; $('#bgDue').onclick = () => dueModal(due);
   $('#bgX').onclick = () => download(writeXlsx(exportRows(list), 'الفوترة'), `sama-billing-${d}.xlsx`);
   $('#bgP').onclick = () => printDocs([gridDoc(list, d)], 'جدول الفوترة');
   $$('[data-bgop]').forEach(b => b.onclick = () => billingCard(b.dataset.bgop));
@@ -85,12 +88,12 @@ export function pageBilling(){
 function billingCard(orderId){
   const d = today(), r = gridRows(AD, d).find(x => x.id === orderId); if(!r) return;
   const o = r.o, msg = to => instMessage(to, r.plan_name, r.inst_amount || r.remaining);
-  const wa = [['trainee', r.phone, 'للمتدرب'], ['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
+  const wa = r.kind !== 'plan' ? '' : [['trainee', r.phone, 'للمتدرب'], ['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
   const ops = opsHtml(o).replace(/(<h4 class="ord-sec">)\d\. /g, '$1');   // عناوين البطاقة بلا ترقيم
   modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(r.name)}</h3><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></div>
-    <p class="hint" style="margin:4px 0 10px">${esc(r.plan_name)} · ${esc(SECTIONS[r.section] || '')} · طلب <span dir="ltr">${esc(o.number)}</span> · <span dir="ltr">${esc(r.nid)}</span></p>
+    <p class="hint" style="margin:4px 0 10px">${r.kind !== 'plan' ? `${KIND_TXT[r.kind]}: ` : ''}${esc(r.plan_name)} · ${esc(SECTIONS[r.section] || '')} · طلب <span dir="ltr">${esc(o.number)}</span> · <span dir="ltr">${esc(r.nid)}</span></p>
     <dl class="ord-dl"><dt>مبلغ الباقة</dt><dd>${sar(r.amount)}${r.discount ? ` · خصم ${sar(r.discount)}${r.discount_note ? ` (${esc(r.discount_note)})` : ''}` : ''}</dd>
-      <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.inst_left ? ` · ${fmtNum(r.inst_left)} ${r.inst_left === 1 ? 'قسط' : 'أقساط'} × ${sar(r.inst_amount)}` : ''}</dd>
+      <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.kind !== 'plan' ? (r.remaining ? ' · دفعة كاملة' : '') : r.inst_left ? ` · ${fmtNum(r.inst_left)} ${r.inst_left === 1 ? 'قسط' : 'أقساط'} × ${sar(r.inst_amount)}` : ''}</dd>
       ${r.next_due ? `<dt>القسط القادم</dt><dd>${fmtShort(r.next_due)} (التذكير ${fmtShort(remindDate(r.next_due))})</dd>` : ''}</dl>
     ${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
     <h4 class="ord-sec">استلام دفعة وإصدار فاتورتها</h4>${payHtml(o)}
@@ -206,4 +209,26 @@ function gridDoc(list, d){
     body:`<table class="inv-t"><thead><tr>${['الاسم', 'السجل المدني', 'الباقة', 'تاريخ الاشتراك', 'مبلغ الباقة', 'الخصم', 'المقدمة', 'المدفوع', 'المتبقي', 'الأقساط', 'القسط', 'جوال المتدرب', 'جوال ولي الأمر', 'الحالة'].map(h => `<th>${h}</th>`).join('')}</tr></thead>
       <tbody>${list.map(r => `<tr><td>${esc(r.name)}</td><td dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}</td><td>${r.date ? fmtShort(r.date) : ''}</td><td>${fmtNum(r.amount)}</td><td>${r.discount ? fmtNum(r.discount) : ''}</td><td>${fmtNum(r.advance)}</td><td>${fmtNum(r.paid)}</td><td>${fmtNum(r.remaining)}</td><td>${fmtNum(r.inst_left)}</td><td>${r.inst_amount ? fmtNum(r.inst_amount) : ''}</td><td dir="ltr">${esc(r.phone)}</td><td dir="ltr">${esc(r.guardian_phone)}</td><td>${ROW_ST[r.status]}</td></tr>`).join('')}</tbody></table>`,
     note:`الاستحقاق يوم 27 من كل شهر ميلادي. المدفوع هو المعتمد بعد الاسترداد. مستند داخلي وليس فاتورة ضريبية.` });
+}
+
+/* ---------- رسوم إصدار شهادة: البيان والمبلغ متغيران كل مرة (قرار المالك) ---------- */
+function certFeeModal(){
+  const list = (AD.trainees || []).filter(t => !t.is_test).sort((a, b) => nameCmp(a.full_name, b.full_name));
+  modal(`<h3>${ic('award')} رسوم إصدار شهادة</h3>
+    <p class="hint" style="margin:-4px 0 10px">الرسم يختلف من مرة لأخرى: اكتب بيان الشهادة ومبلغها، ثم تُستلم وتصدر فاتورتها باسم المتدرب.</p>
+    <form id="cfF" class="grid g2" novalidate>
+      <div class="field" style="grid-column:1/-1"><label for="cf-q">المتدرب <i>*</i></label><input class="inp" id="cf-q" type="search" placeholder="ابحث بالاسم أو السجل المدني أو الجوال" autocomplete="off">
+        <select class="inp" id="cf-t" size="5" style="margin-top:6px;height:auto">${list.slice(0, 200).map(t => `<option value="${t.id}">${esc(t.full_name)} · ${esc(t.national_id || '')}</option>`).join('')}</select></div>
+      <div class="field" style="grid-column:1/-1"><label for="cf-l">بيان الشهادة <i>*</i></label><input class="inp" id="cf-l" maxlength="120" placeholder="مثل: إفادة حضور برنامج الإسعافات الأولية"></div>
+      <div class="field"><label for="cf-a">رسم الإصدار (ريال) <i>*</i></label><input class="inp num" id="cf-a" inputmode="decimal" placeholder="0"></div>
+      <div class="errtxt" id="cfE" role="alert" style="grid-column:1/-1"></div>
+      <div style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="cfC">إلغاء</button><button class="btn pri" id="cfS">${ic('check')} حفظ ثم استلام الرسم</button></div></form>`);
+  $('#cfC').onclick = closeModal;
+  $('#cf-q').oninput = e => { const q = e.target.value; $('#cf-t').innerHTML = list.filter(t => matchPerson('all', q, t, t.guardian_phone)).slice(0, 200).map(t => `<option value="${t.id}">${esc(t.full_name)} · ${esc(t.national_id || '')}</option>`).join(''); };
+  $('#cf-a').addEventListener('input', e => { e.target.value = toLatin(e.target.value).replace(/[^\d.]/g, ''); });
+  $('#cfF').onsubmit = async e => { e.preventDefault(); const f = { trainee_id:$('#cf-t').value, label:$('#cf-l').value, amount:$('#cf-a').value };
+    try { checkCertFee(f); } catch(x){ $('#cfE').textContent = x.message; return; }
+    const b = $('#cfS'); setBusy(b, true, 'جارٍ الحفظ');
+    try { const r = await Store.certFee(f); await reloadAD(); closeModal(); toast('سُجّل رسم الشهادة'); pageBilling(); billingCard(r.order_id); }
+    catch(x){ setBusy(b, false); $('#cfE').textContent = x.message; } };
 }

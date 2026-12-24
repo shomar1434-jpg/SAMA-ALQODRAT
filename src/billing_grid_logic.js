@@ -85,17 +85,30 @@ export const ROW_TONE = { paid:'ok', partial:'warn', unpaid:'bad', cancelled:'g'
 export function gridRows(D, today){
   const rows = [];
   for(const o of D.orders || []){
-    if(o.kind !== 'plan' || o.approval === 'rejected') continue;
-    const s = subOf(D, o), p = planOf(D, s), t = (D.trainees || []).find(x => x.id === o.trainee_id);
-    if(!t || t.is_test) continue;
+    if(o.approval === 'rejected') continue;
+    const t0 = (D.trainees || []).find(x => x.id === o.trainee_id); if(!t0 || t0.is_test) continue;
+    if(o.kind !== 'plan'){ rows.push(oneOffRow(D, o, t0)); continue; }   // البرامج ورسوم الشهادات: دفعة كاملة واحدة (قرار المالك)
+    const s = subOf(D, o), p = planOf(D, s), t = t0;
     const total = r2(o.total), base = p ? planTotal(p) : r2(total + (+o.discount || 0)), amount = Math.max(base, total), paid = r2(o.paid_amount), rem = orderRemaining(o);
     const status = o.cancelled_at ? 'cancelled' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
     rows.push({ id:o.id, o, s, plan:p, t, name:t.full_name || '', nid:t.national_id || '', plan_name:p ? tierName(p) : o.title, plan_id:p?.id || '', section:s?.section || '',
       date:String(o.created_at || s?.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '', advance:advanceOf(D, o), paid, remaining:rem,
       inst_left:o.cancelled_at ? 0 : instLeft(o, p), inst_amount:o.cancelled_at ? 0 : instAmount(o, p), phone:t.phone || '', guardian_phone:t.guardian_phone || '',
-      next_due:rem > 0 && !o.cancelled_at ? nextDue(today) : '', status });
+      next_due:rem > 0 && !o.cancelled_at ? nextDue(today) : '', status, kind:'plan' });
   }
   return rows;
+}
+/* طلب برنامج أو رسوم شهادة: بلا أقساط ولا موعد 27؛ المتبقي يُدفع كاملًا */
+export const KIND_TXT = { plan:'باقة', program:'برنامج تدريبي', certificate:'رسوم شهادة' };
+function oneOffRow(D, o, t){
+  const enr = (o.enrollment_ids || []).map(id => (D.enrollments || []).find(e => e.id === id)).filter(Boolean), c = enr[0] && (D.cohorts || []).find(x => x.id === enr[0].cohort_id);
+  const prog = c && (D.programs || []).find(p => p.id === c.program_id), total = r2(o.total), paid = r2(o.paid_amount), rem = orderRemaining(o);
+  const status = o.cancelled_at ? 'cancelled' : total > 0 && paid >= total - 0.005 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+  const amount = r2(total + (+o.discount || 0));
+  return { id:o.id, o, s:null, plan:null, t, name:t.full_name || '', nid:t.national_id || '', kind:o.kind,
+    plan_name:o.kind === 'program' ? (prog ? `${prog.name}${c?.number ? ` · دفعة ${c.number}` : ''}` : o.title) : String(o.title || '').replace(/^رسوم إصدار شهادة:\s*/, ''),
+    plan_id:'', section:t.gender === 'أنثى' ? 'girls' : 'boys', date:String(o.created_at || '').slice(0, 10), amount, discount:r2(amount - total), discount_note:o.discount_note || '',
+    advance:advanceOf(D, o), paid, remaining:rem, inst_left:rem > 0 ? 1 : 0, inst_amount:rem, phone:t.phone || '', guardian_phone:t.guardian_phone || '', next_due:'', status };
 }
 export function gridTotals(rows){
   const live = rows.filter(r => r.status !== 'cancelled');
@@ -128,7 +141,7 @@ export function financeView(D){
     enrollments:(D.enrollments || []).map(e => pick(e, ['id', 'trainee_id', 'cohort_id', 'status', 'created_at'])),
     settings:{ id:1, bank:D.settings?.bank, require_order_approval:D.settings?.require_order_approval },
     actors:D.actors || (D.admins || []).map(a => ({ id:a.id, name:a.name, role:a.role })),
-    notifications:(D.notifications || []).filter(x => x.kind === 'installment'), wa_outbox:D.wa_outbox || [], finance:true };
+    notifications:(D.notifications || []).filter(x => x.kind === 'installment'), wa_outbox:D.wa_outbox || [], expenses:D.expenses || [], expense_types:D.expense_types || [], finance:true };
   EMPTY.forEach(k => { out[k] = []; });
   return out;
 }

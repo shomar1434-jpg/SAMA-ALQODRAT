@@ -11,9 +11,9 @@ export const ROLE_HINT = {
 export const isFull = role => role === 'owner' || role === 'full';
 export const isOwner = role => role === 'owner';
 /* صفحات لا يراها إلا من له الدور المطلوب */
-export const PAGE_ROLE = { 'admin-settings':'full', 'admin-admins':'full', 'admin-archive':'full', 'admin-audit':'owner', 'admin-futurex':'full' };
+export const PAGE_ROLE = { 'admin-settings':'full', 'admin-admins':'full', 'admin-archive':'full', 'admin-audit':'owner', 'admin-futurex':'full', 'admin-expenses':'full', 'admin-freports':'full' };
 /* مسؤول الفوترة (الخطوة DB): قسم الفوترة والمدفوعات وحده؛ والخادم يرفض غيره بصرف النظر عن الواجهة */
-export const FINANCE_PAGES = ['admin-billing', 'admin-invoices', 'admin-orders'];
+export const FINANCE_PAGES = ['admin-billing', 'admin-invoices', 'admin-orders', 'admin-expenses', 'admin-freports'];
 export const canSeePage = (role, page) => { if(role === 'finance') return FINANCE_PAGES.includes(page); const need = PAGE_ROLE[page]; return !need || (need === 'owner' ? isOwner(role) : isFull(role)); };
 
 /* قواعد إدارة المسؤولين (الواجهة؛ والخادم يطبّقها نفسها) */

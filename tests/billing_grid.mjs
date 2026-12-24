@@ -56,7 +56,7 @@ await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins = S
 await p.goto(U + 'admin/#admin-qudurat'); await p.waitForTimeout(1500);
 ok(/#admin-billing$/.test(p.url()) && await p.isVisible('#bgT, .empty'), 'مسؤول الفوترة يُوجَّه إلى جدول الفوترة');
 const links = await p.$$eval('.side a[href^="#admin"], .side a[href="#display"]', as => as.map(a => a.getAttribute('href')));
-ok(links.length === 3 && links.includes('#admin-billing') && links.includes('#admin-invoices') && links.includes('#admin-orders'), 'القائمة: قسم الفوترة وحده');
+ok(links.length === 5 && links.includes('#admin-expenses') && links.includes('#admin-freports') && links.includes('#admin-billing') && links.includes('#admin-invoices') && links.includes('#admin-orders'), 'القائمة: قسم الفوترة وحده');
 ok(/مسؤول الفوترة/.test(await p.textContent('.side .ws')), 'الدور ظاهر في رأس القائمة');
 
 // صف جديد
