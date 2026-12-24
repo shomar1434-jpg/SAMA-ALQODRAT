@@ -78,7 +78,7 @@ end $$;
 -- ---------- الخصم بالريال مع سبب مكتوب ----------
 alter table orders add column if not exists discount numeric(12,2) not null default 0 check (discount >= 0);
 
--- p_amount = إجمالي الخصم الجديد للطلب؛ الإجمالي = (الإجمالي قبل الخصم) − الخصم، ولا يقل عن المدفوع
+-- p_amount = إجمالي الخصم الجديد للطلب؛ الإجمالي = (سعر الباقة أو الإجمالي قبل الخصم) − الخصم، ولا يقل عن المدفوع
 create or replace function admin_set_discount(p_id uuid, p_amount numeric, p_reason text) returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare o orders; v_amt numeric := round(coalesce(p_amount, -1), 2); v_base numeric; v_total numeric; v_reason text := left(btrim(coalesce(p_reason,'')), 200);
 begin
@@ -88,7 +88,8 @@ begin
   if o.cancelled_at is not null or o.approval = 'rejected' then raise exception 'الطلب ملغى أو مرفوض'; end if;
   if v_amt < 0 then raise exception 'اكتب مبلغ الخصم بالريال (صفر لإلغائه)'; end if;
   if length(v_reason) < 3 then raise exception 'اكتب سبب الخصم'; end if;
-  v_base := round(o.total + o.discount, 2);
+  -- الإجمالي قبل الخصم: سعر الباقة (أو الإجمالي + الخصم المسجّل إن كان أكبر)، فيشمل خصم الاستيراد السابق ولا يتضاعف
+  v_base := round(greatest(o.total + o.discount, coalesce((select p.reg_fee + p.installments * p.installment_amount from subscriptions s join plans p on p.id = s.plan_id where s.id = o.subscription_id), 0)), 2);
   if v_amt >= v_base then raise exception 'الخصم يساوي الرسوم أو يتجاوزها'; end if;
   v_total := round(v_base - v_amt, 2);
   if v_total < o.paid_amount then raise exception 'الإجمالي بعد الخصم أقل من المدفوع (%)', o.paid_amount; end if;

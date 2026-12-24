@@ -36,7 +36,7 @@ export function pageBilling(){
   const plans = (AD.plans || []).filter(p => p.mode === 'in_person').sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const dueN = dueRows(AD, due).length;
   $('#main').innerHTML = titleBar(`${ic('wallet')}قسم الفوترة`, 'جدول <em>الفوترة</em>', 'صف لكل اشتراك بأعمدة ملف الإكسل المشترك. عدّل الاسم والجوالين مباشرة، ومن «عمليات» استلم الدفعات وأصدر الفواتير وأضف الخصم بسببه وألغِ أو استرد. كل عملية تُسجَّل باسم منفّذها. استحقاق القسط يوم 27 من كل شهر، والتذكير يوم 26.') +
-    `<div class="grid g4" style="margin-bottom:14px" id="bgCards">${[['الاشتراكات', fmtNum(t.count), 'g'], ['المدفوع', sar(t.paid), 'ok'], ['المتبقي', sar(t.remaining), 'bad'], [`مستحقات ${fmtShort(due)}`, `${fmtNum(dueN)} · ${sar(t.dueAmount)}`, 'warn']]
+    `<div class="grid g4" style="margin-bottom:14px" id="bgCards">${[['الاشتراكات', fmtNum(t.count), 'g'], ['المدفوع', sar(t.paid), 'ok'], ['المتبقي', sar(t.remaining), 'bad'], [`مستحقات ${fmtShort(due)} (${fmtNum(dueN)})`, sar(t.dueAmount), 'warn']]
       .map(([k, v, c]) => `<div class="card pad ostat"><span class="hint"><span class="pill dot ${c}" aria-hidden="true" style="padding:0 4px;margin-inline-end:4px"></span>${k}</span><b class="num">${v}</b></div>`).join('')}</div>
     <div class="filters" style="margin-bottom:10px">
       <button class="btn pri sm" id="bgNew">${ic('plus')} صف جديد</button>
@@ -95,9 +95,9 @@ function billingCard(orderId){
     ${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
     <h4 class="ord-sec">استلام دفعة وإصدار فاتورتها</h4>${payHtml(o)}
     ${o.cancelled_at || !isFull() ? '' : `<h4 class="ord-sec">الخصم بالريال</h4>
-      <div class="grid g2"><div class="field"><label for="bc-da">مبلغ الخصم (ريال)</label><input class="inp num" id="bc-da" inputmode="decimal" value="${+o.discount || ''}" placeholder="0"></div>
+      <div class="grid g2"><div class="field"><label for="bc-da">مبلغ الخصم (ريال)</label><input class="inp num" id="bc-da" inputmode="decimal" value="${r.discount || ''}" placeholder="0"></div>
         <div class="field"><label for="bc-dr">سبب الخصم (إلزامي)</label><input class="inp" id="bc-dr" maxlength="200" value="${esc(o.discount_note || '')}" placeholder="مثل: عرض الإخوة"></div></div>
-      <div class="ord-acts"><span class="hint" id="bc-dp" style="flex:1;min-width:200px">الإجمالي قبل الخصم ${sar(+o.total + (+o.discount || 0))}. اكتب صفرًا لإلغاء الخصم.</span><button class="btn sm pri" id="bc-ds">${ic('check')} حفظ الخصم</button></div>`}
+      <div class="ord-acts"><span class="hint" id="bc-dp" style="flex:1;min-width:200px">الإجمالي قبل الخصم ${sar(r.amount)}. اكتب صفرًا لإلغاء الخصم.</span><button class="btn sm pri" id="bc-ds">${ic('check')} حفظ الخصم</button></div>`}
     ${ops}
     <div class="errtxt" id="omE" role="alert"></div>
     <details class="ord-log" open><summary>آخر العمليات (${fmtNum((o.events || []).length)})</summary><ol>${(o.events || []).slice().reverse().slice(0, 12).map(e => `<li data-ev="${esc(e.action)}"><b>${EV_TXT[e.action] || e.action}</b> · ${esc(actorName(e.by))} · <span class="num">${fmtShort(String(e.at).slice(0, 10))}</span>${e.reason ? ` · ${esc(e.reason)}` : ''}</li>`).join('')}</ol></details>
@@ -107,7 +107,7 @@ function billingCard(orderId){
     try { await fn(); await reloadAD(); closeModal(); toast(ok); pageBilling(); if(reopen !== false && (AD.orders || []).some(x => x.id === o.id)) billingCard(o.id); } catch(x){ setBusy(btn, false); E(x.message); } };
   $('#om-x').onclick = closeModal;
   bindPay(o, run); bindOps(o, run);
-  if($('#bc-ds')){ const base = +o.total + (+o.discount || 0), pv = () => { const a = +toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || 0; $('#bc-dp').textContent = `الإجمالي بعد الخصم ${sar(Math.max(0, Math.round((base - a) * 100) / 100))} · المدفوع ${sar(o.paid_amount)}`; };
+  if($('#bc-ds')){ const base = r.amount, pv = () => { const a = +toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || 0; $('#bc-dp').textContent = `الإجمالي بعد الخصم ${sar(Math.max(0, Math.round((base - a) * 100) / 100))} · المدفوع ${sar(o.paid_amount)}`; };
     $('#bc-da').oninput = pv;
     $('#bc-ds').onclick = e => run(e.currentTarget, () => Store.setDiscount(o.id, toLatin($('#bc-da').value).replace(/[^\d.]/g, '') || '0', $('#bc-dr').value), 'حُفظ الخصم وسببه'); }
 }

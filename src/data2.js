@@ -1054,7 +1054,7 @@ export const LocalStore = {
     o.total=total; o.due_now=Math.min(o.due_now,total); o.discount_note=String(f.discount_note||'').trim().slice(0,200); this._orderEvent(o,'edited','admin',`${total} ريال${o.discount_note?' · '+o.discount_note:''}`); this.save(); return {ok:true}; },
   /* الخصم بالريال مع سبب مكتوب (الخطوة DB) ↔ admin_set_discount */
   async setDiscount(id, amount, reason){ await this._role('full', true); const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
-    const r=discountApply(o, amount, reason); Object.assign(o, {discount:r.discount, total:r.total, due_now:Math.min(o.due_now, r.total), discount_note:r.discount>0?r.reason:''});
+    const sub=(this.data.subscriptions||[]).find(x=>x.id===o.subscription_id), r=discountApply(o, amount, reason, sub&&(this.data.plans||[]).find(p=>p.id===sub.plan_id)); Object.assign(o, {discount:r.discount, total:r.total, due_now:Math.min(o.due_now, r.total), discount_note:r.discount>0?r.reason:''});
     this._orderEvent(o,'discount','admin',`خصم ${r.discount} ريال · ${r.reason}`); this.audit('orders.update', o.id, {after:{discount:r.discount, total:r.total}}); this.save(); return {ok:true, total:r.total, discount:r.discount}; },
   /* تعديل بيانات المتدرب من الإدارة (استكمال الناقص) */
   async saveTrainee(id, f){ const D=this.data, t=D.trainees.find(x=>x.id===id); if(!t) throw new Error('المتدرب غير موجود'); const p={};

@@ -53,6 +53,11 @@ begin
   select * into o from orders where id = v_o;
   assert o.discount = 50 and o.total = 1140, 'تعديل الخصم يحسب من الإجمالي قبل الخصم';
   assert exists (select 1 from order_events where order_id = v_o and action = 'discount' and by = v_fin::text), 'الخصم في سجل الطلب باسم منفّذه';
+  -- طلب مستورد بخصم سابق (الإجمالي أقل من سعر الباقة بلا عمود خصم): الأساس سعر الباقة فلا يتضاعف
+  update orders set total = (select reg_fee + installments * installment_amount from plans where id = v_pl) - 150, discount = 0 where id = v_o;
+  r := billing_op('admin_set_discount', jsonb_build_object('p_id', v_o, 'p_amount', 150, 'p_reason', 'عرض الإخوة'));
+  select * into o from orders where id = v_o;
+  assert o.discount = 150 and o.total = (select reg_fee + installments * installment_amount from plans where id = v_pl) - 150, 'خصم الاستيراد السابق لا يتضاعف';
 
   -- تذكير القسط: الاستحقاق 27، والتذكير يوم 26 بعد التاسعة صباحًا
   perform set_config('app.uid', '', true);

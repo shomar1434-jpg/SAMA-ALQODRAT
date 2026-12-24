@@ -20,6 +20,7 @@ thrown = ''; try { discountApply(O, 600, 'عرض'); } catch(e){ thrown = e.messa
 ok(/أقل من المدفوع/.test(thrown), 'لا يقل الإجمالي بعد الخصم عن المدفوع');
 const dA = discountApply(O, 100, 'عرض الإخوة'); ok(dA.total === 1090 && dA.discount === 100, 'الخصم بالريال يحسب الإجمالي');
 ok(discountApply({ total:1090, discount:100, paid_amount:0 }, 50, 'تعديل').total === 1140, 'تعديل الخصم من الإجمالي قبل الخصم');
+ok(discountApply({ total:2040, discount:0, paid_amount:690 }, 150, 'عرض الإخوة', { reg_fee:690, installments:6, installment_amount:250 }).total === 2040, 'خصم الاستيراد السابق لا يتضاعف (الأساس سعر الباقة)');
 ok(instAmount({ total:1190, paid_amount:690 }, { installment_amount:250 }) === 250 && instAmount({ total:1190, paid_amount:1000 }, { installment_amount:250 }) === 190 && instAmount({ total:690, paid_amount:0 }, { installment_amount:0 }) === 690, 'مبلغ القسط: قسط الباقة أو المتبقي');
 ok(canSeePage('finance', 'admin-billing') && canSeePage('finance', 'admin-invoices') && canSeePage('finance', 'admin-orders') && !canSeePage('finance', 'admin-trainees') && !canSeePage('finance', 'admin') && !canSeePage('finance', 'admin-qudurat') && canSeePage('owner', 'admin-billing'), 'مسؤول الفوترة يرى قسم الفوترة وحده');
 const plansU = [{ id:'pg', tier:'gold', mode:'in_person', reg_fee:690, installments:4, installment_amount:250, subjects:['كمي'], duration_unit:'year', duration_value:1 }];

@@ -104,13 +104,13 @@ export function gridTotals(rows){
 }
 
 /* الخصم بالريال مع سبب مكتوب ↔ admin_set_discount */
-export function discountApply(o, amount, reason){
+export function discountApply(o, amount, reason, plan){
   if(!o) throw new Error('الطلب غير موجود');
   if(o.cancelled_at || o.approval === 'rejected') throw new Error('الطلب ملغى أو مرفوض');
   const amt = r2(String(amount ?? '').trim() === '' ? -1 : amount), why = String(reason || '').trim().slice(0, 200);
   if(!(amt >= 0) || !isFinite(amt)) throw new Error('اكتب مبلغ الخصم بالريال (صفر لإلغائه)');
   if(why.length < 3) throw new Error('اكتب سبب الخصم');
-  const base = r2((+o.total || 0) + (+o.discount || 0));
+  const base = r2(Math.max((+o.total || 0) + (+o.discount || 0), plan ? planTotal(plan) : 0));   // يشمل خصم الاستيراد السابق ↔ admin_set_discount
   if(amt >= base) throw new Error('الخصم يساوي الرسوم أو يتجاوزها');
   const total = r2(base - amt);
   if(total < (+o.paid_amount || 0)) throw new Error(`الإجمالي بعد الخصم أقل من المدفوع (${+o.paid_amount})`);
