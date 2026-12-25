@@ -28,14 +28,20 @@ export const remindDate = due => addDays(due, -1);
 export const tierName = p => p ? (TIERS[p.tier] || p.name || '') : '';
 export const fmtAmt = v => String(r2(v));
 
-/* نص الرسالة كما كتبه المالك ↔ inst_message */
-export const instMessage = (to, plan, amount) => [
-  to === 'guardian' ? 'عزيزي ولي الأمر' : 'عزيزي المتدرب',
-  'نذكرك بقرب موعد الدفعة المستحقة عليكم للمركز',
-  `عن باقة القدرات (${plan})`,
-  `بمبلغ القسط (${fmtAmt(amount)} ريال) للدفعة المستحقة`,
-  'مع جزيل شكرنا و تقديرنا',
+/* نص الرسالة المعتمد من المالك لولي الأمر (25 ديسمبر، الخطوة DK) ↔ inst_message */
+const WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'], MN = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export const dueText = due => { const [y, m, d] = String(due).split('-').map(Number); return `يوم ${WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MN[m - 1]} ${y}`; };
+export const instMessage = ({ name, plan, amount, due }) => [
+  'عزيزي ولي الأمر',
+  `نذكركم بقرب موعد الدفعة المستحقة للمركز ${dueText(due)}`,
+  `عن المتدرب/ة: (${String(name || '').replace(/\s+/g, ' ').trim()})`,
+  `باقة القدرات (${plan})`,
+  `مبلغ الدفعة: (${fmtAmt(amount)} ريال)`,
+  'وإن سبق لكم السداد أو كان لديكم استفسار، نأمل التواصل مع المركز',
+  'مع جزيل شكرنا وتقديرنا',
   'قسم التحصيل - مركز سما القدرات للتدريب'].join('\n');
+/* ملاحظة مراجعة مفتوحة توقف التذكير حتى تُغلق ↔ inst_held */
+export const heldReview = (D, sid) => (D.plan_reviews || []).find(r => r.subscription_id === sid && r.status === 'open' && r.hold_reminder);
 
 /* مبلغ القسط: مبلغ قسط الباقة، أو المتبقي إن كان أقل أو لم تكن للباقة أقساط */
 export function instAmount(o, plan){
@@ -69,7 +75,7 @@ export function installmentNotes(D, n){
   const due = addDays(n.date, 1); if(+due.slice(8) !== DUE_DAY || +String(n.hm || '00').slice(0, 2) < 9) return [];
   const verified = id => (D.guardian_links || []).some(l => l.status === 'verified' && l.trainee_id === id), out = [];
   for(const r of dueRows(D, due)){
-    if(verified(r.t.id)) out.push({ date:n.date, sender:'system', to:'guardian', trainee_id:r.t.id, kind:'installment', text:instMessage('guardian', r.planName, r.amount), dedupe_key:`inst:guardian:${r.o.id}:${due}` });
+    if(verified(r.t.id) && !heldReview(D, r.s.id)) out.push({ date:n.date, sender:'system', to:'guardian', trainee_id:r.t.id, kind:'installment', text:instMessage({ name:r.t.full_name, plan:r.planName, amount:r.amount, due }), dedupe_key:`inst:guardian:${r.o.id}:${due}` });
   }
   return out;
 }

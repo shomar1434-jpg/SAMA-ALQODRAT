@@ -22,7 +22,7 @@ import { payHtml, bindPay, opsHtml, bindOps, isFull } from './billing_views.js';
 import { checkCertFee } from './ledger_logic.js';
 import { addMonth, firstDue, payEven, payAuto, payChunk } from './pay_schedule.js';
 import { reviewsOfSub, REVIEW_KIND, decisionText } from './plan_review_logic.js';
-import { needsReview, reviewCount, gridRows, gridTotals, KIND_TXT, nextDue, remindDate, dueRows, instMessage, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
+import { needsReview, reviewCount, gridRows, gridTotals, KIND_TXT, nextDue, remindDate, dueRows, instMessage, heldReview, tierName, ROW_ST, ROW_TONE, parseBillingSheet, sheetSummary, exportRows, SHEET_HEAD } from './billing_grid_logic.js';
 import { readXlsx, writeXlsx } from './xlsx_lite.js';
 
 const BF = { q:'', sc:'all', st:'all', plan:'', sec:'', kind:'', rev:false };
@@ -174,15 +174,15 @@ function bindSched(r, run){
 }
 function billingCard(orderId){
   const d = today(), r = gridRows(AD, d).find(x => x.id === orderId); if(!r) return;
-  const o = r.o, msg = to => instMessage(to, r.plan_name, r.inst_amount || r.remaining);
-  const wa = r.kind !== 'plan' ? '' : [['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
+  const o = r.o, held = heldReview(AD, o.subscription_id), msg = () => instMessage({ name:r.name, plan:r.plan_name, amount:r.inst_amount || r.remaining, due:r.next_due || nextDue(d) });
+  const wa = r.kind !== 'plan' || held ? '' : [['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
   const ops = opsHtml(o).replace(/(<h4 class="ord-sec">)\d\. /g, '$1');   // عناوين البطاقة بلا ترقيم
   modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(r.name)}</h3><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></div>
     <p class="hint" style="margin:4px 0 10px">${r.kind !== 'plan' ? `${KIND_TXT[r.kind]}: ` : ''}${esc(r.plan_name)} · ${esc(SECTIONS[r.section] || '')} · طلب <span dir="ltr">${esc(o.number)}</span> · <span dir="ltr">${esc(r.nid)}</span></p>
     <dl class="ord-dl"><dt>مبلغ الباقة</dt><dd>${sar(r.amount)}${r.discount ? ` · خصم ${sar(r.discount)}${r.discount_note ? ` (${esc(r.discount_note)})` : ''}` : ''}</dd>
       <dt>المدفوع</dt><dd>${sar(r.paid)}${r.advance ? ` · الدفعة المقدمة ${sar(r.advance)}` : ''}</dd><dt>المتبقي</dt><dd><b>${sar(r.remaining)}</b>${r.status === 'off' && +o.total > +o.paid_amount ? ` <span class="hint" data-off>الاشتراك ملغى والطلب قائم بـ${sar(o.total - o.paid_amount)}، ولا يدخل المتبقي ولا المستحقات. ألغِ الطلب إن تأكد الانسحاب.</span>` : ''}${r.kind !== 'plan' ? (r.remaining ? ' · دفعة كاملة' : '') : r.inst_left ? ` · ${r.inst_left === 1 ? 'دفعة واحدة' : r.inst_left === 2 ? 'دفعتان' : `${fmtNum(r.inst_left)} دفعات`}` : ''}</dd>
       ${r.next_due ? `<dt>القسط القادم</dt><dd>${sar(r.inst_amount)} · ${fmtShort(r.next_due)}${r.late ? ' <span class="pill bad">متأخرة</span>' : ''} (التذكير ${fmtShort(remindDate(r.next_due))})</dd>` : ''}</dl>
-    ${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
+    ${held && r.remaining > 0 ? '<p class="hint" data-held style="margin:8px 0 0"><b>التذكير موقوف</b> حتى تُغلق ملاحظة المراجعة أدناه.</p>' : ''}${wa ? `<div class="ord-acts" style="margin-top:8px"><span class="hint" style="flex:1;min-width:160px">تذكير بالقسط عبر واتساب المركز:</span>${wa}</div>` : ''}
     ${fixHtml(r)}
     ${reviewHtml(r)}
     ${schedHtml(r)}
@@ -272,11 +272,11 @@ const sentKey = due => `sama_wa_inst_${due}`;
 const sentSet = due => { try { return new Set(JSON.parse(localStorage.getItem(sentKey(due)) || '[]')); } catch(e){ return new Set(); } };
 const markSent = (due, k) => { try { const s = sentSet(due); s.add(k); localStorage.setItem(sentKey(due), JSON.stringify([...s])); } catch(e){} };
 function dueModal(due){
-  const rows = dueRows(AD, due).sort((a, b) => nameCmp(a.t.full_name, b.t.full_name)), sent = sentSet(due);
+  const all = dueRows(AD, due).sort((a, b) => nameCmp(a.t.full_name, b.t.full_name)), held = all.filter(r => heldReview(AD, r.s.id)), rows = all.filter(r => !held.includes(r)), sent = sentSet(due);
   const portal = o => (AD.notifications || []).some(n => n.kind === 'installment' && String(n.dedupe_key || '').includes(o.id) && String(n.dedupe_key).endsWith(due));
   const auto = (o, ph) => (AD.wa_outbox || []).find(w => w.order_id === o.id && w.phone === ph && w.due_date === due);
   const items = rows.flatMap(r => [['guardian', r.t.guardian_phone, 'ولي الأمر']].filter(([, ph]) => /^05\d{8}$/.test(ph || ''))
-    .map(([to, ph, l]) => ({ r, to, ph, l, k:`${r.o.id}:${to}`, url:waTo(ph, instMessage(to, r.planName, r.amount)) })));
+    .map(([to, ph, l]) => ({ r, to, ph, l, k:`${r.o.id}:${to}`, url:waTo(ph, instMessage({ name:r.t.full_name, plan:r.planName, amount:r.amount, due })) })));
   modal(`<h3>${ic('bell')} مستحقات ${fmtShort(due)}</h3>
     <p class="hint" style="margin:-4px 0 10px">التذكير يوم ${fmtShort(remindDate(due))}: الرسالة لولي الأمر وحده. أرسلها من هنا بواتساب المركز بضغطة لكل ولي أمر، ويصل إشعار تلقائي لمن له حساب ولي أمر مرتبط. ${fmtNum(rows.length)} متدربًا عليهم قسط.${rows.length > items.length ? ` <b data-nogph>بلا جوال ولي أمر: ${rows.filter(r => !items.some(x => x.r === r)).map(r => esc(r.t.full_name)).join('، ')}.</b>` : ''}</p>
     ${items.length ? `<div class="ord-acts" style="margin-bottom:8px"><button class="btn pri sm" id="duNext">${ic('send')} إرسال للتالي</button><span class="hint" id="duLeft"></span></div>
@@ -284,6 +284,7 @@ function dueModal(due){
         return `<tr data-du="${x.k}"><td>${esc(x.r.t.full_name)}</td><td>${esc(x.r.planName)}</td><td class="num">${fmtNum(x.r.amount)}</td><td>${x.l}<div class="hint num" dir="ltr">${esc(x.ph)}</div></td>
           <td>${a?.status === 'sent' ? '<span class="pill ok">أُرسلت آليًا</span>' : sent.has(x.k) ? '<span class="pill ok">فُتحت في واتساب</span>' : '<span class="pill g">لم تُرسل</span>'}${portal(x.r.o) ? '<div class="hint">وصل إشعار البوابة</div>' : ''}</td>
           <td><a class="btn sm" target="_blank" rel="noopener" href="${x.url}" data-dus="${x.k}">${ic('send')} واتساب</a></td></tr>`; }).join('')}</tbody></table></div>` : emptyBox('لا مستحقات في هذا الموعد', 'كل المشتركين سدّدوا ما عليهم.')}
+    ${held.length ? `<div class="alert t-bad" data-duheld style="display:block;margin-top:12px"><b>موقوف تذكيرهم حتى المراجعة: ${fmtNum(held.length)}</b><ul style="margin:6px 0 0;padding-inline-start:20px">${held.map(r => `<li>${esc(r.t.full_name)} · ${esc(r.planName)} · ${sar(r.amount)}<div class="hint">${esc(heldReview(AD, r.s.id).note)}</div></li>`).join('')}</ul><p class="hint" style="margin:6px 0 0">أغلق الملاحظة من «عمليات» أمام الاسم ليعود إلى قائمة الإرسال.</p></div>` : ''}
     <div style="text-align:end;margin-top:12px"><button class="btn" id="duX">إغلاق</button></div>`);
   $('#duX').onclick = closeModal;
   const left = () => { const n = items.filter(x => !sentSet(due).has(x.k)).length; if($('#duLeft')) $('#duLeft').textContent = `متبقٍ ${fmtNum(n)} من ${fmtNum(items.length)}`; };

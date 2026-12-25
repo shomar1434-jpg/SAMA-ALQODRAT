@@ -71,10 +71,19 @@ begin
   n := run_installment_reminders('2026-12-26 10:00');
   assert not exists (select 1 from notifications where kind = 'installment' and "to" = 'student'), 'لا تذكير للمتدرب (الخطوة DJ)';
   assert exists (select 1 from notifications where trainee_id = v_t and kind = 'installment' and "to" = 'guardian'
-    and text like 'عزيزي ولي الأمر%' and text like '%(' || inst_tier_name((select tier from plans where id = v_pl), '') || ')%'
-    and text like '%بمبلغ القسط (' || trim(to_char(least(v_inst, 450), 'FM999999990.##'), '.') || ' ريال)%' and text like '%قسم التحصيل - مركز سما القدرات للتدريب'), 'إشعار القسط لولي الأمر بنص المالك ومبلغه';
+    and text = inst_message(inst_tier_name((select tier from plans where id = v_pl), ''), least(v_inst, 450), (select full_name from trainees where id = v_t), '2026-12-27')), 'إشعار القسط لولي الأمر بنص المالك ومبلغه';
   assert (select count(*) from wa_outbox where order_id = v_o and due_date = '2026-12-27') = 1 and not exists (select 1 from wa_outbox where "to" <> 'guardian'), 'طابور واتساب لولي الأمر وحده';
   assert run_installment_reminders('2026-12-26 11:00') = 0, 'لا تكرار في اليوم نفسه';
+  assert inst_message('الذهبية', 250, 'سارة  أحمد ', '2026-12-27') = E'عزيزي ولي الأمر\nنذكركم بقرب موعد الدفعة المستحقة للمركز يوم الأحد 27 ديسمبر 2026\nعن المتدرب/ة: (سارة أحمد)\nباقة القدرات (الذهبية)\nمبلغ الدفعة: (250 ريال)\nوإن سبق لكم السداد أو كان لديكم استفسار، نأمل التواصل مع المركز\nمع جزيل شكرنا وتقديرنا\nقسم التحصيل - مركز سما القدرات للتدريب', 'نص التذكير المعتمد حرفيًا';
+  -- ملاحظة مراجعة توقف التذكير حتى تُغلق (الخطوة DK)
+  delete from notifications where trainee_id = v_t; delete from wa_outbox where order_id = v_o;
+  insert into plan_reviews(subscription_id, kind, file_value, source, note, hold_reminder) select subscription_id, 'payment', 'متبقٍ 40', 'اختبار DK', 'تأكد من العرض', true from orders where id = v_o;
+  assert inst_held(v_o), 'التذكير موقوف';
+  perform run_installment_reminders('2026-12-26 10:00');
+  assert not exists (select 1 from wa_outbox where order_id = v_o) and not exists (select 1 from notifications where trainee_id = v_t and kind = 'installment'), 'الموقوف لا يُذكَّر';
+  update plan_reviews set status = 'kept', resolve_note = 'صحيح' where source = 'اختبار DK';
+  perform run_installment_reminders('2026-12-26 10:00');
+  assert exists (select 1 from wa_outbox where order_id = v_o), 'إغلاق الملاحظة يعيد التذكير';
   r := wa_outbox_pending(10);
   -- المسدد بالكامل لا يُذكَّر
   update orders set paid_amount = total where id = v_o;
