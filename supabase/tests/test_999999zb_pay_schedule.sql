@@ -14,7 +14,7 @@ begin
   insert into orders(number, trainee_id, kind, subscription_id, title, total, due_now, approval) values ('SAMA-2026-777940', v_t, 'plan', v_s, 'باقة', 1690, 690, 'approved') returning id into v_o;
   select md5(s::text) into h0 from subscriptions s where id = v_s;
   insert into auth.users(id, email) values (v_fin, 'fin-sch@test'), (v_staff, 'st-sch@test');
-  insert into admins(user_id, role, name) values (v_fin, 'finance', 'مسؤولة الفوترة'), (v_staff, 'staff', 'موظف');
+  insert into admins(user_id, role, name) values (v_fin, 'finance', 'إدارة الفوترة'), (v_staff, 'staff', 'موظف');
   perform set_config('app.uid', v_fin::text, true);
   perform billing_op('admin_receive_payment', jsonb_build_object('p_id', v_o, 'p', '{"lines":[{"method":"cash","amount":690}]}'::jsonb));
   select * into o from orders where id = v_o;

@@ -7,6 +7,7 @@ import { planTotal, planName } from './qudurat.js';
 import { planChangePreview, r2 } from './billing_logic.js';
 import { MAX_EXTRA, extendPreview, subTags } from './extension_logic.js';
 import { setBusy, toLatin } from './features.js';
+import { isFull } from './billing_views.js';
 
 export const tagsHtml = (D, s) => subTags(D, s).map(x => `<span class="pill ${x.tone}" data-subtag="${x.key}" style="margin-inline-start:6px">${esc(x.text)}</span>`).join('');
 
@@ -25,7 +26,8 @@ export function extUpHtml(D, s){
       <p class="hint" id="sm-exPv" style="margin:6px 0" data-expv></p>
       <div class="field" style="margin:0"><label for="sm-exR">السبب (اختياري)</label><input class="inp" id="sm-exR" maxlength="200" placeholder="تعويض، منحة…"></div>
       <div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn sm pri" id="sm-exGo" disabled>${ic('check')} حفظ الجلسات المضافة</button></div>`;
-  const up = !o ? '<p class="hint" style="margin:0">لا يوجد طلب شراء قائم لهذا الاشتراك؛ لا يمكن ترقيته من هنا.</p>'
+  const up = !isFull() ? '<p class="hint" style="margin:0" data-upno>تغيير الباقة لإدارة الفوترة والمالك ومدير النظام، ليتغير معها أمر الشراء.</p>'
+    : !o ? '<p class="hint" style="margin:0">لا يوجد طلب شراء قائم لهذا الاشتراك؛ لا يمكن ترقيته من هنا.</p>'
     : `<div class="grid g2"><div class="field"><label for="sm-up">الباقة الجديدة</label><select class="inp" id="sm-up"><option value="">اختر</option>${plans.map(p => `<option value="${p.id}" data-t="${planTotal(p)}">${esc(planName(p))} — ${fmtNum(planTotal(p))} ريال</option>`).join('')}</select></div>
         <div class="field"><label for="sm-upt">الإجمالي الجديد (ريال)</label><input class="inp num" id="sm-upt" inputmode="decimal"></div>
         <div class="field" style="grid-column:1/-1"><label for="sm-upr">سبب الترقية</label><input class="inp" id="sm-upr" maxlength="200"></div></div>

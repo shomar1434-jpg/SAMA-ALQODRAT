@@ -19,7 +19,7 @@ begin
   insert into subscriptions(ref, trainee_id, plan_id, section, subjects, status, start_date, end_date, start_manual)
     select 'SQ-EXT917', v_t, id, 'boys', subjects, 'active', '2026-10-06', '2027-01-03', true from plans where id = v_pl returning id into v_s;
   insert into orders(number, trainee_id, kind, subscription_id, title, total, due_now, approval)
-    values ('SAMA-2026-777917', v_t, 'plan', v_s, 'باقة', 1000, 500, 'approved') returning id into v_o;
+    values ('SAMA-2026-777917', v_t, 'plan', v_s, 'باقة', 690, 690, 'approved') returning id into v_o;
 
   -- الزائر لا يستعمل الدالة، والمسؤول العادي يستعملها
   perform set_config('app.uid', '', true);
@@ -44,13 +44,17 @@ begin
   select * into s from subscriptions where id = v_s;
   assert s.end_date = shift_sessions('boys', sub_end(v_pl, '2026-10-06'), 2) and s.extra_sessions = 2, 'الحفظ يبقي الجلسات المضافة';
 
-  -- الترقية للمسؤول العادي تبقي الجلسات المضافة وتحفظ الوسم
+  -- الترقية لإدارة الفوترة والمالك ومدير النظام (الخطوة DH) تبقي الجلسات المضافة وتحفظ الوسم
+  begin perform admin_change_plan(v_o, jsonb_build_object('plan_id', v_up, 'reason', 'رغبة المتدرب')); ok := false; exception when others then ok := true; end;
+  assert ok, 'المسؤول العادي لا يغيّر الباقة';
+  update admins set role = 'full' where user_id = v_staff;
   r := admin_change_plan(v_o, jsonb_build_object('plan_id', v_up, 'reason', 'رغبة المتدرب'));
   select * into s from subscriptions where id = v_s;
-  assert s.plan_id = v_up and s.prev_plan_id = v_pl and s.upgraded_at is not null, 'المسؤول العادي يرقّي ويُحفظ الوسم';
+  assert s.plan_id = v_up and s.prev_plan_id = v_pl and s.upgraded_at is not null, 'مدير النظام يرقّي ويُحفظ الوسم';
   assert s.end_date = shift_sessions('boys', sub_end(v_up, '2026-10-06'), 2), 'النهاية الجديدة تحمل الجلسات المضافة';
   assert exists (select 1 from order_events where order_id = v_o and action = 'plan_changed'), 'تُسجَّل الترقية في سجل الطلب';
   -- تأكيد السداد يبقى لمدير النظام
+  update admins set role = 'staff' where user_id = v_staff;
   begin perform admin_receive_payment(v_o, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 10)))); ok := false; exception when others then ok := true; end;
   assert ok, 'المسؤول العادي لا يستلم المبالغ';
 

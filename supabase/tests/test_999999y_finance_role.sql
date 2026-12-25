@@ -1,4 +1,4 @@
--- الخطوة DB: دور «مسؤول الفوترة» — لا يرى إلا الفوترة، وينفّذ عملياتها عبر billing_op وحدها، والخصم بسبب، وتذكير القسط يوم 26
+-- الخطوة DB: دور «إدارة الفوترة» — لا يرى إلا الفوترة، وينفّذ عملياتها عبر billing_op وحدها، والخصم بسبب، وتذكير القسط يوم 26
 \set ON_ERROR_STOP on
 do $$
 declare v_fin uuid := gen_random_uuid(); v_staff uuid := gen_random_uuid(); v_t uuid; v_s uuid; v_pl uuid; v_o uuid; o orders; r jsonb; ok boolean; n int; v_inst numeric;
@@ -11,9 +11,9 @@ begin
     values ('SAMA-2026-777918', v_t, 'plan', v_s, 'باقة', 1190, 690, 'approved') returning id into v_o;
 
   insert into auth.users(id, email) values (v_fin, 'fin@test'), (v_staff, 'fin-staff@test');
-  insert into admins(user_id, role, name) values (v_fin, 'finance', 'مسؤولة الفوترة'), (v_staff, 'staff', 'موظف');
+  insert into admins(user_id, role, name) values (v_fin, 'finance', 'إدارة الفوترة'), (v_staff, 'staff', 'موظف');
 
-  -- مسؤول الفوترة ليس مسؤولًا خارج سياق الفوترة
+  -- إدارة الفوترة ليس مسؤولًا خارج سياق الفوترة
   perform set_config('app.uid', v_fin::text, true);
   assert is_finance() and not is_admin() and not is_full_admin() and not is_owner(), 'خارج سياق الفوترة: لا صلاحيات إدارة';
   begin perform admin_receive_payment(v_o, jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 100)))); ok := false; exception when others then ok := true; end;
@@ -25,7 +25,7 @@ begin
   begin perform billing_op('admin_add', jsonb_build_object('p_email', 'x@y.z', 'p_name', 'مدير جديد', 'p_role', 'full')); ok := false; exception when others then ok := true; end;
   assert ok, 'لا إدارة للمسؤولين عبر سياق الفوترة';
   begin perform admin_add('x@y.z', 'مدير جديد', 'staff'); ok := false; exception when others then ok := true; end;
-  assert ok, 'مسؤول الفوترة لا يضيف مسؤولين';
+  assert ok, 'إدارة الفوترة لا يضيف مسؤولين';
   assert not billing_ctx(), 'لا سياق فوترة خارج billing_op';
 
   -- البيانات: finance_data فقط وبالحقول اللازمة
@@ -33,7 +33,7 @@ begin
   assert jsonb_array_length(r->'orders') >= 1 and r->'trainees'->0 ? 'full_name' and not (r->'trainees'->0 ? 'birth_date'), 'بيانات الفوترة متاحة بلا حقول زائدة';
   assert r ? 'invoices' and not (r ? 'attendance') and not (r ? 'questions'), 'لا حضور ولا بنوك';
 
-  -- الاستلام وإصدار الفاتورة باسم مسؤول الفوترة
+  -- الاستلام وإصدار الفاتورة باسم إدارة الفوترة
   r := billing_op('admin_receive_payment', jsonb_build_object('p_id', v_o, 'p', jsonb_build_object('lines', jsonb_build_array(jsonb_build_object('method', 'cash', 'amount', 690)))));
   select * into o from orders where id = v_o;
   assert o.paid_amount = 690 and o.payment = 'confirmed', 'استلم المبلغ وأكد السداد';

@@ -1,4 +1,4 @@
-// الخطوة DB (طلب المالك 24 ديسمبر): دور «مسؤول الفوترة» وجدول الفوترة بأعمدة ملف الإكسل، والخصم بسبب، والاستيراد والتصدير، وتذكير القسط يوم 26
+// الخطوة DB (طلب المالك 24 ديسمبر): دور «إدارة الفوترة» وجدول الفوترة بأعمدة ملف الإكسل، والخصم بسبب، والاستيراد والتصدير، وتذكير القسط يوم 26
 import { chromium } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { serveDist, reporter } from './_server.mjs';
@@ -22,7 +22,7 @@ const dA = discountApply(O, 100, 'عرض الإخوة'); ok(dA.total === 1090 &&
 ok(discountApply({ total:1090, discount:100, paid_amount:0 }, 50, 'تعديل').total === 1140, 'تعديل الخصم من الإجمالي قبل الخصم');
 ok(discountApply({ total:2040, discount:0, paid_amount:690 }, 150, 'عرض الإخوة', { reg_fee:690, installments:6, installment_amount:250 }).total === 2040, 'خصم الاستيراد السابق لا يتضاعف (الأساس سعر الباقة)');
 ok(instAmount({ total:1190, paid_amount:690 }, { installment_amount:250 }) === 250 && instAmount({ total:1190, paid_amount:1000 }, { installment_amount:250 }) === 190 && instAmount({ total:690, paid_amount:0 }, { installment_amount:0 }) === 690, 'مبلغ القسط: قسط الباقة أو المتبقي');
-ok(canSeePage('finance', 'admin-billing') && canSeePage('finance', 'admin-invoices') && canSeePage('finance', 'admin-orders') && !canSeePage('finance', 'admin-trainees') && !canSeePage('finance', 'admin') && !canSeePage('finance', 'admin-qudurat') && canSeePage('owner', 'admin-billing'), 'مسؤول الفوترة يرى قسم الفوترة وحده');
+ok(canSeePage('finance', 'admin-billing') && canSeePage('finance', 'admin-invoices') && canSeePage('finance', 'admin-orders') && !canSeePage('finance', 'admin-trainees') && !canSeePage('finance', 'admin') && !canSeePage('finance', 'admin-qudurat') && canSeePage('owner', 'admin-billing'), 'إدارة الفوترة يرى قسم الفوترة وحده');
 const plansU = [{ id:'pg', tier:'gold', mode:'in_person', reg_fee:690, installments:4, installment_amount:250, subjects:['كمي'], duration_unit:'year', duration_value:1 }];
 const Dn = { plans:plansU, trainees:[], subscriptions:[], orders:[], guardian_links:[] };
 const nid1 = makeSaudiId('1'), nid2 = makeSaudiId('1');
@@ -52,12 +52,12 @@ const b = await chromium.launch(); const ctx = await b.newContext({ viewport:{ w
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 const KEY = 'sama_qudrat_v4', get = () => p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 await p.goto(U + 'admin/#admin'); await p.waitForSelector('#lf'); await p.fill('[name=p]', '1234'); await p.click('#lfGo'); await p.waitForTimeout(1200);
-await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins = S.data.admins || [{ id:'demo-admin', email:'admin@demo.local', name:'مدير النظام', role:'owner', active:true, pending:false, self:true }]; S.data.admins.find(a => a.id === 'demo-admin').role = 'finance'; S.data.admins.find(a => a.id === 'demo-admin').name = 'مسؤولة الفوترة'; S.save(); });
+await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins = S.data.admins || [{ id:'demo-admin', email:'admin@demo.local', name:'مدير النظام', role:'owner', active:true, pending:false, self:true }]; S.data.admins.find(a => a.id === 'demo-admin').role = 'finance'; S.data.admins.find(a => a.id === 'demo-admin').name = 'إدارة الفوترة'; S.save(); });
 await p.goto(U + 'admin/#admin-qudurat'); await p.waitForTimeout(1500);
-ok(/#admin-billing$/.test(p.url()) && await p.isVisible('#bgT, .empty'), 'مسؤول الفوترة يُوجَّه إلى جدول الفوترة');
+ok(/#admin-billing$/.test(p.url()) && await p.isVisible('#bgT, .empty'), 'إدارة الفوترة يُوجَّه إلى جدول الفوترة');
 const links = await p.$$eval('.side a[href^="#admin"], .side a[href="#display"]', as => as.map(a => a.getAttribute('href')));
 ok(links.length === 5 && links.includes('#admin-expenses') && links.includes('#admin-freports') && links.includes('#admin-billing') && links.includes('#admin-invoices') && links.includes('#admin-orders'), 'القائمة: قسم الفوترة وحده');
-ok(/مسؤول الفوترة/.test(await p.textContent('.side .ws')), 'الدور ظاهر في رأس القائمة');
+ok(/إدارة الفوترة/.test(await p.textContent('.side .ws')), 'الدور ظاهر في رأس القائمة');
 
 // صف جديد
 const nid = makeSaudiId('1');
@@ -70,7 +70,7 @@ ok(tN && tN.guardian_phone === '0559998866' && oN && oN.approval === 'approved',
 // استلام دفعة وإصدار فاتورة
 await p.fill('#opl-a0', '690'); await p.click('#om-recv'); await p.waitForTimeout(900);
 D = await get(); let o = D.orders.find(x => x.id === oN.id);
-ok(o.paid_amount === 690 && o.payment === 'confirmed' && (D.invoices || []).some(i => i.order_id === o.id && i.status === 'issued' && i.paid === 690), 'مسؤول الفوترة يستلم ويصدر الفاتورة');
+ok(o.paid_amount === 690 && o.payment === 'confirmed' && (D.invoices || []).some(i => i.order_id === o.id && i.status === 'issued' && i.paid === 690), 'إدارة الفوترة يستلم ويصدر الفاتورة');
 // الخصم بسبب
 await p.waitForSelector('#bc-ds'); await p.fill('#bc-da', '100'); await p.fill('#bc-dr', ''); await p.click('#bc-ds'); await p.waitForTimeout(400);
 ok(/سبب الخصم/.test(await p.textContent('#omE')), 'الخصم بلا سبب مرفوض في الواجهة');
@@ -90,7 +90,7 @@ ok(/^(900|٩٠٠)$/.test((await p.textContent(`#bgT tr[data-bgid="${oN.id}"] [da
 // الإلغاء والاسترداد بسبب
 await p.click(`[data-bgop="${oN.id}"]`); await p.waitForSelector('#om-cancel');
 await p.fill('#om-cr', 'انسحاب بطلب ولي الأمر'); await p.click('#om-cancel'); await p.waitForSelector('#om-ref', { timeout:8000 });
-D = await get(); o = D.orders.find(x => x.id === oN.id); ok(!!o.cancelled_at, 'مسؤول الفوترة يلغي الطلب بسبب');
+D = await get(); o = D.orders.find(x => x.id === oN.id); ok(!!o.cancelled_at, 'إدارة الفوترة يلغي الطلب بسبب');
 await p.fill('#orf-a0', '690'); await p.fill('#om-rr', 'استرداد كامل'); await p.click('#om-ref'); await p.waitForTimeout(900);
 D = await get(); ok((D.invoices || []).some(i => i.order_id === oN.id && i.doc_type === 'refund' && i.paid === 690), 'ويسترد بإشعار استرداد');
 if(await p.$('#om-x')) await p.click('#om-x');
@@ -126,5 +126,17 @@ ok(/#admin-billing$/.test(p.url()), 'رابط صفحة خارج الفوترة �
 await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins.find(a => a.id === 'demo-admin').role = 'owner'; S.save(); });
 await p.goto(U + 'admin/#admin-billing'); await p.reload(); await p.waitForTimeout(1500); if (await p.$('#abaLater')) await p.click('#abaLater');
 ok(await p.isVisible('#bgT') && await p.isVisible('.side a[href="#admin-qudurat"]'), 'المالك يرى جدول الفوترة مع بقية القائمة');
+// اشتراك ملغى وطلبه قائم (الخطوة DG): لا متبقٍ ولا مستحق في البطاقات والملخص، والمدفوع باقٍ
+const cards = async () => (await p.$$eval('#bgCards b', x => x.map(e => e.textContent)));
+const T = await p.evaluate(async () => { const S = window.__SAMA__.LocalStore, D = S.data, live = D.orders.filter(o => o.kind === 'plan' && o.approval === 'approved' && !o.cancelled_at && o.subscription_id && !D.trainees.find(t => t.id === o.trainee_id)?.is_test && o.total - o.paid_amount > 0 && D.subscriptions.find(s => s.id === o.subscription_id)?.status !== 'cancelled');
+  return live[0] && { oid:live[0].id, sid:live[0].subscription_id, rem:live[0].total - live[0].paid_amount }; });
+const num = s => +s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^0-9.]/g, '');
+const c0 = await cards();
+await p.evaluate(sid => { const S = window.__SAMA__.LocalStore; S.data.subscriptions.find(s => s.id === sid).status = 'cancelled'; S.save(); }, T.sid);
+await p.reload(); await p.waitForTimeout(1500); if (await p.$('#abaLater')) await p.click('#abaLater');
+const c1 = await cards();
+ok(num(c0[0]) - num(c1[0]) === 1 && num(c0[1]) === num(c1[1]) && num(c0[2]) - num(c1[2]) === T.rem && num(c1[3]) < num(c0[3]), 'البطاقات تستبعد الاشتراك الملغى من العدد والمتبقي والمستحق، والمدفوع باقٍ');
+ok(/الاشتراك ملغى/.test(await p.textContent(`#bgT tr[data-bgid="${T.oid}"]`)), 'الصف موسوم «الاشتراك ملغى»');
+await p.click(`#bgT tr[data-bgid="${T.oid}"] [data-bgop]`); await p.waitForSelector('[data-off]'); ok(true, 'البطاقة توضح أن الطلب ما زال قائمًا'); await p.keyboard.press('Escape');
 ok(errs.length === 0, 'بلا أخطاء صفحة' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); server.close(); process.exit(failed() ? 1 : 0);

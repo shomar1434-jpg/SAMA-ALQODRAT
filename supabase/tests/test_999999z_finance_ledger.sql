@@ -4,7 +4,7 @@ do $$
 declare v_fin uuid := gen_random_uuid(); v_staff uuid := gen_random_uuid(); v_t uuid; r jsonb; ok boolean; v_e uuid; v_o uuid; o orders;
 begin
   insert into auth.users(id, email) values (v_fin, 'fin-ledger@test'), (v_staff, 'staff-ledger@test');
-  insert into admins(user_id, role, name) values (v_fin, 'finance', 'مسؤولة الفوترة'), (v_staff, 'staff', 'موظف');
+  insert into admins(user_id, role, name) values (v_fin, 'finance', 'إدارة الفوترة'), (v_staff, 'staff', 'موظف');
   insert into trainees(national_id, full_name, phone, gender) values ('1999999920', 'هند علي محمد السبيعي', '0557779920', 'أنثى') returning id into v_t;
   perform set_config('app.uid', v_fin::text, true);
 

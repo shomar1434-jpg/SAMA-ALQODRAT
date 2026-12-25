@@ -40,6 +40,28 @@ export function planChangePreview(o, oldTotal, newPlanTotal){
   return { discount, total, paid, remaining:Math.max(0, r2(total - paid)), surplus:Math.max(0, r2(paid - total)) };
 }
 
+/* أمر الشراء مطابق للباقة (الخطوة DH) ↔ orders_match_plan في …_order_plan_match.sql: القيمة = سعر الباقة − خصم بسبب مكتوب */
+export function matchError(total, price, note){
+  const t = r2(total), p = r2(price);
+  if(t > p) return `قيمة أمر الشراء (${t}) أعلى من سعر الباقة (${p})؛ صحّح الباقة مع أمر الشراء`;
+  if(t < p && String(note || '').trim().length < 3) return `قيمة أمر الشراء (${t}) أقل من سعر الباقة (${p})؛ اكتب سبب الخصم أو صحّح الباقة`;
+  return '';
+}
+/* الطلبات القائمة المخالفة لباقتها بلا سبب: تظهر في المراجعة حتى تُصحَّح */
+export function orderMismatch(o, s, plan){
+  if(!o || o.kind !== 'plan' || o.cancelled_at || o.approval === 'rejected' || !s || s.status === 'cancelled' || !plan) return null;
+  const price = r2((+plan.reg_fee || 0) + (+plan.installments || 0) * (+plan.installment_amount || 0)), why = matchError(o.total, price, o.discount_note);
+  return why ? { price, total:r2(o.total), diff:r2(o.total - price), why } : null;
+}
+/* تصحيح الباقة وأمر الشراء معًا ↔ admin_fix_order */
+export function fixCheck(f, price){
+  const discount = r2(f.discount || 0), note = String(f.discount_note || '').trim().slice(0, 200), reason = String(f.reason || '').trim().slice(0, 200);
+  if(reason.length < 3) throw new Error('اكتب سبب التصحيح');
+  if(!(discount >= 0) || discount >= price) throw new Error('الخصم من صفر إلى أقل من سعر الباقة');
+  if(discount > 0 && note.length < 3) throw new Error('اكتب سبب الخصم');
+  return { discount, note:discount > 0 ? note : '', reason, total:r2(price - discount) };
+}
+
 /* إغلاق الصندوق ليوم: المقبوض والمردود والصافي لكل طريقة، من المستندات السارية الصادرة في ذلك اليوم */
 export function cashClose(docs, date){
   const day = (docs || []).filter(i => i.status === 'issued' && i.issue_date === date);
