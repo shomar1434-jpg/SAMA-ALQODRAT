@@ -98,6 +98,8 @@ export function countUp(root=document){
   });
 }
 export function toast(m){ const t=$('#toast'); t.innerHTML=`<span class="ti">${ic('check')}</span>${esc(m)}`; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2600); }
+/* عملية سُجّلت في محاولة سابقة ضاع ردها: تنبيه بعد رسالة النجاح (الخطوة DI) */
+export const watchReplayed = () => window.addEventListener('sama-replayed', () => setTimeout(() => toast('هذه العملية سُجّلت من المحاولة السابقة، ولم تتكرر'), 2700));
 export const statusPill = s => ({'حاضر':'ok','متأخر':'warn','غائب':'bad','مسجل':'ok','ملغى':'bad'}[s]||'g');
 
 /* ---------- السمة: فاتح / داكن / تلقائي ---------- */

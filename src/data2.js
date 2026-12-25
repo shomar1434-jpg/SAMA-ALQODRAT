@@ -1,3 +1,4 @@
+import { onceRpc, runOnce, coalesce } from './once.js';
 import { defaultResponses, validateResponse } from './assistant_logic.js';
 import { checkInterest, DEMAND_THRESHOLD } from './interest_logic.js';
 import { sessionReminders, inboxOf, adminRecipients } from './inbox_logic.js';
@@ -1394,10 +1395,14 @@ export const CloudStore = {
   init(){ const h=location.hash||'';   // رابط من بريد Supabase (دعوة، تأكيد، استعادة) يحمل الجلسة في الجزء بعد #؛ يُلتقط قبل أن تقرأه المكتبة
     if(/access_token=|error_description=|[#&]type=(invite|recovery|signup|magiclink)/.test(h)){ const q=new URLSearchParams(h.replace(/^#/,'')); this.authEvent={type:q.get('type')||'', error:q.get('error_description')||''}; }
     // جلسة لوحة الإدارة محفوظة منفصلة عن جلسات البوابات في المتصفح نفسه، فلا تحلّ إحداهما محل الأخرى
-    this.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, PAGE==='admin' ? {auth:{storageKey:'sama-admin-auth'}} : undefined); },
+    this.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, PAGE==='admin' ? {auth:{storageKey:'sama-admin-auth'}} : undefined);
+    this.sb.rpc = onceRpc(this.sb.rpc.bind(this.sb)); },   // الخطوة DI: عمليات الإنشاء والمال مرة واحدة
   async authReady(){ const {data:{session}}=await this.sb.auth.getSession(); if(session) await this.sb.rpc('claim_admin'); return !!session; },
   async mustChangePassword(){ const {data:{session}}=await this.sb.auth.getSession(); return !!session?.user?.user_metadata?.must_change_password; },
   async setPassword(p){ if(String(p||'').length<8) throw new Error('كلمة المرور 8 أحرف على الأقل'); const r=await this.sb.auth.updateUser({password:p, data:{must_change_password:false}}); if(r.error) throw new Error(/same|different/i.test(r.error.message)?'اختر كلمة مرور مختلفة عن المؤقتة':'تعذّر حفظ كلمة المرور: '+r.error.message); await this.sb.rpc('claim_admin'); return true; },
+  /* إضافة صف مباشر مرة واحدة: المعرّف ثابت للمحاولة نفسها، فإعادة المحاولة تصطدم به بدل أن تضيف صفًا ثانيًا (الخطوة DI) */
+  _ins(table, row, basis=row){ return runOnce('ins:'+table, basis, async id => { const x=await this.sb.from(table).insert({...row, id}).select('id');
+    return x.error && x.error.code==='23505' && String(x.error.message).includes(table+'_pkey') ? {data:[{id}], error:null, status:200, replayed:true} : x; }); },
   _e(r){ if(r.error){ const m=r.error.message||'', c=r.error.code||'';
       if(c==='23505'||/duplicate key/.test(m)) throw new Error(/teachers_phone/.test(m)?'رقم الجوال مستخدم لمدرب آخر':/teachers_national_id/.test(m)?'رقم الهوية مستخدم لمدرب آخر':/national_id/.test(m)?'رقم الهوية مسجّل مسبقًا':'هذا السجل موجود مسبقًا');
       if(c==='23514'||/check constraint/.test(m)) throw new Error('إحدى القيم المدخلة غير صالحة؛ راجع الجوال ورقم الهوية والحقول المطلوبة');
@@ -1488,9 +1493,9 @@ export const CloudStore = {
   async setSchedule(id, rows){ return this._e(await this._rpcB('admin_set_schedule',{p_id:id, p_rows:rows||null})); },
   async setDiscount(id, amount, reason){ return this._e(await this._rpcB('admin_set_discount',{p_id:id, p_amount:+amount, p_reason:String(reason||'')})); },
   _strip(o, keys){ const r={...o}; keys.forEach(k=>delete r[k]); return r; },
-  async saveProgram(p){ const row=this._strip(p,['id','created_at','cohort']); if(!row.code) row.code = p.accreditation_no ? 'p'+p.accreditation_no : 'px'+Math.random().toString(36).slice(2,8); this._e(p.id ? await this.sb.from('programs').update(row).eq('id',p.id) : await this.sb.from('programs').insert(row)); },
+  async saveProgram(p){ const row=this._strip(p,['id','created_at','cohort']); if(!row.code) row.code = p.accreditation_no ? 'p'+p.accreditation_no : 'px'+Math.random().toString(36).slice(2,8); this._e(p.id ? await this.sb.from('programs').update(row).eq('id',p.id) : await this._ins('programs', row, p)); },
   async deleteProgram(id){ this._e(await this.sb.from('programs').delete().eq('id',id)); },
-  async savePackage(p){ const row=this._strip(p,['id','created_at']); this._e(p.id ? await this.sb.from('packages').update(row).eq('id',p.id) : await this.sb.from('packages').insert(row)); },
+  async savePackage(p){ const row=this._strip(p,['id','created_at']); this._e(p.id ? await this.sb.from('packages').update(row).eq('id',p.id) : await this._ins('packages', row)); },
   async deletePackage(id){ this._e(await this.sb.from('packages').delete().eq('id',id)); },
   async saveCohort(c){ const row=this._strip(c,['id','created_at','number','taken']); if(c.id){ this._e(await this.sb.from('cohorts').update(row).eq('id',c.id)); } else { const r=this._e(await this.sb.rpc('open_cohort',{p:row})); if(c.teacher_id&&r?.id) this._e(await this.sb.from('cohorts').update({teacher_id:c.teacher_id}).eq('id',r.id)); } },
   async archiveCohort(id){ this._e(await this.sb.from('cohorts').update({archived_at:new Date().toISOString(), archived_auto:false, reg_open:false}).eq('id',id)); await this.sb.rpc('issue_certificates',{p_cohort:id}); },
@@ -1503,15 +1508,15 @@ export const CloudStore = {
   async deleteEnrollment(id){ this._e(await this.sb.from('enrollments').delete().eq('id',id)); },
   async setAttendance(enrollment_id, date, status){ this._e(await this.sb.rpc('set_attendance',{p_enrollment:enrollment_id, p_date:date, p_status:status})); },
   async publicSite(){ const d=this._e(await this.sb.rpc('public_site'))||{}; return { about:d.about||DEFAULT_ABOUT, partners:(d.partners||[]).map(p=>({...p, order:p.sort_order})) }; },
-  async savePartner(p){ const {id,order,created_at,...row}=p; row.sort_order=order||0; this._e(id ? await this.sb.from('partners').update(row).eq('id',id) : await this.sb.from('partners').insert(row)); },
+  async savePartner(p){ const {id,order,created_at,...row}=p; row.sort_order=order||0; this._e(id ? await this.sb.from('partners').update(row).eq('id',id) : await this._ins('partners', row)); },
   async deletePartner(id){ this._e(await this.sb.from('partners').delete().eq('id',id)); },
   async saveSettings(s){ const {admin_pin,...rest}=s; const d=this._e(await this.sb.from('settings').update(rest).eq('id',1).select('id')); if(!d||!d.length) throw new Error('تعديل الإعدادات لمدير النظام فقط'); },
   /* ---- باقات القدرات والتحصيلي ---- */
   async publicPlans(){ const d=this._e(await this.sb.rpc('public_plans'))||{}; return {plans:d.plans||[], schedule:d.schedule||[]}; },
   async registerSubscription(f){ return this._e(await this.sb.rpc('register_subscription',{p:{...f, _device:regDevice()}})); },
-  async savePlan(p){ const row=this._strip(p,['id','created_at']); this._e(p.id ? await this.sb.from('plans').update(row).eq('id',p.id) : await this.sb.from('plans').insert(row)); },
+  async savePlan(p){ const row=this._strip(p,['id','created_at']); this._e(p.id ? await this.sb.from('plans').update(row).eq('id',p.id) : await this._ins('plans', row)); },
   async saveTemplates(section, rows){ this._e(await this.sb.rpc('save_templates',{p_section:section, p_rows:rows})); },
-  async saveException(x){ const row={date:x.date, section:x.section, type:x.type, start_time:x.start||null, end_time:x.end||null, note:x.note||''}; this._e(x.id ? await this.sb.from('schedule_exceptions').update(row).eq('id',x.id) : await this.sb.from('schedule_exceptions').insert(row)); },
+  async saveException(x){ const row={date:x.date, section:x.section, type:x.type, start_time:x.start||null, end_time:x.end||null, note:x.note||''}; this._e(x.id ? await this.sb.from('schedule_exceptions').update(row).eq('id',x.id) : await this._ins('schedule_exceptions', row)); },
   async deleteException(id){ this._e(await this.sb.from('schedule_exceptions').delete().eq('id',id)); },
   async cancelSessions(f){ const r=await this.sb.rpc('admin_cancel_sessions',{p:{from:f.from, to:f.to, sections:f.sections?.length?f.sections:['boys','girls'], reason:f.reason, note:f.note||'', preview:!!f.preview}}); return this._e(r); },
   async revokeSessionBreak(id){ return this._e(await this.sb.rpc('admin_revoke_session_break',{p_id:id})); },
@@ -1578,7 +1583,7 @@ export const CloudStore = {
   async resolveProfileChange(id, approve){ return this._e(await this.sb.rpc('resolve_profile_change',{p_id:id, p_approve:!!approve})); },
   async publicPolicies(){ return this._e(await this.sb.rpc('public_policies'))||[]; },
   async savePolicy(p){ validatePolicy(p, false); const row={slug:p.slug, title:p.title.trim(), body:String(p.body).trim(), effective_date:p.effective_date, approved_by:String(p.approved_by||'').trim(), requires_acceptance:!!p.requires_acceptance};
-    const r=this._e(p.id ? await this.sb.from('policies').update(row).eq('id',p.id).eq('status','draft').select('id') : await this.sb.from('policies').insert({...row, status:'draft', version:0}).select('id'));
+    const r=this._e(p.id ? await this.sb.from('policies').update(row).eq('id',p.id).eq('status','draft').select('id') : await this._ins('policies', {...row, status:'draft', version:0}));
     if(!r||!r.length) throw new Error('النسخة المنشورة لا تُعدَّل؛ أنشئ إصدارًا جديدًا'); return {ok:true, id:r[0].id}; },
   async publishPolicy(id){ return this._e(await this.sb.rpc('publish_policy',{p_id:id})); },
   async deletePolicyDraft(id){ this._e(await this.sb.from('policies').delete().eq('id',id).eq('status','draft')); return {ok:true}; },
@@ -1669,7 +1674,7 @@ export const CloudStore = {
   async markThreadRead({trainee_id, teacher_id}, role){ await this.sb.rpc('mark_thread_read',{p_trainee:trainee_id, p_teacher:teacher_id, p_role:role}); },
   async saveTeacher(t){ if(!/^05\d{8}$/.test(normPhone(t.phone))) throw new Error('رقم الجوال غير صحيح'); if(t.national_id && !/^[12]\d{9}$/.test(t.national_id)) throw new Error('رقم الهوية 10 أرقام');
     const row={full_name:t.full_name, phone:normPhone(t.phone), national_id:t.national_id||null, section:t.section, subjects:t.subjects, active:t.active!==false};
-    const r=this._e(t.id ? await this.sb.from('teachers').update(row).eq('id',t.id).select('id') : await this.sb.from('teachers').insert(row).select('id'));
+    const r=this._e(t.id ? await this.sb.from('teachers').update(row).eq('id',t.id).select('id') : await this._ins('teachers', row));
     if('email' in t){ const id=t.id || r?.[0]?.id; if(id) this._e(await this.sb.rpc('admin_set_teacher_email',{p_id:id, p_email:String(t.email||'').trim()})); } },
   async setNationality(id, v){ return this._e(await this.sb.rpc('admin_set_nationality',{p_id:id, p_value:String(v||'').trim()})); },
   async xapiOutbox(limit=300){ return this._e(await this.sb.rpc('admin_xapi_outbox',{p_limit:limit})); },
@@ -1694,7 +1699,7 @@ export const CloudStore = {
   async saveBank(b){ return this._e(await this.sb.rpc('admin_save_bank',{p:b})); },
   async guardianSelfLink(national_id){ const r=this._e(await this.sb.rpc('guardian_self_link',{p_nid:String(national_id||'').trim()})); if(!r?.ok) throw new Error(LINK_FAIL); return r; },
   async saveGuardianLink(l){ const t=this._e(await this.sb.from('trainees').select('id').eq('national_id',l.national_id).maybeSingle()); if(!t) throw new Error('لا يوجد متدرب بهذا السجل المدني');
-    const {data:{session}}=await this.sb.auth.getSession(); this._e(await this.sb.from('guardian_links').insert({guardian_name:l.guardian_name, guardian_phone:normPhone(l.guardian_phone), trainee_id:t.id, relation:l.relation, verified_by:session?.user?.id||null})); },
+    const {data:{session}}=await this.sb.auth.getSession(); this._e(await this._ins('guardian_links', {guardian_name:l.guardian_name, guardian_phone:normPhone(l.guardian_phone), trainee_id:t.id, relation:l.relation, verified_by:session?.user?.id||null})); },
   async revokeGuardianLink(id){ this._e(await this.sb.from('guardian_links').update({status:'revoked', revoked_at:new Date().toISOString()}).eq('id',id)); },
   /* تقرير اليوم: يولّده الخادم عند 20:30 (pg_cron)، ويمكن للمسؤول التوليد أو إصدار مراجعة */
   async generateReport(date, kind='snapshot', note=''){ return this._e(await this.sb.rpc('generate_daily_report',{p_date:date, p_kind:kind, p_note:note})); },
@@ -1758,7 +1763,12 @@ export function makeDemo(){
 
 export let Store = LocalStore;
 /* يُستدعى مرة واحدة من boot() بعد تحميل كل الوحدات */
+const ONCE_METHODS = ['register','registerSubscription','requestCustomPlan','orderReportTransfer','reviewOrder','setOrderProvisional','confirmOrderPayment','addOrderPayment','receivePayment','refundOrder','voidRefund',
+  'cancelOrder','changePlan','fixOrder','setDiscount','setSchedule','saveOrderMeta','saveExpense','voidExpense','certFee','saveSubscription','extendSubscription','importLegacy','placeRequests','createTestTrainee',
+  'cancelSessions','revokeSessionBreak','adminNotify','createCampaign','saveAssistantResponse','saveProgram','savePackage','savePlan','savePartner','saveException','saveCohort','savePolicy','saveTeacher','saveGuardianLink',
+  'adminSaveQuestion','adminImportQuestions','importSharedBank','saveSlot','generateReport','teacherNotify','saveAssignment','saveLecture','saveUnit','saveItem','copyCourse','saveGroup','saveQuestion','forumPost','startAttempt','sendMessage'];
 export function initStore(){
   if(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase){ CloudStore.init(); Store = CloudStore; }
   else { LocalStore.load(); window.addEventListener('storage', e => { if(e.key === LocalStore.key && e.newValue) LocalStore.load(); }); }   // الوضع التجريبي: تحديث من الألسنة الأخرى
+  coalesce(Store, ONCE_METHODS);   // الضغط المزدوج = نداء واحد (الخطوة DI)
 }

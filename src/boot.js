@@ -4,7 +4,7 @@ import { mountAssistant } from './assistant_chat.js';
 /* نقطة التشغيل المشتركة لكل الصفحات: تُستدعى بعد تحميل كل الوحدات */
 import { setPage } from './config.js';
 import { initStore, Store, LocalStore, cohortArchived, cohortState, progCode, enrollsOf, takenOf, activeCohortOf } from './data2.js';
-import { applyTheme, getTheme, setTheme } from './views2_head.js';
+import { applyTheme, getTheme, setTheme, watchReplayed } from './views2_head.js';
 import { route } from './views2_main.js';
 import { initPwa } from './pwa.js';
 import { mountGuide } from './guide_link.js';
@@ -29,6 +29,6 @@ export function boot(page){
   route();
   startLiveRefresh(Store, route, { minGap: page === 'admin' ? 6000 : 3000 });
   if(page === 'public') mountAssistant(Store);
-  initPwa(); initBankMedia();
+  initPwa(); initBankMedia(); watchReplayed();
   if(page === 'admin') mountGuide('admin');
 }
