@@ -1,6 +1,6 @@
 /* =====================================================================
    «جدول الفوترة» #admin-billing (الخطوة DB، طلب المالك 24 ديسمبر): واجهة إدخال بأعمدة ملف الإكسل المشترك
-   بين مسؤول الفوترة ومديرة المركز. التعديل المباشر للاسم والجوالين، و«عمليات» لكل صف: استلام دفعة وإصدار فاتورتها،
+   بين إدارة الفوترة ومديرة المركز. التعديل المباشر للاسم والجوالين، و«عمليات» لكل صف: استلام دفعة وإصدار فاتورتها،
    والخصم بالريال مع سبب مكتوب، وتغيير الباقة، والإلغاء والاسترداد بسبب مكتوب؛ كلها تُسجَّل باسم منفّذها.
    استيراد ملف Excel بمعاينة، والتصدير Excel وPDF، و«مستحقات 27» بتذكير واتساب بنص المالك.
    المنطق في src/billing_grid_logic.js، والملفات في src/xlsx_lite.js.
@@ -111,7 +111,7 @@ function reviewHtml(r){
           ${x.kind !== 'status' ? `<button class="btn sm" data-revok="${x.id}" data-dec="changed">${decisionText(x.kind, 'changed')}</button><span class="hint">${x.kind === 'payment' ? 'صحّح المدفوع أولًا من عمليات البطاقة، ثم أغلق الملاحظة.' : 'أو صحّح الباقة من «تصحيح الباقة وأمر الشراء» أعلاه فتُغلق الملاحظة معه.'}</span>` : ''}</div>`
       : `<p class="hint" style="margin:0"><span class="pill dot ok">${decisionText(x.kind, x.status)}</span> ${esc(x.resolve_note)} · ${esc((AD.actors || []).find(a => a.id === x.resolved_by)?.name || '')}</p>`}</div>`).join('')}`;
 }
-/* تصحيح الباقة وأمر الشراء معًا (الخطوة DH): لمسؤول الفوترة والمالك ومدير النظام ↔ admin_fix_order */
+/* تصحيح الباقة وأمر الشراء معًا (الخطوة DH): لإدارة الفوترة والمالك ومدير النظام ↔ admin_fix_order */
 function fixHtml(r){
   if(!isFull() || r.kind !== 'plan' || !r.s || r.s.status === 'cancelled' || r.o.cancelled_at || !(r.mis || openRevOf(r).some(x => x.kind === 'plan'))) return '';
   const plans = (AD.plans || []).filter(p => p.active !== false && p.mode !== 'remote' && p.status !== 'coming_soon').sort((a, b) => (a.sort || 0) - (b.sort || 0)), known = !r.mis && +r.o.discount > 0;
@@ -133,14 +133,14 @@ function bindFix(r, run){
     const total = Math.max(0, Math.round((planTotal(p) - +dsc()) * 100) / 100), d = Math.round((total - r.paid) * 100) / 100;
     $('#fxPv').textContent = `أمر الشراء ${sar(r.o.total)} ← ${sar(total)} · المدفوع ${sar(r.paid)} (لا يتغير) · ${d >= 0 ? `المتبقي ${sar(d)}` : `فائض ${sar(-d)} للمتدرب`}`;
     if($('#fxEnd')) $('#fxEnd').textContent = fmtDate(endOf(p)); };
-  /* مسؤول الفوترة لا يصله جدول الجلسات: تُعرض نهاية الباقة قبل الجلسات المضافة، والخادم يضيفها */
+  /* إدارة الفوترة لا يصله جدول الجلسات: تُعرض نهاية الباقة قبل الجلسات المضافة، والخادم يضيفها */
   const endOf = p => { const e = subEnd(p, r.s.start_date), x = +r.s.extra_sessions || 0; return x && (AD.schedule_templates || []).length ? shiftSessions(AD, r.s.section, e, x) : e; };
   $('#fx-pl').onchange = pv; $('#fx-ds').oninput = pv;
   $('#fxGo').onclick = e => { const p = plan(), f = { plan_id:p.id, discount:dsc(), discount_note:val('#fx-dn'), reason:val('#fx-rs'), dates:$('[name=fxd]:checked')?.value || 'keep' };
     try { fixCheck(f, planTotal(p)); } catch(x){ $('#fxE2').textContent = x.message; return; }
     run(e.currentTarget, () => Store.fixOrder(r.o.id, f), 'صُحّحت الباقة وأمر الشراء'); };
 }
-/* توزيع المتبقي على الشهور (الخطوة DE، قرار المالك): مبلغ كل شهر بيد مسؤولة الفوترة، والمجموع = المتبقي */
+/* توزيع المتبقي على الشهور (الخطوة DE، قرار المالك): مبلغ كل شهر بيد إدارة الفوترة، والمجموع = المتبقي */
 const monthTxt = due => new Date(due + 'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory', { month:'long', year:'numeric', timeZone:'UTC' });
 function schedHtml(r){
   if(r.kind !== 'plan' || !(r.remaining > 0) || r.o.cancelled_at || !isFull()) return '';

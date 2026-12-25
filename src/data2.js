@@ -519,7 +519,7 @@ export const LocalStore = {
   },
   async adminData(){ this.ensureLectures(); this.autoArchive(); this.autoReport(); this.autoPurgeArchive(); this.save(); const D=JSON.parse(JSON.stringify(this.data));
     D.actors=(D.admins||[]).map(a=>({id:a.id, name:a.name, role:a.role})); D.plan_reviews=withPlanAt(D.plan_reviews||[], D.subscriptions||[], D.orders||[]).map(r=>({...r, trainee_id:(D.subscriptions||[]).find(s=>s.id===r.subscription_id)?.trainee_id, plan_id:(D.subscriptions||[]).find(s=>s.id===r.subscription_id)?.plan_id})); D.expenses=D.expenses||[]; D.expense_types=D.expense_types||EXPENSE_BUILTIN.map((name,i)=>({name, builtin:true, sort:i+1})); delete D.expense_receipts;
-    return (await this.adminMe())?.role==='finance' ? financeView(D) : D; },   // مسؤول الفوترة يرى ما يلزم الفوترة فقط ↔ finance_data()
+    return (await this.adminMe())?.role==='finance' ? financeView(D) : D; },   // إدارة الفوترة ترى ما يلزم الفوترة فقط ↔ finance_data()
   /* تقرير اليوم: محليًا يُولَّد عند أول فتح للإدارة بعد 20:30 (لا خادم مجدول في الوضع التجريبي). سحابيًا: pg_cron */
   autoReport(){ const n=riyadhNow(), D=this.data; D.daily_reports=D.daily_reports||[]; if(isPastReportTime(n) && !D.daily_reports.some(r=>r.date===n.date)){ const r=makeReport(D, n.date, 'snapshot', '', n); if(!r.existing){ r.report.auto=true; D.daily_reports.push(r.report); } } },
   async generateReport(date, kind='snapshot', note=''){ const D=this.data; D.daily_reports=D.daily_reports||[]; const r=makeReport(D, date, kind, note); if(!r.existing){ D.daily_reports.push(r.report); this.audit('daily_report.'+r.report.kind, date); this.save(); } return r; },
@@ -1021,7 +1021,7 @@ export const LocalStore = {
     const inv={id:uid(), ...buildInvoice(o, D.trainees.find(t=>t.id===o.trainee_id), {amount:sum, seq:D.invoice_seq, date:today, prior, method:linesMethod(lines), transfer_date:date, transfer_ref:linesRef(lines)||(first?o.claim?.reference||'':''), lines}), created_at:new Date().toISOString()}; D.invoices.push(inv);
     this._orderEvent(o, first?'payment_confirmed':'payment_added', 'admin', `${sum} ريال · ${linesText(lines)} · فاتورة ${inv.number}`); this.audit('order.receive', o.id); this.save(); return {ok:true, invoice:inv.number, id:inv.id}; },
   /* ترقية أو تخفيض الباقة: يبقى تاريخ البداية (قرار المالك) وتُحسب النهاية للباقة الجديدة ↔ admin_change_plan */
-  async changePlan(id, f){ await this._role('full', true, 'تصحيح الباقة والرسوم لمسؤول الفوترة والمالك ومدير النظام'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');   // الخطوة DH: لمسؤول الفوترة والمالك ومدير النظام
+  async changePlan(id, f){ await this._role('full', true, 'تصحيح الباقة والرسوم لإدارة الفوترة والمالك ومدير النظام'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');   // الخطوة DH: لإدارة الفوترة والمالك ومدير النظام
     if(o.kind!=='plan'||!o.subscription_id) throw new Error('تغيير الباقة لطلبات الباقات فقط'); if(o.cancelled_at) throw new Error('الطلب ملغى'); if(o.approval==='rejected') throw new Error('الطلب مرفوض');
     const s=D.subscriptions.find(x=>x.id===o.subscription_id), pl=D.plans.find(p=>p.id===f.plan_id), old=D.plans.find(p=>p.id===s?.plan_id);
     if(!s||s.status==='cancelled') throw new Error('الاشتراك ملغى'); if(!pl||pl.active===false) throw new Error('اختر الباقة'); if(pl.mode==='remote'||pl.status==='coming_soon') throw new Error('هذه الباقة غير متاحة بعد');
@@ -1034,7 +1034,7 @@ export const LocalStore = {
     o.title='باقة '+planName(pl); o.discount_note=dn; o.discount=r2(Math.max(0,planTotal(pl)-total)); o.total=total; o.due_now=Math.min(o.due_now,total); const sur=Math.max(0,r2(o.paid_amount-total));
     this._orderEvent(o,'plan_changed','admin',`من باقة ${planName(old)} إلى باقة ${planName(pl)} · الإجمالي ${total} ريال${sur?` · فائض ${sur} ريال`:''} · ${String(f.reason).trim()}`); this.audit('order.plan_change', o.id); this.save(); return {ok:true, surplus:sur}; },
   /* تصحيح الباقة وأمر الشراء معًا (الخطوة DH): المدة تبقى إلا باختيار dates='plan' ↔ admin_fix_order */
-  async fixOrder(id, f){ await this._role('full', true, 'تصحيح الباقة والرسوم لمسؤول الفوترة والمالك ومدير النظام'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
+  async fixOrder(id, f){ await this._role('full', true, 'تصحيح الباقة والرسوم لإدارة الفوترة والمالك ومدير النظام'); const D=this.data, o=(D.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود');
     if(o.kind!=='plan'||!o.subscription_id) throw new Error('التصحيح لطلبات الباقات فقط'); if(o.cancelled_at||o.approval==='rejected') throw new Error('الطلب ملغى أو مرفوض');
     const s=D.subscriptions.find(x=>x.id===o.subscription_id), pl=D.plans.find(p=>p.id===f.plan_id), old=D.plans.find(p=>p.id===s?.plan_id);
     if(!s||s.status==='cancelled') throw new Error('الاشتراك ملغى'); if(!pl) throw new Error('اختر الباقة الصحيحة'); if(pl.id!==s.plan_id && (pl.active===false||pl.mode==='remote'||pl.status==='coming_soon')) throw new Error('هذه الباقة غير متاحة بعد');
@@ -1068,12 +1068,12 @@ export const LocalStore = {
     i.status='void'; i.void_reason=String(reason).trim().slice(0,300); i.voided_at=new Date().toISOString(); o.paid_amount=r2(o.paid_amount+i.paid); o.refunded=r2(o.refunded-i.paid);
     this._orderEvent(o,'refund_voided','admin',`${i.number} · ${reason}`); this.audit('order.refund_void', o.id); this.save(); return {ok:true}; },
   /* تصحيح رسوم الطلب وسبب الخصم (مراجعة البيانات) */
-  async saveOrderMeta(id, f){ await this._role('full', true, 'تصحيح الباقة والرسوم لمسؤول الفوترة والمالك ومدير النظام'); const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); const total=Math.round(+f.total*100)/100;
+  async saveOrderMeta(id, f){ await this._role('full', true, 'تصحيح الباقة والرسوم لإدارة الفوترة والمالك ومدير النظام'); const o=(this.data.orders||[]).find(x=>x.id===id); if(!o) throw new Error('الطلب غير موجود'); const total=Math.round(+f.total*100)/100;
     if(!(total>0)) throw new Error('اكتب إجمالي الرسوم'); if(total<(+o.paid_amount||0)) throw new Error('الإجمالي أقل من المدفوع');
     { const s=this.data.subscriptions.find(x=>x.id===o.subscription_id), pl=s&&this.data.plans.find(p=>p.id===s.plan_id); if(o.kind==='plan'&&pl){ const m=matchError(total, planTotal(pl), f.discount_note); if(m) throw new Error(m); o.discount=r2(Math.max(0,planTotal(pl)-total)); } }
     o.total=total; o.due_now=Math.min(o.due_now,total); o.discount_note=String(f.discount_note||'').trim().slice(0,200); this._orderEvent(o,'edited','admin',`${total} ريال${o.discount_note?' · '+o.discount_note:''}`); this.save(); return {ok:true}; },
   /* «تأكد من الباقة» (الخطوة DD) ↔ admin_resolve_plan_review */
-  async resolvePlanReview(id, decision, note){ await this._role('full', true, 'تصحيح الباقة والرسوم لمسؤول الفوترة والمالك ومدير النظام'); const r=(this.data.plan_reviews||[]).find(x=>x.id===id); if(!r) throw new Error('الملاحظة غير موجودة');
+  async resolvePlanReview(id, decision, note){ await this._role('full', true, 'تصحيح الباقة والرسوم لإدارة الفوترة والمالك ومدير النظام'); const r=(this.data.plan_reviews||[]).find(x=>x.id===id); if(!r) throw new Error('الملاحظة غير موجودة');
     const n=checkReviewNote(note); if(!['kept','changed'].includes(decision)) throw new Error('قرار غير صالح'); if(r.status!=='open') throw new Error('الملاحظة مغلقة');
     const s=(this.data.subscriptions||[]).find(x=>x.id===r.subscription_id); if(r.kind==='plan' && (this.data.orders||[]).some(o=>o.subscription_id===s?.id && orderMismatch(o, s, this.data.plans.find(p=>p.id===s.plan_id)))) throw new Error('أمر الشراء لا يطابق الباقة؛ صحّحه من «تصحيح الباقة وأمر الشراء» فتُغلق الملاحظة معه');
     if(decision==='changed' && r.kind==='plan' && s?.plan_id===r.plan_at) throw new Error('لم تتغير الباقة بعد؛ غيّرها من «تصحيح الباقة وأمر الشراء» أولًا');
@@ -1438,7 +1438,7 @@ export const CloudStore = {
   async todayCode(){ return this._e(await this.sb.rpc('daily_code')); },
   async isAdmin(){ const {data:{session}} = await this.sb.auth.getSession(); if(!session) return false; return !!(await this.adminMe()); },
   async adminMe(){ const r=await this.sb.rpc('admin_me'); const me=r.error?null:(r.data||null); this._fin=me?.role==='finance'; return me; },
-  /* مسؤول الفوترة: عمليات الفوترة تمر عبر billing_op (قائمة ثابتة في الخادم) وتُسجَّل باسمه (الخطوة DB) */
+  /* إدارة الفوترة: عمليات الفوترة تمر عبر billing_op (قائمة ثابتة في الخادم) وتُسجَّل باسمه (الخطوة DB) */
   _rpcB(name, args){ return this._fin ? this.sb.rpc('billing_op',{p_op:name, p_args:args||{}}) : this.sb.rpc(name, args); },
   async adminGuide(){ const {data, error}=await this.sb.storage.from('guides').download('admin.html');
     if(error){ const m=String(error.message||error.statusCode||''); if(/not.?found|404|400/i.test(m)) { const me=await this.adminMe(); if(!['owner','full'].includes(me?.role)) throw new Error(GUIDE_DENIED); return null; } throw new Error('تعذّر تحميل الدليل'); }

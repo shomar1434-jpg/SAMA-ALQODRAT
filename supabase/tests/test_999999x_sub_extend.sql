@@ -44,7 +44,7 @@ begin
   select * into s from subscriptions where id = v_s;
   assert s.end_date = shift_sessions('boys', sub_end(v_pl, '2026-10-06'), 2) and s.extra_sessions = 2, 'الحفظ يبقي الجلسات المضافة';
 
-  -- الترقية لمسؤول الفوترة والمالك ومدير النظام (الخطوة DH) تبقي الجلسات المضافة وتحفظ الوسم
+  -- الترقية لإدارة الفوترة والمالك ومدير النظام (الخطوة DH) تبقي الجلسات المضافة وتحفظ الوسم
   begin perform admin_change_plan(v_o, jsonb_build_object('plan_id', v_up, 'reason', 'رغبة المتدرب')); ok := false; exception when others then ok := true; end;
   assert ok, 'المسؤول العادي لا يغيّر الباقة';
   update admins set role = 'full' where user_id = v_staff;

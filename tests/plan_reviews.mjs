@@ -1,4 +1,4 @@
-// الخطوة DD (طلب المالك 24 ديسمبر): «تأكد من الباقة» ملاحظة مراجعة تظهر لمسؤول الفوترة والمالك ومدير النظام، ولا تغيّر الاشتراك
+// الخطوة DD (طلب المالك 24 ديسمبر): «تأكد من الباقة» ملاحظة مراجعة تظهر لإدارة الفوترة والمالك ومدير النظام، ولا تغيّر الاشتراك
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
 import { withPlanAt, openReviews, checkReviewNote } from '../src/plan_review_logic.js';
@@ -19,10 +19,10 @@ const seed = await p.evaluate(() => { const S = window.__SAMA__.LocalStore, D = 
   if(!o){ o = { id:'ord-rv', number:'SAMA-2026-009901', trainee_id:s.trainee_id, kind:'plan', subscription_id:s.id, title:'باقة', total:1190, paid_amount:690, due_now:0, approval:'approved', payment:'confirmed', events:[], created_at:'2026-10-06T08:00:00Z' }; D.orders.push(o); }
   { const q = D.plans.find(x => x.id === s.plan_id); o.total = q.reg_fee + q.installments * q.installment_amount; o.discount = 0; o.discount_note = ''; o.cancelled_at = null; o.approval = 'approved'; o.paid_amount = Math.min(o.paid_amount || 0, o.total); }   // البيانات عشوائية: أمر الشراء مطابق للباقة
   D.plan_reviews = [{ id:'rv1', subscription_id:s.id, kind:'plan', file_value:'الباقة الذهبية', source:'ملخص المبالغ المتبقية ديسمبر 2026', note:'الكشف يذكر باقة غير باقة النظام', status:'open', plan_at:s.plan_id, created_at:new Date().toISOString() }];
-  D.admins = D.admins || [{ id:'demo-admin', email:'a@d.l', name:'مسؤولة الفوترة', role:'finance', active:true, self:true }]; const a = D.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'مسؤولة الفوترة';
+  D.admins = D.admins || [{ id:'demo-admin', email:'a@d.l', name:'إدارة الفوترة', role:'finance', active:true, self:true }]; const a = D.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'إدارة الفوترة';
   S.save(); return { oid:o.id, sid:s.id, plan:s.plan_id, end:s.end_date }; });
 await p.goto(U + 'admin/#admin-billing'); await p.reload(); await p.waitForTimeout(1500);
-ok(await p.isVisible('[data-planrev-banner]') && /1/.test(await p.textContent('[data-planrev-banner]').then(t => t.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)))), 'مسؤول الفوترة يرى تنبيه المراجعة');
+ok(await p.isVisible('[data-planrev-banner]') && /1/.test(await p.textContent('[data-planrev-banner]').then(t => t.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)))), 'إدارة الفوترة يرى تنبيه المراجعة');
 ok(await p.isVisible(`#bgT tr[data-bgid="${seed.oid}"] [data-planrev="rv1"]`), 'وسم «تأكد من الباقة» على الصف');
 await p.click('#bgRev'); await p.waitForTimeout(400);
 ok(await p.$$eval('#bgT tbody tr', r => r.length) === 1, '«عرض صفوف المراجعة» يصفّي الجدول');
@@ -57,12 +57,12 @@ await p.fill('#rv-n-rv3', 'صُحّحت'); await p.click('[data-revok="rv3"][dat
 ok(/لم تتغير المدفوعات/.test(await p.textContent('#omE')), '«صُحّحت المدفوعات» مرفوض ما دام المتبقي لم يتغير');
 await p.fill('#rv-n-rv3', 'راجعت الإيصال'); await p.click('[data-revok="rv3"][data-dec="kept"]'); await p.waitForTimeout(1200);
 ok(await p.evaluate(oid => { const D = window.__SAMA__.LocalStore.data; return D.plan_reviews[0].status === 'kept' && D.orders.find(o => o.id === oid).paid_amount === 690; }, seed.oid), 'الإغلاق لا يغيّر المبلغ');
-// تصحيح الباقة وأمر الشراء من حساب مسؤولة الفوترة (الخطوة DH)
+// تصحيح الباقة وأمر الشراء من حساب إدارة الفوترة (الخطوة DH)
 const fx = await p.evaluate(({ sid, oid }) => { const S = window.__SAMA__.LocalStore, D = S.data, o = D.orders.find(x => x.id === oid), s = D.subscriptions.find(x => x.id === sid), pl = t => D.plans.find(q => q.tier === t && q.mode === 'in_person');
   D.orders = [o]; D.subscriptions = D.subscriptions.filter(x => x.id === sid || x.trainee_id !== s.trainee_id); Object.assign(s, { plan_id:pl('basic').id, status:'active', start_date:'2026-10-06', end_date:'2027-03-01', extra_sessions:0, upgraded_at:null }); Object.assign(o, { total:1650, paid_amount:850, discount:0, discount_note:'', approval:'approved', payment:'confirmed', cancelled_at:null });
   D.plan_reviews = [{ id:'rv4', subscription_id:sid, kind:'plan', file_value:'الذهبية', source:'كشف', note:'', status:'open', plan_at:s.plan_id, created_at:new Date().toISOString() }]; D.admins.find(a => a.id === 'demo-admin').role = 'finance'; S.save(); return { gold:pl('gold').id, basic:pl('basic').id }; }, seed);
 await p.goto(U + 'admin/#admin-billing'); await p.reload(); await p.waitForTimeout(1500);
-ok(await p.isVisible('.side [data-revn]') && await p.isVisible(`#bgT tr[data-bgid="${seed.oid}"] [data-mismatch]`), 'شارة القائمة ووسم «أمر الشراء لا يطابق الباقة» لمسؤولة الفوترة');
+ok(await p.isVisible('.side [data-revn]') && await p.isVisible(`#bgT tr[data-bgid="${seed.oid}"] [data-mismatch]`), 'شارة القائمة ووسم «أمر الشراء لا يطابق الباقة» لإدارة الفوترة');
 await p.click('#bgRev'); await p.waitForTimeout(400); await p.click(`#bgT tr[data-bgid="${seed.oid}"] [data-bgop]`); await p.waitForSelector('#fixBox');
 await p.fill('#rv-n-rv4', 'صحيحة'); await p.click('[data-revok="rv4"][data-dec="kept"]'); await p.waitForTimeout(400);
 ok(/لا يطابق الباقة/.test(await p.textContent('#omE')), 'لا تُغلق الملاحظة وأمر الشراء مخالف');

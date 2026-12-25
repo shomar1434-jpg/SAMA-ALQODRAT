@@ -12,14 +12,14 @@ begin
   alter table orders enable trigger orders_match_plan;
   insert into plan_reviews(subscription_id, kind, source) values (v_s, 'plan', 'كشف') returning id into v_r;
   insert into auth.users(id, email) values (v_fin, 'fin-mt@test'), (v_staff, 'staff-mt@test');
-  insert into admins(user_id, role, name) values (v_fin, 'finance', 'مسؤولة الفوترة'), (v_staff, 'staff', 'موظف');
+  insert into admins(user_id, role, name) values (v_fin, 'finance', 'إدارة الفوترة'), (v_staff, 'staff', 'موظف');
   -- المسؤول العادي ممنوع
   perform set_config('app.uid', v_staff::text, true);
-  begin perform admin_fix_order(v_o, jsonb_build_object('plan_id', b.id, 'reason', 'تصحيح')); ok := false; exception when others then ok := sqlerrm like '%لمسؤول الفوترة%'; end; assert ok, 'التصحيح ليس للمسؤول العادي';
-  begin perform admin_change_plan(v_o, jsonb_build_object('plan_id', b.id, 'reason', 'تغيير')); ok := false; exception when others then ok := sqlerrm like '%لمسؤول الفوترة%'; end; assert ok, 'تغيير الباقة ليس للمسؤول العادي';
+  begin perform admin_fix_order(v_o, jsonb_build_object('plan_id', b.id, 'reason', 'تصحيح')); ok := false; exception when others then ok := sqlerrm like '%لإدارة الفوترة%'; end; assert ok, 'التصحيح ليس للمسؤول العادي';
+  begin perform admin_change_plan(v_o, jsonb_build_object('plan_id', b.id, 'reason', 'تغيير')); ok := false; exception when others then ok := sqlerrm like '%لإدارة الفوترة%'; end; assert ok, 'تغيير الباقة ليس للمسؤول العادي';
   begin perform admin_save_subscription(jsonb_build_object('id', v_s, 'plan_id', b.id, 'start_date', '2026-10-06')); ok := false; exception when others then ok := sqlerrm like '%أمر شراء قائم%'; end; assert ok, 'الباقة لا تتغير وحدها دون أمر الشراء';
   perform set_config('app.uid', v_fin::text, true);
-  begin perform admin_fix_order(v_o, jsonb_build_object('plan_id', b.id, 'reason', 'تصحيح')); ok := false; exception when others then ok := true; end; assert ok, 'مسؤول الفوترة عبر billing_op فقط';
+  begin perform admin_fix_order(v_o, jsonb_build_object('plan_id', b.id, 'reason', 'تصحيح')); ok := false; exception when others then ok := true; end; assert ok, 'إدارة الفوترة عبر billing_op فقط';
   begin perform billing_op('admin_resolve_plan_review', jsonb_build_object('p_id', v_r, 'p_decision', 'kept', 'p_note', 'صحيحة')); ok := false; exception when others then ok := sqlerrm like '%لا يطابق الباقة%'; end; assert ok, 'لا تُغلق المراجعة وأمر الشراء مخالف';
   begin perform billing_op('admin_save_order_meta', jsonb_build_object('p_id', v_o, 'p', jsonb_build_object('total', 1800, 'discount_note', ''))); ok := false; exception when others then ok := sqlerrm like '%أعلى من سعر الباقة%'; end; assert ok, 'أعلى من السعر مرفوض';
   begin perform billing_op('admin_save_order_meta', jsonb_build_object('p_id', v_o, 'p', jsonb_build_object('total', 1500, 'discount_note', ''))); ok := false; exception when others then ok := sqlerrm like '%سبب الخصم%'; end; assert ok, 'أقل من السعر بلا سبب مرفوض';
@@ -27,7 +27,7 @@ begin
   j := billing_op('admin_fix_order', jsonb_build_object('p_id', v_o, 'p', jsonb_build_object('plan_id', b.id, 'dates', 'keep', 'reason', 'الإيصال يثبت الفضية')));
   select * into s from subscriptions where id = v_s; select * into o from orders where id = v_o;
   assert s.plan_id = b.id and s.end_date = '2027-03-01' and s.upgraded_at is null and o.total = plan_price(b.id) and o.discount = 0 and o.paid_amount = 940, 'الباقة وأمر الشراء متطابقان، والمدة والمدفوع كما هما';
-  assert (select status = 'changed' and resolved_by = v_fin from plan_reviews where id = v_r), 'أُغلقت الملاحظة باسم مسؤولة الفوترة';
+  assert (select status = 'changed' and resolved_by = v_fin from plan_reviews where id = v_r), 'أُغلقت الملاحظة باسم إدارة الفوترة';
   assert exists (select 1 from order_events where order_id = v_o and action = 'plan_corrected' and by = v_fin::text), 'سُجّل التصحيح';
   -- خصم بسبب، وتعديل النهاية باختيار صريح
   begin perform billing_op('admin_fix_order', jsonb_build_object('p_id', v_o, 'p', jsonb_build_object('plan_id', b.id, 'discount', 40, 'reason', 'عرض'))); ok := false; exception when others then ok := sqlerrm like '%سبب الخصم%'; end; assert ok, 'الخصم بسبب إلزامي';

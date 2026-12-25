@@ -1,5 +1,5 @@
 -- =====================================================================
--- الخطوة DH (طلب المالك 25 ديسمبر): أمر الشراء مطابق للباقة دائمًا، والتصحيح المالي لمسؤول الفوترة والمالك ومدير النظام فقط.
+-- الخطوة DH (طلب المالك 25 ديسمبر): أمر الشراء مطابق للباقة دائمًا، والتصحيح المالي لإدارة الفوترة والمالك ومدير النظام فقط.
 -- 1) orders_match_plan: قيمة أمر شراء الباقة = سعر الباقة − خصم له سبب مكتوب. الأعلى من السعر، أو الأقل بلا سبب، مرفوض.
 -- 2) subscriptions_plan_guard: باقة اشتراك له أمر شراء قائم لا تتغير وحدها، بل مع أمره (تغيير الباقة أو التصحيح).
 -- 3) admin_fix_order: تصحيح الباقة وأمر الشراء معًا في عملية واحدة؛ المدة تبقى كما هي إلا باختيار صريح، ولا يُعدّ ترقية.
@@ -38,7 +38,7 @@ create trigger subscriptions_plan_guard before update of plan_id on subscription
 create or replace function admin_change_plan(p_id uuid, p jsonb) returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare o orders; s subscriptions; pl plans; old plans; v_total numeric; v_end date; v_sur numeric; v_reason text := btrim(coalesce(p->>'reason',''));
 begin
-  if not is_full_admin() then raise exception 'تغيير الباقة لمسؤول الفوترة والمالك ومدير النظام'; end if;
+  if not is_full_admin() then raise exception 'تغيير الباقة لإدارة الفوترة والمالك ومدير النظام'; end if;
   select * into o from orders where id = p_id for update;
   if o.id is null then raise exception 'الطلب غير موجود'; end if;
   if o.kind <> 'plan' or o.subscription_id is null then raise exception 'تغيير الباقة لطلبات الباقات فقط'; end if;
@@ -73,7 +73,7 @@ create or replace function admin_fix_order(p_id uuid, p jsonb) returns jsonb lan
 declare o orders; s subscriptions; pl plans; old plans; v_price numeric; v_disc numeric := round(coalesce(nullif(p->>'discount','')::numeric, 0), 2); v_total numeric; v_sur numeric; v_end date;
   v_reason text := left(btrim(coalesce(p->>'reason','')), 200); v_note text := left(btrim(coalesce(p->>'discount_note','')), 200); v_closed int;
 begin
-  if not is_full_admin() then raise exception 'التصحيح المالي لمسؤول الفوترة والمالك ومدير النظام'; end if;
+  if not is_full_admin() then raise exception 'التصحيح المالي لإدارة الفوترة والمالك ومدير النظام'; end if;
   select * into o from orders where id = p_id for update;
   if o.id is null then raise exception 'الطلب غير موجود'; end if;
   if o.kind <> 'plan' or o.subscription_id is null then raise exception 'التصحيح لطلبات الباقات فقط'; end if;
@@ -113,7 +113,7 @@ end $$;
 create or replace function admin_save_order_meta(p_id uuid, p jsonb) returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare o orders; v_total numeric := round(coalesce((p->>'total')::numeric, 0), 2); v_note text := left(btrim(coalesce(p->>'discount_note','')), 200);
 begin
-  if not is_full_admin() then raise exception 'تعديل الرسوم لمسؤول الفوترة والمالك ومدير النظام'; end if;
+  if not is_full_admin() then raise exception 'تعديل الرسوم لإدارة الفوترة والمالك ومدير النظام'; end if;
   select * into o from orders where id = p_id for update;
   if o.id is null then raise exception 'الطلب غير موجود'; end if;
   if v_total <= 0 then raise exception 'اكتب إجمالي الرسوم'; end if;
@@ -126,7 +126,7 @@ end $$;
 create or replace function admin_resolve_plan_review(p_id uuid, p_decision text, p_note text) returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare r plan_reviews; v_n text := left(btrim(coalesce(p_note, '')), 300); s subscriptions;
 begin
-  if not is_full_admin() then raise exception 'إغلاق المراجعة لمسؤول الفوترة والمالك ومدير النظام'; end if;
+  if not is_full_admin() then raise exception 'إغلاق المراجعة لإدارة الفوترة والمالك ومدير النظام'; end if;
   if p_decision not in ('kept','changed') then raise exception 'قرار غير صالح'; end if;
   select * into r from plan_reviews where id = p_id for update;
   if r.id is null then raise exception 'الملاحظة غير موجودة'; end if;
@@ -151,7 +151,7 @@ end $$;
 create or replace function admin_set_discount(p_id uuid, p_amount numeric, p_reason text) returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare o orders; v_amt numeric := round(coalesce(p_amount, -1), 2); v_base numeric; v_total numeric; v_reason text := left(btrim(coalesce(p_reason,'')), 200);
 begin
-  if not is_full_admin() then raise exception 'الخصم لمسؤول الفوترة ومدير النظام'; end if;
+  if not is_full_admin() then raise exception 'الخصم لإدارة الفوترة ومدير النظام'; end if;
   select * into o from orders where id = p_id for update;
   if o.id is null then raise exception 'الطلب غير موجود'; end if;
   if o.cancelled_at is not null or o.approval = 'rejected' then raise exception 'الطلب ملغى أو مرفوض'; end if;
@@ -190,3 +190,13 @@ $$;
 revoke execute on function plan_price(uuid), orders_match_plan(), subscriptions_plan_guard(), billing_ops() from public, anon, authenticated;
 revoke execute on function admin_fix_order(uuid, jsonb), admin_change_plan(uuid, jsonb), admin_save_order_meta(uuid, jsonb), admin_resolve_plan_review(uuid, text, text), admin_import_legacy(jsonb) from public, anon;
 grant execute on function admin_fix_order(uuid, jsonb), admin_change_plan(uuid, jsonb), admin_save_order_meta(uuid, jsonb), admin_resolve_plan_review(uuid, text, text), admin_import_legacy(jsonb) to authenticated;
+
+-- تسمية الدور «إدارة الفوترة والمدفوعات» (تصلح للجنسين): تصحيح نص الرفض فقط في دوال سابقة، والصلاحيات تبقى كما هي
+do $do$
+declare r record;
+begin
+  for r in select p.oid from pg_proc p where p.pronamespace = 'public'::regnamespace
+      and p.proname in ('admin_save_expense','admin_void_expense','admin_cert_fee','admin_set_schedule') and p.prosrc like '%لمسؤول الفوترة%' loop
+    execute replace(pg_get_functiondef(r.oid), 'لمسؤول الفوترة', 'لإدارة الفوترة');
+  end loop;
+end $do$;

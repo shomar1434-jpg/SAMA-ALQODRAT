@@ -15,12 +15,12 @@ begin
   assert s1.plan_id = s0.plan_id and s1.end_date = s0.end_date and s1.start_date = s0.start_date, 'الملاحظة لا تغيّر الاشتراك ولا مدته';
 
   insert into auth.users(id, email) values (v_fin, 'fin-rev@test');
-  insert into admins(user_id, role, name) values (v_fin, 'finance', 'مسؤولة الفوترة');
+  insert into admins(user_id, role, name) values (v_fin, 'finance', 'إدارة الفوترة');
   perform set_config('app.uid', v_fin::text, true);
   r := plan_reviews_data();
-  assert exists (select 1 from jsonb_array_elements(r) e where (e->>'id')::uuid = v_r and e->>'status' = 'open'), 'مسؤول الفوترة يرى الملاحظات';
+  assert exists (select 1 from jsonb_array_elements(r) e where (e->>'id')::uuid = v_r and e->>'status' = 'open'), 'إدارة الفوترة يرى الملاحظات';
   begin perform admin_resolve_plan_review(v_r, 'kept', 'مؤكد'); ok := false; exception when others then ok := true; end;
-  assert ok, 'الإغلاق خارج سياق الفوترة مرفوض لمسؤول الفوترة';
+  assert ok, 'الإغلاق خارج سياق الفوترة مرفوض لإدارة الفوترة';
   begin perform billing_op('admin_resolve_plan_review', jsonb_build_object('p_id', v_r, 'p_decision', 'kept', 'p_note', '')); ok := false; exception when others then ok := true; end;
   assert ok, 'الإغلاق بلا ملاحظة مرفوض';
   begin perform billing_op('admin_resolve_plan_review', jsonb_build_object('p_id', v_r, 'p_decision', 'changed', 'p_note', 'غُيّرت')); ok := false; exception when others then ok := true; end;

@@ -1,4 +1,4 @@
-// الخطوة DE (قرار المالك 24 ديسمبر): 300 فأقل دفعة واحدة، والأكثر على الشهور، ومسؤولة الفوترة تعدّل المبالغ
+// الخطوة DE (قرار المالك 24 ديسمبر): 300 فأقل دفعة واحدة، والأكثر على الشهور، وإدارة الفوترة تعدّل المبالغ
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
 import { payAuto, payEven, payPlan, checkSchedule, firstDue, addMonth, dueAmountAt, payChunk } from '../src/pay_schedule.js';
@@ -20,7 +20,7 @@ const errs = []; p.on('pageerror', e => errs.push(e.message));
 await p.goto(U + 'admin/#admin'); await p.waitForSelector('#lf'); await p.fill('[name=p]', '1234'); await p.click('#lfGo'); await p.waitForTimeout(1200);
 const seed = await p.evaluate(() => { const S = window.__SAMA__.LocalStore, D = S.data, g = D.plans.find(x => x.tier === 'gold' && x.mode === 'in_person'), s = D.subscriptions.find(x => x.status === 'active' && !D.trainees.find(t => t.id === x.trainee_id)?.is_test);
   s.plan_id = g.id; D.orders = (D.orders || []).filter(o => o.subscription_id !== s.id); D.orders.push({ id:'ord-sc', number:'SAMA-2026-009902', trainee_id:s.trainee_id, kind:'plan', subscription_id:s.id, title:'باقة', total:1690, paid_amount:690, due_now:0, approval:'approved', payment:'confirmed', events:[], created_at:'2026-10-06T08:00:00Z' });
-  D.admins = D.admins || [{ id:'demo-admin', email:'a@d.l', active:true, self:true }]; const a = D.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'مسؤولة الفوترة'; S.save(); return { sid:s.id, end:s.end_date, start:s.start_date }; });
+  D.admins = D.admins || [{ id:'demo-admin', email:'a@d.l', active:true, self:true }]; const a = D.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'إدارة الفوترة'; S.save(); return { sid:s.id, end:s.end_date, start:s.start_date }; });
 await p.goto(U + 'admin/#admin-billing'); await p.reload(); await p.waitForTimeout(1500);
 const row = () => p.$eval('#bgT tr[data-bgid="ord-sc"]', r => r.textContent);
 await p.click('[data-bgop="ord-sc"]'); await p.waitForSelector('[data-sched]');

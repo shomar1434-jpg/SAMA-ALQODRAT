@@ -4,7 +4,7 @@
    مبلغ الباقة، الدفعة المقدمة، المدفوع، المتبقي، عدد الأقساط المتبقية، مبلغ القسط) ومعها الجوالان والخصم والقسط القادم.
    الاستحقاق يوم 27 من كل شهر ميلادي والتذكير يوم 26 بنص المالك (instMessage ↔ inst_message في …_finance_role.sql).
    parseBillingSheet: يقرأ ملف الإكسل بالعناوين نفسها ويحوّله إلى صفوف admin_import_legacy.
-   financeView: ما يراه مسؤول الفوترة (↔ finance_data()).
+   financeView: ما يراه إدارة الفوترة (↔ finance_data()).
    ===================================================================== */
 import { addDays, validSaudiId } from './utils.js';
 import { planTotal, TIERS, subEnd } from './qudurat.js';
@@ -142,7 +142,7 @@ export function discountApply(o, amount, reason, plan){
   return { discount:amt, total, reason:why };
 }
 
-/* ما يراه مسؤول الفوترة ↔ finance_data() */
+/* ما يراه إدارة الفوترة ↔ finance_data() */
 const T_KEYS = ['id', 'national_id', 'full_name', 'phone', 'guardian_phone', 'email', 'gender', 'is_test', 'created_at'];
 const EMPTY = ['attendance', 'certificates', 'partners', 'schedule_templates', 'schedule_exceptions', 'sub_attendance', 'checkin_attempts', 'custom_requests', 'audit_logs', 'teachers', 'guardian_links',
   'daily_reports', 'policies', 'policy_acceptances', 'profile_change_requests', 'questions', 'program_requests', 'absence_alerts', 'teacher_contacts', 'packages', 'devices', 'lectures'];

@@ -46,7 +46,7 @@ ok(expenseRows(D, { status:'void' }).length === 1 && expenseRows(D, {}).length =
 const G = gridRows(D, '2026-12-24'), gp = G.find(r => r.id === 'o2'), gc = G.find(r => r.id === 'o3');
 ok(gp && gp.kind === 'program' && gp.inst_left === 1 && gp.inst_amount === 300 && gp.next_due === '' && /دفعة 2/.test(gp.plan_name), 'البرنامج في جدول الفوترة دفعة كاملة بلا موعد 27');
 ok(gc && gc.kind === 'certificate' && gc.status === 'paid' && gc.plan_name === 'إفادة حضور', 'رسوم الشهادة في جدول الفوترة');
-ok(canSeePage('finance', 'admin-expenses') && canSeePage('finance', 'admin-freports') && canSeePage('full', 'admin-expenses') && !canSeePage('staff', 'admin-expenses') && !canSeePage('staff', 'admin-freports'), 'المصروفات والتقارير: مسؤول الفوترة ومدير النظام، لا المسؤول العادي');
+ok(canSeePage('finance', 'admin-expenses') && canSeePage('finance', 'admin-freports') && canSeePage('full', 'admin-expenses') && !canSeePage('staff', 'admin-expenses') && !canSeePage('staff', 'admin-freports'), 'المصروفات والتقارير: إدارة الفوترة ومدير النظام، لا المسؤول العادي');
 
 // ---------- المتصفح ----------
 const { server, origin: U } = serveDist();
@@ -55,9 +55,9 @@ const errs = []; p.on('pageerror', e => errs.push(e.message));
 const L = s => String(s).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[٬,]/g, '');
 const KEY = 'sama_qudrat_v4', get = () => p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY);
 await p.goto(U + 'admin/#admin'); await p.waitForSelector('#lf'); await p.fill('[name=p]', '1234'); await p.click('#lfGo'); await p.waitForTimeout(1200);
-await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins = S.data.admins || [{ id:'demo-admin', email:'admin@demo.local', name:'مدير النظام', role:'owner', active:true, pending:false, self:true }]; const a = S.data.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'مسؤولة الفوترة'; S.save(); });
+await p.evaluate(() => { const S = window.__SAMA__.LocalStore; S.data.admins = S.data.admins || [{ id:'demo-admin', email:'admin@demo.local', name:'مدير النظام', role:'owner', active:true, pending:false, self:true }]; const a = S.data.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'إدارة الفوترة'; S.save(); });
 await p.goto(U + 'admin/#admin-expenses'); await p.reload(); await p.waitForTimeout(1500);
-ok(await p.isVisible('#exNew') && /#admin-expenses$/.test(p.url()), 'مسؤول الفوترة يفتح المصروفات');
+ok(await p.isVisible('#exNew') && /#admin-expenses$/.test(p.url()), 'إدارة الفوترة يفتح المصروفات');
 
 // مصروف بلا سبب مرفوض، ثم «أخرى» بنوع مكتوب
 await p.click('#exNew'); await p.waitForSelector('#exF');

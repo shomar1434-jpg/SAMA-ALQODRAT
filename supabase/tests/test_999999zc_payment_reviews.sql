@@ -15,7 +15,7 @@ begin
   assert to_jsonb(s0) = to_jsonb(s1) and (select paid_amount = 690 from orders where id = v_o), 'الملاحظة لا تغيّر المبلغ ولا الاشتراك';
   assert (select remaining_at = 1000 from plan_reviews where id = v_r), 'المتبقي وقت الملاحظة محفوظ';
   insert into auth.users(id, email) values (v_fin, 'fin-prev@test');
-  insert into admins(user_id, role, name) values (v_fin, 'finance', 'مسؤولة الفوترة');
+  insert into admins(user_id, role, name) values (v_fin, 'finance', 'إدارة الفوترة');
   perform set_config('app.uid', v_fin::text, true);
   begin perform billing_op('admin_resolve_plan_review', jsonb_build_object('p_id', v_r, 'p_decision', 'changed', 'p_note', 'صُحّحت')); ok := false; exception when others then ok := sqlerrm like '%لم تتغير المدفوعات%'; end;
   assert ok, '«صُحّحت» مرفوض ما دام المتبقي لم يتغير';

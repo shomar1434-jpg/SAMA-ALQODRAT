@@ -2,9 +2,9 @@
    أدوار المسؤولين وسجل الحركات (الخطوة Z) — مطابق لـ supabase/migrations/…_admin_roles_audit.sql
    owner: المالك الأساسي (واحد) · full: مدير نظام كامل يمنحه المالك صراحة · staff: مسؤول عادي (التشغيل اليومي)
    ===================================================================== */
-export const ADMIN_ROLES = { owner:'المالك الأساسي', full:'مدير نظام كامل', staff:'مسؤول عادي', finance:'مسؤول الفوترة' };
+export const ADMIN_ROLES = { owner:'المالك الأساسي', full:'مدير نظام كامل', staff:'مسؤول عادي', finance:'إدارة الفوترة والمدفوعات' };
 export const ROLE_HINT = {
-  finance:'قسم الفوترة والمدفوعات فقط: جدول الفوترة والطلبات والفواتير. يؤكد السداد ويستلم المبالغ ويصدر الفواتير، ويضيف الخصم بالريال، ويلغي ويسترد، وكل ذلك بسبب مكتوب ويُسجَّل باسمه. لا يرى الحضور ولا المتدربين ولا أي قسم آخر.',
+  finance:'قسم الفوترة والمدفوعات فقط: جدول الفوترة والطلبات والفواتير والمصروفات والتقارير المالية. الصلاحيات: تأكيد السداد واستلام المبالغ وإصدار الفواتير، والخصم بالريال، وتصحيح الباقة، والإلغاء والاسترداد بسبب مكتوب، وكل عملية مسجّلة باسم صاحب الحساب. دون الحضور والمتدربين وبقية الأقسام.',
   full:'يدير المسؤولين العاديين، ويعدّل الإعدادات، ويؤكد السداد ويلغيه. لا يمس المالك ولا يرى أرشيف الحركات.',
   staff:'التشغيل اليومي: الحضور، المتدربون، الدفعات، الطلبات، البنوك والواجبات. لا يدير المسؤولين ولا يعدّل الإعدادات ولا يؤكد السداد أو يلغيه.'
 };
@@ -12,7 +12,7 @@ export const isFull = role => role === 'owner' || role === 'full';
 export const isOwner = role => role === 'owner';
 /* صفحات لا يراها إلا من له الدور المطلوب */
 export const PAGE_ROLE = { 'admin-settings':'full', 'admin-admins':'full', 'admin-archive':'full', 'admin-audit':'owner', 'admin-futurex':'full', 'admin-expenses':'full', 'admin-freports':'full' };
-/* مسؤول الفوترة (الخطوة DB): قسم الفوترة والمدفوعات وحده؛ والخادم يرفض غيره بصرف النظر عن الواجهة */
+/* إدارة الفوترة (الخطوة DB): قسم الفوترة والمدفوعات وحده؛ والخادم يرفض غيره بصرف النظر عن الواجهة */
 export const FINANCE_PAGES = ['admin-billing', 'admin-invoices', 'admin-orders', 'admin-expenses', 'admin-freports'];
 export const canSeePage = (role, page) => { if(role === 'finance') return FINANCE_PAGES.includes(page); const need = PAGE_ROLE[page]; return !need || (need === 'owner' ? isOwner(role) : isFull(role)); };
 

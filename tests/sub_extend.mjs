@@ -42,7 +42,7 @@ await openEdit(); await p.click('#smS'); await p.waitForTimeout(800);
 D = await get(); s = D.subscriptions.find(x => x.id === subId);
 const plan = D.plans.find(x => x.id === s.plan_id);
 ok(s.extra_sessions === 2 && s.end_date > '2026-10-06', 'حفظ «تعديل الاشتراك» يبقي الجلسات المضافة');
-// الترقية لمدير النظام والمالك ومسؤول الفوترة (الخطوة DH)
+// الترقية لمدير النظام والمالك وإدارة الفوترة (الخطوة DH)
 await p.evaluate(k => { const D = JSON.parse(localStorage.getItem(k)); D.admins.find(a => a.id === 'demo-admin').role = 'full'; localStorage.setItem(k, JSON.stringify(D)); }, KEY); await p.reload(); await p.waitForTimeout(1000); if (await p.$('#abaLater')) await p.click('#abaLater'); await p.selectOption('#qst', 'all').catch(() => {}); await p.waitForTimeout(300);
 await openEdit();
 const target = await p.$$eval('#sm-up option', os => os.filter(o => o.value).sort((a, b) => +b.dataset.t - +a.dataset.t)[0]?.value);

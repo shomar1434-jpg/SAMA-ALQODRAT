@@ -69,7 +69,7 @@ export async function viewAdmin(r){
   $('#logout').onclick=async e=>{ e.preventDefault(); await Store.logout(); location.hash='#register'; };
   if($('#chPass')) $('#chPass').onclick=e=>{ e.preventDefault(); changePasswordModal(); };
   if($('#logoutAll')) $('#logoutAll').onclick=e=>{ e.preventDefault(); logoutAllBox(()=>{ location.hash='#register'; }); };
-  if(me?.role==='finance' && !canSeePage(me.role, r)){ location.hash='#admin-billing'; return; }   // مسؤول الفوترة يبدأ من جدول الفوترة (الخطوة DB)
+  if(me?.role==='finance' && !canSeePage(me.role, r)){ location.hash='#admin-billing'; return; }   // إدارة الفوترة تبدأ من جدول الفوترة (الخطوة DB)
   if(!canSeePage(me?.role, r)){ $('#main').innerHTML=emptyBox('هذه الصفحة لمدير النظام', 'دورك الحالي: '+(ADMIN_ROLES[me?.role]||'')+'. اطلب من مدير النظام إن احتجت إليها.'); return; }
   try{ AD = await Store.adminData(); }catch(e){ $('#main').innerHTML=emptyBox('تعذّر تحميل البيانات', esc(e.message)); return; }
   if(!flt.to){ flt.to=riyadhNow().date; flt.from=addDays(flt.to,-29); }
