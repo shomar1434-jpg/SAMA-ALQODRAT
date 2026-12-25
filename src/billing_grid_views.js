@@ -175,7 +175,7 @@ function bindSched(r, run){
 function billingCard(orderId){
   const d = today(), r = gridRows(AD, d).find(x => x.id === orderId); if(!r) return;
   const o = r.o, msg = to => instMessage(to, r.plan_name, r.inst_amount || r.remaining);
-  const wa = r.kind !== 'plan' ? '' : [['trainee', r.phone, 'للمتدرب'], ['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
+  const wa = r.kind !== 'plan' ? '' : [['guardian', r.guardian_phone, 'لولي الأمر']].map(([to, ph, l]) => { const u = r.remaining > 0 && waTo(ph, msg(to)); return u ? `<a class="btn sm" target="_blank" rel="noopener" href="${u}">${ic('send')} ${l}</a>` : ''; }).join('');
   const ops = opsHtml(o).replace(/(<h4 class="ord-sec">)\d\. /g, '$1');   // عناوين البطاقة بلا ترقيم
   modal(`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">${esc(r.name)}</h3><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></div>
     <p class="hint" style="margin:4px 0 10px">${r.kind !== 'plan' ? `${KIND_TXT[r.kind]}: ` : ''}${esc(r.plan_name)} · ${esc(SECTIONS[r.section] || '')} · طلب <span dir="ltr">${esc(o.number)}</span> · <span dir="ltr">${esc(r.nid)}</span></p>
@@ -275,10 +275,10 @@ function dueModal(due){
   const rows = dueRows(AD, due).sort((a, b) => nameCmp(a.t.full_name, b.t.full_name)), sent = sentSet(due);
   const portal = o => (AD.notifications || []).some(n => n.kind === 'installment' && String(n.dedupe_key || '').includes(o.id) && String(n.dedupe_key).endsWith(due));
   const auto = (o, ph) => (AD.wa_outbox || []).find(w => w.order_id === o.id && w.phone === ph && w.due_date === due);
-  const items = rows.flatMap(r => [['trainee', r.t.phone, 'المتدرب'], ['guardian', r.t.guardian_phone, 'ولي الأمر']].filter(([to, ph]) => /^05\d{8}$/.test(ph || '') && (to === 'trainee' || ph !== r.t.phone))
+  const items = rows.flatMap(r => [['guardian', r.t.guardian_phone, 'ولي الأمر']].filter(([, ph]) => /^05\d{8}$/.test(ph || ''))
     .map(([to, ph, l]) => ({ r, to, ph, l, k:`${r.o.id}:${to}`, url:waTo(ph, instMessage(to, r.planName, r.amount)) })));
   modal(`<h3>${ic('bell')} مستحقات ${fmtShort(due)}</h3>
-    <p class="hint" style="margin:-4px 0 10px">التذكير يوم ${fmtShort(remindDate(due))}: يصل إشعار تلقائي في بوابة المتدرب وولي الأمر، وتُرسل رسالة واتساب من رقم المركز (آليًا بعد ربط واتساب الأعمال، أو من هنا بضغطة). ${fmtNum(rows.length)} متدربًا عليهم قسط.</p>
+    <p class="hint" style="margin:-4px 0 10px">التذكير يوم ${fmtShort(remindDate(due))}: الرسالة لولي الأمر وحده. أرسلها من هنا بواتساب المركز بضغطة لكل ولي أمر، ويصل إشعار تلقائي لمن له حساب ولي أمر مرتبط. ${fmtNum(rows.length)} متدربًا عليهم قسط.${rows.length > items.length ? ` <b data-nogph>بلا جوال ولي أمر: ${rows.filter(r => !items.some(x => x.r === r)).map(r => esc(r.t.full_name)).join('، ')}.</b>` : ''}</p>
     ${items.length ? `<div class="ord-acts" style="margin-bottom:8px"><button class="btn pri sm" id="duNext">${ic('send')} إرسال للتالي</button><span class="hint" id="duLeft"></span></div>
       <div class="tblwrap" style="max-height:380px;overflow:auto"><table class="tb"><thead><tr><th>المتدرب</th><th>الباقة</th><th>مبلغ القسط</th><th>المستلم</th><th>الحالة</th><th></th></tr></thead><tbody>${items.map(x => { const a = auto(x.r.o, x.ph);
         return `<tr data-du="${x.k}"><td>${esc(x.r.t.full_name)}</td><td>${esc(x.r.planName)}</td><td class="num">${fmtNum(x.r.amount)}</td><td>${x.l}<div class="hint num" dir="ltr">${esc(x.ph)}</div></td>

@@ -65,11 +65,15 @@ begin
   update orders set pay_schedule = null where id = v_o;   -- استُلمت الدفعة الأولى اليوم فيبدأ توزيعها الشهر التالي؛ هنا يُختبر الافتراضي
   assert run_installment_reminders('2026-12-25 10:00') = 0, 'لا تذكير قبل يوم 26';
   assert run_installment_reminders('2026-12-26 08:00') = 0, 'لا تذكير قبل التاسعة';
+  delete from guardian_links where trainee_id = v_t;
+  update trainees set guardian_phone = phone where id = v_t;   -- جوال مشترك: تصل ولي الأمر رسالة واحدة
+  insert into guardian_links(trainee_id, guardian_phone, status) values (v_t, '0557779911', 'verified');
   n := run_installment_reminders('2026-12-26 10:00');
-  assert exists (select 1 from notifications where trainee_id = v_t and kind = 'installment' and "to" = 'student'
-    and text like 'عزيزي المتدرب%' and text like '%(' || inst_tier_name((select tier from plans where id = v_pl), '') || ')%'
-    and text like '%بمبلغ القسط (' || trim(to_char(least(v_inst, 450), 'FM999999990.##'), '.') || ' ريال)%' and text like '%قسم التحصيل - مركز سما القدرات للتدريب'), 'إشعار القسط بنص المالك ومبلغه';
-  assert (select count(*) from wa_outbox where order_id = v_o and due_date = '2026-12-27') = 2, 'طابور واتساب لجوال المتدرب وجوال ولي الأمر';
+  assert not exists (select 1 from notifications where kind = 'installment' and "to" = 'student'), 'لا تذكير للمتدرب (الخطوة DJ)';
+  assert exists (select 1 from notifications where trainee_id = v_t and kind = 'installment' and "to" = 'guardian'
+    and text like 'عزيزي ولي الأمر%' and text like '%(' || inst_tier_name((select tier from plans where id = v_pl), '') || ')%'
+    and text like '%بمبلغ القسط (' || trim(to_char(least(v_inst, 450), 'FM999999990.##'), '.') || ' ريال)%' and text like '%قسم التحصيل - مركز سما القدرات للتدريب'), 'إشعار القسط لولي الأمر بنص المالك ومبلغه';
+  assert (select count(*) from wa_outbox where order_id = v_o and due_date = '2026-12-27') = 1 and not exists (select 1 from wa_outbox where "to" <> 'guardian'), 'طابور واتساب لولي الأمر وحده';
   assert run_installment_reminders('2026-12-26 11:00') = 0, 'لا تكرار في اليوم نفسه';
   r := wa_outbox_pending(10);
   -- المسدد بالكامل لا يُذكَّر

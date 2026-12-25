@@ -64,15 +64,12 @@ export function dueRows(D, due){
   return out;
 }
 
-/* إشعارات البوابة يوم 26 بعد التاسعة صباحًا ↔ run_installment_reminders */
+/* لولي الأمر وحده (قرار المالك 25 ديسمبر، الخطوة DJ): إشعارات البوابة يوم 26 بعد التاسعة صباحًا ↔ run_installment_reminders */
 export function installmentNotes(D, n){
   const due = addDays(n.date, 1); if(+due.slice(8) !== DUE_DAY || +String(n.hm || '00').slice(0, 2) < 9) return [];
   const verified = id => (D.guardian_links || []).some(l => l.status === 'verified' && l.trainee_id === id), out = [];
   for(const r of dueRows(D, due)){
-    for(const to of ['student', 'guardian']){
-      if(to === 'guardian' && !verified(r.t.id)) continue;
-      out.push({ date:n.date, sender:'system', to, trainee_id:r.t.id, kind:'installment', text:instMessage(to, r.planName, r.amount), dedupe_key:`inst:${to}:${r.o.id}:${due}` });
-    }
+    if(verified(r.t.id)) out.push({ date:n.date, sender:'system', to:'guardian', trainee_id:r.t.id, kind:'installment', text:instMessage('guardian', r.planName, r.amount), dedupe_key:`inst:guardian:${r.o.id}:${due}` });
   }
   return out;
 }

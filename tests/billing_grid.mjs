@@ -39,7 +39,8 @@ const Dr = { plans:plansU, trainees:[{ id:'t1', full_name:'متدرب', phone:'0
   orders:[{ id:'o1', kind:'plan', approval:'approved', trainee_id:'t1', subscription_id:'s1', total:1690, paid_amount:690 }] };
 ok(installmentNotes(Dr, { date:'2026-12-25', hm:'10:00' }).length === 0 && installmentNotes(Dr, { date:'2026-12-26', hm:'08:59' }).length === 0, 'لا تذكير قبل يوم 26 الساعة التاسعة');
 const nts = installmentNotes(Dr, { date:'2026-12-26', hm:'10:00' });
-ok(nts.length === 2 && nts.some(n => n.to === 'student' && n.text.startsWith('عزيزي المتدرب')) && nts.some(n => n.to === 'guardian' && /250 ريال/.test(n.text)) && nts[0].dedupe_key === 'inst:student:o1:2026-12-27', 'تذكير المتدرب وولي أمره يوم 26 بمبلغ القسط');
+ok(nts.length === 1 && nts[0].to === 'guardian' && nts[0].text.startsWith('عزيزي ولي الأمر') && /250 ريال/.test(nts[0].text) && nts[0].dedupe_key === 'inst:guardian:o1:2026-12-27', 'تذكير القسط لولي الأمر وحده يوم 26 بمبلغ القسط');
+ok(installmentNotes({ ...Dr, guardian_links:[] }, { date:'2026-12-26', hm:'10:00' }).length === 0, 'لا إشعار للمتدرب بلا ولي أمر مرتبط');
 const gr = gridRows(Dr, '2026-12-24')[0];
 ok(gr.amount === 1690 && gr.paid === 690 && gr.remaining === 1000 && gr.inst_left === 4 && gr.inst_amount === 250 && gr.next_due === '2026-12-27', 'صف الجدول: المبلغ والمدفوع والمتبقي والأقساط والقسط القادم');
 // ملف Excel: كتابة وقراءة
@@ -117,6 +118,7 @@ ok(await p.isVisible(`#bgT tr[data-bgid="${oI.id}"]`), 'الصف المستور�
 await p.click('#bgDue'); await p.waitForTimeout(400);
 const hrefs = await p.$$eval('[data-dus]', as => as.map(a => decodeURIComponent(a.getAttribute('href'))));
 ok(hrefs.some(h => /wa\.me\/966/.test(h) && h.includes('نذكرك بقرب موعد الدفعة المستحقة عليكم للمركز') && h.includes('قسم التحصيل - مركز سما القدرات للتدريب')), 'قائمة المستحقات برسالة واتساب بنص المالك');
+ok(hrefs.length > 0 && hrefs.every(h => h.includes('عزيزي ولي الأمر')), 'مستحقات 27 لأولياء الأمور فقط');
 await p.click('#duX');
 
 // صفحات خارج الفوترة مرفوضة
