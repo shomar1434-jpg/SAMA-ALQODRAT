@@ -11,7 +11,7 @@ import { showWelcome, shouldWelcome, welcomeState } from './welcome.js';
 import { CENTER } from './catalog.js';
 import { waLink, WA_LOGO } from './landing.js';
 import { $, $$, esc, fmtNum, fmtDate, fmtShort, riyadhNow, t12, DAYS } from './utils.js';
-import { ic, emptyBox, ringSvg, toast, statusPill, applyTheme, getTheme, setTheme } from './views2_head.js';
+import { ic, emptyBox, ringSvg, toast, statusPill, applyTheme, getTheme, setTheme, watchReplayed } from './views2_head.js';
 import { Store, initStore, cohortItemsOf, LEVEL_TXT, enrollmentStats, isSessionDay, cohortState } from './data2.js';
 import { setPage, publicBase } from './config.js';
 import { LOGO } from './assets/logo.js';
@@ -54,7 +54,7 @@ export function bootPortal(role){
   render();
   startLiveRefresh(Store, render, { minGap: 4000, jitter: 1500 });   // الخطوة CF: تحديث شبه فوري؛ مسودات الاختبار لا ترفع الإصدار فلا عاصفة تحميل
   mountAssistant(Store);
-  initPwa(); initBankMedia();
+  initPwa(); initBankMedia(); watchReplayed();
   mountGuide(role);
 }
 

@@ -10,10 +10,10 @@ const r = await p.evaluate(async () => {
   const S = window.__SAMA__.LocalStore, out = {};
   const tryIt = async fn => { try { await fn(); return 'ok'; } catch(e){ return e.message; } };
   out.off1 = await tryIt(() => S.requestCustomPlan({ phone:'0551230001', name:'أ' }));
-  out.off2 = await tryIt(() => S.requestCustomPlan({ phone:'0551230001', name:'أ' }));
+  out.off2 = await tryIt(() => S.requestCustomPlan({ phone:'0551230001', name:'أ٢' }));
   localStorage.setItem('sama_reg_limit', '1');
   out.first = await tryIt(() => S.requestCustomPlan({ phone:'0551230002', name:'ب' }));
-  out.second = await tryIt(() => S.requestCustomPlan({ phone:'0551230002', name:'ب' }));
+  out.second = await tryIt(() => S.requestCustomPlan({ phone:'0551230002', name:'ب٢' }));
   out.samePhone = await tryIt(() => S.requestCustomPlan({ phone:'0551230002', name:'ب', _device:'otherdevice000000001' }));
   out.sameDevice = await tryIt(() => S.requestCustomPlan({ phone:'0551230003', name:'ج' }));
   out.otherBoth = await tryIt(() => S.requestCustomPlan({ phone:'0551230004', name:'د', _device:'otherdevice000000002' }));
