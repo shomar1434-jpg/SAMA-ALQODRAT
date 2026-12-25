@@ -10,9 +10,8 @@ const { ok, failed } = reporter();
 
 // ---------- منطق خالص ----------
 ok(nextDue('2026-12-24') === '2026-12-27' && nextDue('2026-12-27') === '2026-12-27' && nextDue('2026-12-28') === '2027-01-27' && nextDue('2026-12-31') === '2027-01-27', 'الاستحقاق يوم 27 من كل شهر ميلادي');
-const msg = instMessage('guardian', 'الذهبية', 250);
-ok(msg === 'عزيزي ولي الأمر\nنذكرك بقرب موعد الدفعة المستحقة عليكم للمركز\nعن باقة القدرات (الذهبية)\nبمبلغ القسط (250 ريال) للدفعة المستحقة\nمع جزيل شكرنا و تقديرنا\nقسم التحصيل - مركز سما القدرات للتدريب', 'نص الرسالة كما كتبه المالك');
-ok(instMessage('trainee', 'الفضية', 100).startsWith('عزيزي المتدرب'), 'تحية المتدرب');
+const msg = instMessage({ name:'سارة  أحمد ', plan:'الذهبية', amount:250, due:'2026-12-27' });
+ok(msg === 'عزيزي ولي الأمر\nنذكركم بقرب موعد الدفعة المستحقة للمركز يوم الأحد 27 ديسمبر 2026\nعن المتدرب/ة: (سارة أحمد)\nباقة القدرات (الذهبية)\nمبلغ الدفعة: (250 ريال)\nوإن سبق لكم السداد أو كان لديكم استفسار، نأمل التواصل مع المركز\nمع جزيل شكرنا وتقديرنا\nقسم التحصيل - مركز سما القدرات للتدريب', 'نص التذكير المعتمد حرفيًا');
 const O = { total:1190, discount:0, paid_amount:690 };
 let thrown = ''; try { discountApply(O, 100, ''); } catch(e){ thrown = e.message; }
 ok(/سبب الخصم/.test(thrown), 'الخصم بلا سبب مرفوض');
@@ -39,7 +38,9 @@ const Dr = { plans:plansU, trainees:[{ id:'t1', full_name:'متدرب', phone:'0
   orders:[{ id:'o1', kind:'plan', approval:'approved', trainee_id:'t1', subscription_id:'s1', total:1690, paid_amount:690 }] };
 ok(installmentNotes(Dr, { date:'2026-12-25', hm:'10:00' }).length === 0 && installmentNotes(Dr, { date:'2026-12-26', hm:'08:59' }).length === 0, 'لا تذكير قبل يوم 26 الساعة التاسعة');
 const nts = installmentNotes(Dr, { date:'2026-12-26', hm:'10:00' });
-ok(nts.length === 2 && nts.some(n => n.to === 'student' && n.text.startsWith('عزيزي المتدرب')) && nts.some(n => n.to === 'guardian' && /250 ريال/.test(n.text)) && nts[0].dedupe_key === 'inst:student:o1:2026-12-27', 'تذكير المتدرب وولي أمره يوم 26 بمبلغ القسط');
+ok(nts.length === 1 && nts[0].to === 'guardian' && nts[0].text.startsWith('عزيزي ولي الأمر') && /250 ريال/.test(nts[0].text) && nts[0].dedupe_key === 'inst:guardian:o1:2026-12-27', 'تذكير القسط لولي الأمر وحده يوم 26 بمبلغ القسط');
+ok(installmentNotes({ ...Dr, plan_reviews:[{ subscription_id:'s1', status:'open', hold_reminder:true }] }, { date:'2026-12-26', hm:'10:00' }).length === 0 && installmentNotes({ ...Dr, plan_reviews:[{ subscription_id:'s1', status:'kept', hold_reminder:true }] }, { date:'2026-12-26', hm:'10:00' }).length === 1, 'الملاحظة المفتوحة توقف التذكير، وإغلاقها يعيده');
+ok(installmentNotes({ ...Dr, guardian_links:[] }, { date:'2026-12-26', hm:'10:00' }).length === 0, 'لا إشعار للمتدرب بلا ولي أمر مرتبط');
 const gr = gridRows(Dr, '2026-12-24')[0];
 ok(gr.amount === 1690 && gr.paid === 690 && gr.remaining === 1000 && gr.inst_left === 4 && gr.inst_amount === 250 && gr.next_due === '2026-12-27', 'صف الجدول: المبلغ والمدفوع والمتبقي والأقساط والقسط القادم');
 // ملف Excel: كتابة وقراءة
@@ -116,7 +117,12 @@ ok(await p.isVisible(`#bgT tr[data-bgid="${oI.id}"]`), 'الصف المستور�
 // مستحقات يوم 27: رسالة واتساب بنص المالك
 await p.click('#bgDue'); await p.waitForTimeout(400);
 const hrefs = await p.$$eval('[data-dus]', as => as.map(a => decodeURIComponent(a.getAttribute('href'))));
-ok(hrefs.some(h => /wa\.me\/966/.test(h) && h.includes('نذكرك بقرب موعد الدفعة المستحقة عليكم للمركز') && h.includes('قسم التحصيل - مركز سما القدرات للتدريب')), 'قائمة المستحقات برسالة واتساب بنص المالك');
+ok(hrefs.some(h => /wa\.me\/966/.test(h) && h.includes('نذكركم بقرب موعد الدفعة المستحقة للمركز يوم') && h.includes('قسم التحصيل - مركز سما القدرات للتدريب')), 'قائمة المستحقات برسالة واتساب بنص المالك');
+ok(hrefs.length > 0 && hrefs.every(h => h.includes('عزيزي ولي الأمر')), 'مستحقات 27 لأولياء الأمور فقط');
+await p.click('#duX');
+{ const n0 = hrefs.length, oid = await p.evaluate(() => { const S = window.__SAMA__.LocalStore, D = S.data, k = document.querySelector('#bgDue') && D.orders.find(o => o.kind === 'plan' && o.approval === 'approved' && !o.cancelled_at && o.total - o.paid_amount > 0 && D.subscriptions.some(s => s.id === o.subscription_id && s.status !== 'cancelled') && !(D.plan_reviews || []).some(r => r.subscription_id === o.subscription_id)); (D.plan_reviews ||= []).push({ id:'hold1', subscription_id:k.subscription_id, kind:'payment', file_value:'المتبقي 40', source:'اختبار', note:'ملاحظة إيقاف', status:'open', hold_reminder:true, remaining_at:1, created_at:'2026-12-25T10:00:00Z' }); S.save(); return k.id; });
+  await p.reload(); await p.waitForTimeout(1200); await p.click('#bgDue'); await p.waitForTimeout(400);
+  ok(await p.isVisible('[data-duheld]') && /ملاحظة إيقاف/.test(await p.textContent('[data-duheld]')) && await p.$$eval('[data-dus]', a => a.length) === n0 - 1 && !(await p.$(`[data-du^="${oid}"]`)), 'الموقوف في قائمة منفصلة بلا زر إرسال'); }
 await p.click('#duX');
 
 // صفحات خارج الفوترة مرفوضة
