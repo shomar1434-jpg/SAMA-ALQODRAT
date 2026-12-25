@@ -17,6 +17,7 @@ const seed = await p.evaluate(() => { const S = window.__SAMA__.LocalStore, D = 
   D.orders = D.orders || []; const s = D.subscriptions.find(x => x.status === 'active' && !D.trainees.find(t => t.id === x.trainee_id)?.is_test);
   let o = D.orders.find(x => x.subscription_id === s.id);
   if(!o){ o = { id:'ord-rv', number:'SAMA-2026-009901', trainee_id:s.trainee_id, kind:'plan', subscription_id:s.id, title:'باقة', total:1190, paid_amount:690, due_now:0, approval:'approved', payment:'confirmed', events:[], created_at:'2026-10-06T08:00:00Z' }; D.orders.push(o); }
+  { const q = D.plans.find(x => x.id === s.plan_id); o.total = q.reg_fee + q.installments * q.installment_amount; o.discount = 0; o.discount_note = ''; o.cancelled_at = null; o.approval = 'approved'; o.paid_amount = Math.min(o.paid_amount || 0, o.total); }   // البيانات عشوائية: أمر الشراء مطابق للباقة
   D.plan_reviews = [{ id:'rv1', subscription_id:s.id, kind:'plan', file_value:'الباقة الذهبية', source:'ملخص المبالغ المتبقية ديسمبر 2026', note:'الكشف يذكر باقة غير باقة النظام', status:'open', plan_at:s.plan_id, created_at:new Date().toISOString() }];
   D.admins = D.admins || [{ id:'demo-admin', email:'a@d.l', name:'مسؤولة الفوترة', role:'finance', active:true, self:true }]; const a = D.admins.find(x => x.id === 'demo-admin'); a.role = 'finance'; a.name = 'مسؤولة الفوترة';
   S.save(); return { oid:o.id, sid:s.id, plan:s.plan_id, end:s.end_date }; });
