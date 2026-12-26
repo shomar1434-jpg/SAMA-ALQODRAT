@@ -4,6 +4,7 @@
    المدفوع = المعتمد فقط (paid_amount بعد الاسترداد)، والمتبقي = أقصى(0، الإجمالي − المدفوع)، والأقساط من installmentsOf.
    الإبلاغات غير المؤكدة تظهر تنبيهًا ولا تدخل المدفوع. التسجيلات بلا طلب شراء تظهر موسومة ولا تدخل الإجماليات.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, esc, fmtNum, matchPerson, scopeSelect } from './utils.js';
 import { ic, emptyBox } from './views2_head.js';
 import { docShell, printDocs, exportCSV } from './print_core.js';
@@ -68,10 +69,10 @@ export function summaryHtml(D){
       <div class="field" style="margin:0"><label for="ps-b">إلى</label><input class="inp" type="date" id="ps-b" value="${f.to}"></div>
       <div class="field" style="margin:0;flex:1;min-width:200px"><label for="ps-q">المتدرب</label><input class="inp" id="ps-q" type="search" placeholder="الاسم أو الهوية أو الجوال أو رقم الطلب" value="${esc(f.q)}"></div>${scopeSelect('ps-sc', f.sc)}
       <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><button class="btn sm" id="psP" ${list.length ? '' : 'disabled'}>${ic('form')} طباعة الكشف</button><button class="btn sm" id="psC" ${list.length ? '' : 'disabled'}>${ic('copy')} تصدير CSV</button></div></div>
-    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb" id="psT"><thead><tr><th>المتدرب</th><th>الخدمة</th><th>الباقة أو البرنامج</th><th>المستحق</th><th>المدفوع المعتمد</th><th>المتبقي</th><th>الأقساط المدفوعة</th><th>حالة السداد</th></tr></thead><tbody>${list.map(r => `<tr>
+    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb" id="psT"><thead><tr><th>المتدرب</th><th>الخدمة</th><th>الباقة أو البرنامج</th><th>المستحق</th><th>المدفوع المعتمد</th><th>المتبقي</th><th>الأقساط المدفوعة</th><th>حالة السداد</th></tr></thead><tbody>${pageOf('pays', list, f).map(r => `<tr>
         <td>${esc(r.t?.full_name || '—')}<div class="hint num" dir="ltr">${esc(r.t?.phone || '')}</div></td><td>${SVC_TXT[r.type]}</td><td>${esc(r.item_name)}${r.cohort ? `<div class="hint">الدفعة ${fmtNum(r.cohort)}</div>` : ''}${r.order ? `<div class="hint num" dir="ltr">${esc(r.order.number)}</div>` : ''}</td>
         <td class="num">${fmtNum(r.total)}</td><td class="num"><b>${fmtNum(r.paid)}</b>${r.claimed ? `<div class="hint">مبلَّغ ${fmtNum(r.claimed)}</div>` : ''}</td><td class="num">${r.order ? fmtNum(r.remaining) : '—'}</td>
-        <td class="num" data-ins>${insCell(r)}</td><td><span class="pill dot ${PST_TONE[r.status]}">${PST_TXT[r.status]}</span></td></tr>`).join('')}</tbody></table></div></div>`
+        <td class="num" data-ins>${insCell(r)}</td><td><span class="pill dot ${PST_TONE[r.status]}">${PST_TXT[r.status]}</span></td></tr>`).join('')}</tbody></table></div>${moreHtml('pays')}</div>`
       : emptyBox(all.length ? 'لا نتائج بهذه التصفية' : 'لا توجد طلبات أو اشتراكات بعد')}`;
 }
 const fLabel = f => [f.type !== 'all' ? SVC_TXT[f.type] : 'كل الخدمات', f.st !== 'all' ? PST_TXT[f.st] : '', f.from || f.to ? `${f.from || '…'} → ${f.to || '…'}` : ''].filter(Boolean).join(' · ');
@@ -86,6 +87,7 @@ const csv = list => [['المتدرب', 'السجل المدني', 'الجوال
   ...list.map(r => [r.t?.full_name || '', r.t?.national_id || '', r.t?.phone || '', SVC_TXT[r.type], r.item_name, r.cohort ?? '', r.order?.number || '', r.date, r.total, r.paid, r.order ? r.remaining : '', r.ins ? r.ins.paidN : 'لا ينطبق', r.ins ? r.ins.n : '', r.claimed || '', PST_TXT[r.status]])];
 export function bindSummary(D, redraw){
   const f = sf(), set = (k, v) => { f[k] = v; if(k === 'type') f.item = ''; redraw(); };
+  bindMore('pays', redraw);
   $('#ps-t').onchange = e => set('type', e.target.value); $('#ps-i').onchange = e => set('item', e.target.value); $('#ps-s').onchange = e => set('st', e.target.value);
   $('#ps-a').onchange = e => set('from', e.target.value); $('#ps-b').onchange = e => set('to', e.target.value); $('#ps-sc').onchange = e => set('sc', e.target.value);
   let qT; $('#ps-q').oninput = e => { f.q = e.target.value; clearTimeout(qT); qT = setTimeout(() => { redraw(); const el = $('#ps-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 300); };

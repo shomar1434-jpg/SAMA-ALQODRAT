@@ -3,6 +3,7 @@
    الإدارة تضيف وتعدّل وتوقف، وتستورد دفعة باللصق من Excel أو من ملف CSV.
    من هذا البنك يرسل المدرب واجبات اختبار تُصحَّح آليًا، ويقيس المتدرب مستواه.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, esc, fmtNum, matchQ } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -61,12 +62,12 @@ function body(t, mine){
       <label class="sr-only" for="bf-u">الوحدة</label><select class="inp" id="bf-u"><option value="">كل الوحدات</option>${units.map(u => `<option ${fUnit === u ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>
       <label class="sr-only" for="bf-st">الحالة</label><select class="inp" id="bf-st"><option value="">كل الحالات</option>${Object.entries(ST_TXT).map(([k, v]) => `<option value="${k}" ${fSt === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <label class="sr-only" for="bf-q">بحث</label><input class="inp" id="bf-q" type="search" placeholder="بحث في نص السؤال" value="${esc(fQ)}"></div>
-    ${list.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المقرر</th><th>الوحدة</th><th>السؤال</th><th>الصحيح</th><th>الحالة</th><th></th></tr></thead><tbody>${list.map(q => `<tr>
+    ${list.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المقرر</th><th>الوحدة</th><th>السؤال</th><th>الصحيح</th><th>الحالة</th><th></th></tr></thead><tbody>${pageOf('bank', list, [t.id, fSub, fUnit, fSt, fQ]).map(q => `<tr>
         <td>${esc(q.subject)}</td><td>${esc(q.unit || 'عام')}<div class="hint">${esc(q.category || UNCAT)}</div></td><td style="max-width:420px">${esc(q.text)}${q.skill ? ` <span class="hint">· ${esc(q.skill)}</span>` : ''}</td><td>${esc(q.options?.[q.correct] ?? '')}</td>
         <td><span class="pill dot ${q.status === 'published' ? 'ok' : 'g'}">${ST_TXT[q.status] || q.status}</span></td>
-        <td style="white-space:nowrap"><button class="btn sm" data-qe="${q.id}" aria-label="تعديل">${ic('edit')}</button> <button class="btn sm" data-qp="${q.id}">${q.status === 'published' ? 'إيقاف' : 'نشر'}</button> <button class="btn sm danger soft" data-qd="${q.id}" aria-label="حذف">${ic('trash')}</button></td></tr>`).join('')}</tbody></table></div>`
+        <td style="white-space:nowrap"><button class="btn sm" data-qe="${q.id}" aria-label="تعديل">${ic('edit')}</button> <button class="btn sm" data-qp="${q.id}">${q.status === 'published' ? 'إيقاف' : 'نشر'}</button> <button class="btn sm danger soft" data-qd="${q.id}" aria-label="حذف">${ic('trash')}</button></td></tr>`).join('')}</tbody></table></div>${moreHtml('bank')}`
       : emptyBox(mine.length ? 'لا أسئلة بهذه التصفية' : 'البنك فارغ', mine.length ? '' : 'أضف الأسئلة واحدًا واحدًا، أو الصقها كلها من ملف Excel.')}</div>`;
-  const re = () => body(t, mine);
+  const re = () => body(t, mine); bindMore('bank', re);
   $('#bf-s').onchange = e => { fSub = e.target.value; re(); }; $('#bf-u').onchange = e => { fUnit = e.target.value; re(); };
   $('#bf-st').onchange = e => { fSt = e.target.value; re(); }; $('#bf-q').oninput = e => { fQ = e.target.value; clearTimeout(re.t); re.t = setTimeout(() => { re(); const i = $('#bf-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
   const done = async () => { await reloadAD(); pageBank(); };

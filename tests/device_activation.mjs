@@ -22,8 +22,9 @@ ok(/الحسابات/.test(await text('#acBody')) && /لم يُفعَّل/.test(
 { const opts = await p.$$eval('#ac-s option', o => o.map(x => x.textContent));
   ok(opts.join('|') === 'كل الأقسام|البنون|البنات' && await p.evaluate(() => document.querySelector('#ac-q').nextElementSibling?.nextElementSibling?.id === 'ac-s'), 'مرشّح القسم بعد خانة الاسم: كل الأقسام/البنون/البنات');
   ok((await p.$$('#acSec [data-secrow]')).length === 2, 'جدول الأعداد لكل قسم');
-  const allN = (await p.$$('#acList tbody tr')).length;
-  await p.selectOption('#ac-s', 'girls'); await p.waitForTimeout(300);
+  const full = async () => { let m; while((m = await p.$('[data-rows="access"] [data-more]'))) await m.click(); };   // القائمة على دفعات (الخطوة DM)
+  await full(); const allN = (await p.$$('#acList tbody tr')).length;
+  await p.selectOption('#ac-s', 'girls'); await p.waitForTimeout(300); await full();
   const g = await p.$$eval('#acList tbody tr', r => r.map(x => [...x.querySelectorAll('[data-sec]')].map(s => s.dataset.sec)));
   ok(g.length > 0 && g.length < allN && g.every(x => x.includes('girls')), 'تصفية البنات تعرض البنات فقط');
   await p.selectOption('#ac-s', 'boys'); await p.waitForTimeout(300);

@@ -11,11 +11,12 @@ const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('sama_qudrat
 const text = async s => ((await p.textContent(s).catch(() => '')) || '').trim();
 const go = async () => { await p.goto(U + 'admin/#admin-absence'); await p.reload(); await p.waitForTimeout(500);
   if (await p.$('[name=p]')) { await p.fill('[name=p]', '1234'); await p.click('#lf button'); await p.waitForTimeout(1200); } await p.waitForSelector('#abQ'); };
+const full = async () => { let m; while((m = await p.$('[data-rows="absence"] [data-more]'))) await m.click(); };   // القائمة على دفعات (الخطوة DM)
 const num = s => +String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
 
 await go();
 ok(await p.$('.side a[href="#admin-absence"]') !== null, '«تقرير الغياب» في القائمة');
-const rows = await p.$$('#abList tbody tr');
+await full(); const rows = await p.$$('#abList tbody tr');
 ok(rows.length > 0, `قائمة الغائبين (${rows.length})`);
 const days = await p.$$eval('#abList [data-abd]', l => l.map(x => x.textContent));
 const dn = days.map(num);
@@ -42,7 +43,7 @@ await go();
 const tid = await p.evaluate(() => localStorage.getItem('__abs_tid'));
 D = await data();
 const tname = D.trainees.find(t => t.id === tid).full_name;
-await p.selectOption('#abMin', '1');
+await p.selectOption('#abMin', '1'); await full();
 const btn = await p.$$eval('#abList [data-abo]', (l, n) => l.find(x => x.textContent.trim() === n)?.dataset.abo || null, tname);
 if (btn) {
   await p.click(`[data-abo="${btn}"]`); await p.waitForTimeout(300);
@@ -54,6 +55,7 @@ if (btn) {
   ok(/أُرسل للبوابة/.test(await text('[data-anst]')), 'حالة الإبلاغ: أُرسل للبوابة');
   await p.evaluate(id => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); D.notifications.forEach(x => { if (x.to === 'guardian' && x.trainee_id === id) x.read_at = new Date().toISOString(); }); localStorage.setItem('sama_qudrat_v4', JSON.stringify(D)); }, tid);
   await go();
+  await full();
   ok(await p.$$eval('#abList [data-abst="read"]', l => l.length) >= 1, 'حالة الإبلاغ: اطّلع ولي الأمر بوقته');
 } else ok(false, 'لم يظهر المتدرب الموثّق في القائمة');
 

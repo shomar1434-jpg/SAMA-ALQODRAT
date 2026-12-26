@@ -1,6 +1,7 @@
 /* =====================================================================
    الإدارة: «طلبات الشراء» (#admin-orders): مراجعة، تأكيد سداد، قبول مؤقت، وإعدادات الحساب البنكي.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { statementModal } from './statement_views.js';
 import { $, $$, esc, fmtNum, fmtShort, matchPerson, scopeSelect } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
@@ -27,13 +28,13 @@ export function pageOrders(){
     `<div class="grid g4" style="margin-bottom:14px">${[['بانتظار المراجعة', n(o => o.approval === 'pending_review'), 'warn'], ['تحويلات قيد المطابقة', n(o => o.payment === 'claimed'), 'info'], ['مستوفية (موافقة + سداد)', n(o => orderReady(o) && !o.provisional), 'ok'], ['قبول مؤقت', n(o => o.provisional), 'g']].map(([t, v, c]) => `<div class="card pad ostat"><span class="hint"><span class="pill dot ${c}" aria-hidden="true" style="padding:0 0 0 6px"></span>${t}</span><b class="num">${fmtNum(v)}</b></div>`).join('')}</div>
     <div class="filters"><label class="sr-only" for="of-st">الحالة</label><select class="inp" id="of-st">${[['open', 'تحتاج إجراء'], ['pending_review', 'بانتظار المراجعة'], ['claimed', 'تحويل قيد المطابقة'], ['needs_information', 'مطلوب استكمال'], ['approved', 'موافق عليها'], ['ready', 'مستوفية'], ['rejected', 'مرفوضة'], ['all', 'الكل']].map(([k, v]) => `<option value="${k}" ${oF.st === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <label class="sr-only" for="of-q">بحث</label><input class="inp" id="of-q" type="search" placeholder="رقم الطلب أو أي جزء من الاسم أو الجوال" value="${esc(oF.q)}" style="flex:1;min-width:200px">${scopeSelect('of-sc', oF.sc)}</div>
-    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb"><thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>المتدرب</th><th>البند</th><th>المطلوب الآن</th><th>المتبقي</th><th>المراجعة</th><th>السداد</th><th></th></tr></thead><tbody>${list.map(o => { const t = tr(o.trainee_id);
+    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb"><thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>المتدرب</th><th>البند</th><th>المطلوب الآن</th><th>المتبقي</th><th>المراجعة</th><th>السداد</th><th></th></tr></thead><tbody>${pageOf('orders', list, oF).map(o => { const t = tr(o.trainee_id);
         return `<tr><td class="num" dir="ltr"><b>${esc(o.number)}</b></td><td>${fmtShort(o.created_at.slice(0, 10))}</td><td>${esc(t?.full_name || '—')}<div class="hint num" dir="ltr">${esc(t?.phone || '')}</div></td><td style="max-width:240px">${esc(o.title)}</td>
           <td class="num">${o.due_now > 0 ? fmtNum(o.due_now) : '—'}${o.total > o.due_now ? `<div class="hint">من ${fmtNum(o.total)}</div>` : ''}</td>
           <td class="num">${fmtNum(orderRemaining(o))}${(x => x ? `<div class="hint" data-inst>أقساط ${fmtNum(x.paidN)} من ${fmtNum(x.n)}</div>` : '')(installmentsOf(o, planOfOrder(D, o)))}</td>
           <td><span class="pill dot ${AP_TONE[o.approval]}">${AP_TXT[o.approval]}</span>${o.provisional ? '<div class="hint">قبول مؤقت</div>' : ''}${o.cancelled_at ? '<div><span class="pill bad">ملغى</span></div>' : ''}</td>
           <td><span class="pill dot ${PAY_TONE[o.payment]}">${PAY_TXT[o.payment]}</span>${o.claim && o.payment !== 'confirmed' ? `<div class="hint num">${fmtNum(o.claim.amount)} · ${fmtShort(o.claim.date)}</div>` : ''}</td>
-          <td><button class="btn sm pri" data-oo="${o.id}">فتح</button></td></tr>`; }).join('')}</tbody></table></div></div>` : emptyBox(all.length ? 'لا طلبات بهذه التصفية' : 'لا توجد طلبات بعد', all.length ? '' : 'يُنشأ طلب برقم فريد مع كل تسجيل جديد في برنامج أو باقة.')}
+          <td><button class="btn sm pri" data-oo="${o.id}">فتح</button></td></tr>`; }).join('')}</tbody></table></div>${moreHtml('orders')}</div>` : emptyBox(all.length ? 'لا طلبات بهذه التصفية' : 'لا توجد طلبات بعد', all.length ? '' : 'يُنشأ طلب برقم فريد مع كل تسجيل جديد في برنامج أو باقة.')}
     <div class="grid g2" style="margin-top:18px;align-items:start">
       <form class="card pad rv" id="bankF" novalidate><h3 class="ctitle">${ic('wallet')}الحساب البنكي للتحويل</h3><p class="hint" style="margin:-4px 0 10px">لا تظهر بيانات الحساب للمسجّلين إلا بعد تفعيلها هنا. تحقق من البيانات مع البنك قبل التفعيل.</p>
         <div class="grid g2"><div class="field"><label for="bk-b">البنك</label><input class="inp" id="bk-b" name="bank" value="${esc(bank.bank || '')}"></div><div class="field"><label for="bk-n">اسم المستفيد</label><input class="inp" id="bk-n" name="beneficiary" value="${esc(bank.beneficiary || '')}"></div>
@@ -44,6 +45,7 @@ export function pageOrders(){
       <div class="card pad rv"><h3 class="ctitle">${ic('alert')}الحضور قبل اعتماد الطلب</h3>
         <label class="chk"><input type="checkbox" id="reqAp" ${D.settings?.require_order_approval ? 'checked' : ''}> منع تسجيل الحضور قبل «موافقة المسؤول + تأكيد السداد»</label>
         <p class="hint" style="margin:8px 0 0">معطَّل افتراضيًا: يحضر المتدرب من أول يوم كما هو الآن، وتتابع الإدارة السداد من هذه الصفحة. عند تفعيله يُرفض مسح الباركود لمن لم يُعتمد طلبه، إلا من مُنح «قبولًا مؤقتًا». التسجيلات السابقة لهذه الميزة لا تتأثر.</p></div></div>`;
+  bindMore('orders', pageOrders);
   $('#of-st').onchange = e => { oF.st = e.target.value; pageOrders(); };
   $('#of-sc').onchange = e => { oF.sc = e.target.value; pageOrders(); };
   $('#of-q').oninput = e => { oF.q = e.target.value; clearTimeout(pageOrders.t); pageOrders.t = setTimeout(() => { pageOrders(); const i = $('#of-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };

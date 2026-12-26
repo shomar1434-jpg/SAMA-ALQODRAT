@@ -1,6 +1,7 @@
 /* =====================================================================
    واجهات باقات القدرات والتحصيلي: الشريط العام، صفحة الباقة، ولوحة الإدارة.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { editTraineeModal } from './import_views.js';
 import { statementModal } from './statement_views.js';
 import { adminWeeklyModal } from './weekly_views.js';
@@ -107,13 +108,14 @@ function tabSubs(){
       <select class="inp" id="qsort" aria-label="ترتيب المشتركين" style="width:auto">${SUB_SORT.map(([k, v]) => `<option value="${k}" ${qf.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     ${hidden ? `<p class="alert t-info" style="margin:0 0 12px"><span class="aic">${ic('search')}</span><span>${fmtNum(hidden)} ${hidden === 1 ? 'نتيجة مطابقة مخفية' : 'نتائج مطابقة مخفية'} لأن حالتها ${hiddenSt.join(' أو ')} (التصفية الآن: «${qf.status === 'live' ? 'القائمة' : SUB_STATUS[qf.status] || 'الكل'}»). <button class="btn sm" id="qAllSt">عرض كل الحالات</button></span></p>` : ''}
     ${rows.length ? `<div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>الباقة</th><th>القسم</th><th>الحالة</th><th>البداية – النهاية</th><th>الحضور</th><th>المدة</th><th></th></tr></thead><tbody>
-      ${rows.map(({ s, t, st }) => `<tr data-subend="${esc(st.end || '')}"><td><b style="font-weight:500">${esc(t?.full_name || '—')}</b>${tagsHtml(D, s)}<div class="hint" dir="ltr" style="text-align:right">${esc(t?.national_id || '')}</div></td>
+      ${pageOf('subs', rows, qf).map(({ s, t, st }) => `<tr data-subend="${esc(st.end || '')}"><td><b style="font-weight:500">${esc(t?.full_name || '—')}</b>${tagsHtml(D, s)}<div class="hint" dir="ltr" style="text-align:right">${esc(t?.national_id || '')}</div></td>
         <td>${esc(planName(st.plan))}</td><td>${SECTIONS[s.section]}</td><td><span class="pill dot ${SUB_TONE[st.status]}">${SUB_STATUS[st.status]}</span>${s.start_manual ? '<div class="hint">بداية يدوية</div>' : ''}</td>
         <td class="num">${s.start_date ? `${fmtShort(s.start_date)} – ${fmtShort(st.end)}` : '—'}</td>
         <td>${st.rate == null ? '<span class="hint">—</span>' : `<b class="num">${fmtNum(st.rate)}٪</b><div class="hint">${fmtNum(st.attended)} من ${fmtNum(st.held)}</div>`}</td>
         <td style="min-width:110px">${s.start_date ? `<div class="tbar" role="img" aria-label="مضى ${fmtNum(st.timePct)}٪ من المدة"><i style="width:${st.timePct}%"></i></div><div class="hint">${fmtNum(st.daysLeft)} يومًا متبقية</div>` : '<span class="hint">لم تبدأ</span>'}</td>
         <td style="white-space:nowrap"><button class="btn sm" data-sv="${s.id}" title="سجل الحضور" aria-label="سجل حضور ${esc(t?.full_name || '')}">${ic('calendar')} السجل</button> <button class="btn sm" data-se="${s.id}" title="تعديل الاشتراك" aria-label="تعديل اشتراك ${esc(t?.full_name || '')}">${ic('edit')} تعديل</button></td></tr>`).join('')}
-      </tbody></table></div>` : emptyBox('لا توجد اشتراكات مطابقة', 'غيّر عوامل التصفية أو أضف مشتركًا.')}</div>`;
+      </tbody></table></div>${moreHtml('subs')}` : emptyBox('لا توجد اشتراكات مطابقة', 'غيّر عوامل التصفية أو أضف مشتركًا.')}</div>`;
+  bindMore('subs', tabSubs);
   $('#qsc').onchange = e => { qf.scope = e.target.value; tabSubs(); };
   if($('#qBS')) $('#qBS').onclick = () => bulkStartModal(rows);
   $('#qsort').onchange = e => { qf.sort = e.target.value; tabSubs(); };

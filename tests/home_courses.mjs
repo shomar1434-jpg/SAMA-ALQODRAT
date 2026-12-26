@@ -71,6 +71,7 @@ ok(/غير متاح/.test(blocked), 'التسجيل في البرنامج الم
 await admin('admin-invoices'); await p.waitForSelector('#psT');
 D = await data();
 const nOrders = D.orders.filter(o => o.approval !== 'rejected').length;
+{ let m; while((m = await p.$('[data-rows="pays"] [data-more]'))) await m.click(); }   // القائمة على دفعات (الخطوة DM)
 ok((await p.$$('#psT tbody tr')).length >= nOrders && /المدفوع المعتمد/.test(await text('#psCards')), 'الملخص يعرض كل الطلبات مع البطاقات');
 await p.selectOption('#ps-t', 'program'); await p.waitForTimeout(300);
 const types = await p.$$eval('#psT tbody tr td:nth-child(2)', l => [...new Set(l.map(x => x.textContent.trim()))]);

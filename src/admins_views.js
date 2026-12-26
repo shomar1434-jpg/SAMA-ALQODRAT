@@ -128,16 +128,22 @@ export async function pageAudit(){
       <div style="grid-column:1/-1"><button class="btn pri sm" id="auGo">${ic('search')} عرض</button></div></form></div>
     <div class="card pad rv" style="margin-top:16px" id="auList" aria-live="polite">${emptyBox('جارٍ التحميل', '')}</div>`;
   const read = () => ({ from:$('#au-from').value, to:$('#au-to').value, actor:$('#au-a').value, section:$('#au-s').value, op:$('#au-o').value, q:$('#au-q').value.trim() });
-  const load = async () => { AF = read(); const box = $('#auList'); box.setAttribute('aria-busy', 'true');
-    try { const r = await Store.adminAudit({ ...AF, limit:300 });
+  /* الخطوة DM: 50 حركة في كل طلب، والبقية بزر «عرض 50 أخرى» من الخادم */
+  let got = [];
+  const load = async more => { if(!more){ AF = read(); got = []; } const box = $('#auList'); box.setAttribute('aria-busy', 'true');
+    try { const r = await Store.adminAudit({ ...AF, limit:50, offset:got.length }), have = new Set(got.map(x => x.id)), from = got.length, y = window.scrollY;
+      got = got.concat(r.rows.filter(x => !have.has(x.id)));
       const sel = $('#au-a'), cur = AF.actor; sel.innerHTML = `<option value="">الكل</option><option value="system">النظام (مهام آلية وزوار)</option>${(r.actors || []).map(a => `<option value="${a.id}">${esc(a.name || '—')} · ${ADMIN_ROLES[a.role] || ''}</option>`).join('')}`; sel.value = cur;
-      box.innerHTML = r.rows.length ? `<p class="hint" style="margin:0 0 8px">${fmtNum(r.total)} حركة${r.total > r.rows.length ? `، يُعرض أحدث ${fmtNum(r.rows.length)}؛ ضيّق التصفية أو صدّر الكل` : ''}</p>
-        <div class="tblwrap"><table class="tb"><thead><tr><th>الوقت (الرياض)</th><th>المنفّذ</th><th>القسم</th><th>العملية</th><th>السجل</th><th>التغييرات</th></tr></thead><tbody>${r.rows.map(x => { const ch = auditChanges(x.detail);
+      box.innerHTML = got.length ? `<p class="hint" style="margin:0 0 8px">${fmtNum(r.total)} حركة</p>
+        <div class="tblwrap"><table class="tb"><thead><tr><th>الوقت (الرياض)</th><th>المنفّذ</th><th>القسم</th><th>العملية</th><th>السجل</th><th>التغييرات</th></tr></thead><tbody>${got.map(x => { const ch = auditChanges(x.detail);
           return `<tr><td class="num" title="${esc(fmtHijri(String(x.at).slice(0, 10)))}">${esc(fmtAt(x.at))}</td><td>${esc(x.actor_name || (x.actor ? '—' : 'النظام'))}${x.actor_role ? `<div class="hint">${ADMIN_ROLES[x.actor_role] || (x.actor_role === 'system' ? 'آلي' : 'مستخدم')}</div>` : ''}</td>
             <td>${esc(auditSection(x.action))}</td><td>${esc(auditOp(x.action))}</td><td dir="ltr" style="text-align:right;font-size:12px">${esc(String(x.entity || '').slice(0, 40))}</td>
-            <td style="font-size:12.5px;max-width:420px">${ch.length ? ch.slice(0, 4).map(c => `<div><b>${esc(c.field)}</b>: ${esc(changeTxt(c.before))} ← ${esc(changeTxt(c.after))}</div>`).join('') + (ch.length > 4 ? `<div class="hint">و${fmtNum(ch.length - 4)} حقول أخرى</div>` : '') : '—'}</td></tr>`; }).join('')}</tbody></table></div>`
+            <td style="font-size:12.5px;max-width:420px">${ch.length ? ch.slice(0, 4).map(c => `<div><b>${esc(c.field)}</b>: ${esc(changeTxt(c.before))} ← ${esc(changeTxt(c.after))}</div>`).join('') + (ch.length > 4 ? `<div class="hint">و${fmtNum(ch.length - 4)} حقول أخرى</div>` : '') : '—'}</td></tr>`; }).join('')}</tbody></table></div>
+        <div class="rows-more"><span class="hint" aria-live="polite">المعروض ${fmtNum(got.length)} من ${fmtNum(r.total)}</span>${r.rows.length && r.total > got.length ? '<button type="button" class="btn sm" id="auMore">عرض 50 أخرى</button>' : ''}</div>`
         : emptyBox('لا توجد حركات مسجّلة بهذه التصفية', '');
-    } catch(x){ box.innerHTML = emptyBox('تعذّر تحميل السجل', esc(x.message)); }
+      if(more){ window.scrollTo(0, y); const tr = box.querySelectorAll('tbody tr')[from]; if(tr){ tr.tabIndex = -1; tr.focus({ preventScroll:true }); } }
+      if($('#auMore')) $('#auMore').onclick = e => { setBusy(e.currentTarget, true, 'جارٍ التحميل'); load(true); };
+    } catch(x){ if(more){ toast(x.message); setBusy($('#auMore'), false); } else box.innerHTML = emptyBox('تعذّر تحميل السجل', esc(x.message)); }
     box.removeAttribute('aria-busy'); };
   $('#auF').onsubmit = e => { e.preventDefault(); load(); };
   $('#auCsv').onclick = async e => { const b = e.currentTarget; setBusy(b, true, 'جارٍ التصدير');

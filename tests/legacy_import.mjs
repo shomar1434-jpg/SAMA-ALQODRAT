@@ -41,6 +41,7 @@ ok(o1.approval === 'approved' && o1.payment === 'confirmed' && o1.total === 1690
 ok(D.plans.find(x => x.id === s2.plan_id).tier === 'silver' && o2.total === 1150 && /عرض اليوم الوطني/.test(o2.discount_note) && o2.opening.payments[0].method === 'cash' && t2.guardian_phone === '', 'تحويل الباقة والخصم وطريقة السداد النقدية تُفهم من الكشف');
 
 // مراجعة البيانات
+{ let m; while((m = await p.$('[data-rows="data"] [data-more]'))) await m.click(); }   // القائمة على دفعات (الخطوة DM)
 ok(/ما يحتاج مراجعة/.test(await text('#main')) && (await text('#dBody')).includes('بدر خالد'), 'بعد الاستيراد تُعرض قائمة ما يحتاج مراجعة');
 await p.fill('#dq', 'بدر خالد'); await p.waitForTimeout(600);
 const row = await text('#dBody');

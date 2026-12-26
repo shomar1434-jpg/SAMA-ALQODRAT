@@ -5,6 +5,7 @@
    استيراد ملف Excel بمعاينة، والتصدير Excel وPDF، و«مستحقات 27» بتذكير واتساب بنص المالك.
    المنطق في src/billing_grid_logic.js، والملفات في src/xlsx_lite.js.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, esc, fmtNum, fmtShort, fmtDate, riyadhNow, matchPerson, scopeSelect, nameCmp, validSaudiId } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -57,7 +58,7 @@ export function pageBilling(){
       <div class="field" style="margin:0"><label for="bg-p">الباقة</label><select class="inp" id="bg-p"><option value="">كل الباقات</option>${plans.map(p => `<option value="${p.id}" ${BF.plan === p.id ? 'selected' : ''}>${esc(tierName(p))}</option>`).join('')}</select></div>
       <div class="field" style="margin:0"><label for="bg-sec">القسم</label><select class="inp" id="bg-sec"><option value="">القسمان</option>${Object.entries(SECTIONS).map(([k, v]) => `<option value="${k}" ${BF.sec === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
     ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb bg-t" id="bgT"><thead><tr><th>اسم المتدرب رباعيًا</th><th>السجل المدني</th><th>الباقة</th><th>تاريخ الاشتراك</th><th>مبلغ الباقة</th><th>الخصم</th><th>الدفعة المقدمة</th><th>المدفوع</th><th>المتبقي</th><th>الأقساط المتبقية</th><th>مبلغ القسط</th><th>جوال المتدرب</th><th>جوال ولي الأمر</th><th>القسط القادم</th><th>الحالة</th><th></th></tr></thead>
-      <tbody>${list.map(r => `<tr data-bgid="${r.id}">
+      <tbody>${pageOf('billing', list, BF).map(r => `<tr data-bgid="${r.id}">
         <td><input class="inp bg-in" data-bf="full_name" data-t="${r.t.id}" value="${esc(r.name)}" aria-label="اسم المتدرب" maxlength="80"></td>
         <td class="num" dir="ltr">${esc(r.nid)}</td><td>${esc(r.plan_name)}${revBadge(r)}<div class="hint">${r.kind === 'plan' ? esc(SECTIONS[r.section] || '') : `<span class="pill info" data-kind="${r.kind}">${KIND_TXT[r.kind]}</span>`}</div></td><td class="num">${r.date ? fmtShort(r.date) : '—'}</td>
         <td class="num">${fmtNum(r.amount)}</td><td class="num">${r.discount ? `<span title="${esc(r.discount_note)}">${fmtNum(r.discount)}</span>` : '—'}</td><td class="num">${fmtNum(r.advance)}</td>
@@ -66,8 +67,9 @@ export function pageBilling(){
         <td><input class="inp bg-in num" data-bf="guardian_phone" data-t="${r.t.id}" value="${esc(r.guardian_phone)}" dir="ltr" inputmode="numeric" maxlength="10" aria-label="جوال ولي الأمر" placeholder="05XXXXXXXX"></td>
         <td class="num">${r.next_due ? fmtShort(r.next_due) : '—'}${r.late ? '<div class="hint"><span class="pill bad">متأخرة</span></div>' : ''}</td><td><span class="pill dot ${ROW_TONE[r.status]}">${ROW_ST[r.status]}</span></td>
         <td><button class="btn sm" data-bgop="${r.id}">${ic('wallet')} عمليات</button></td></tr>`).join('')}</tbody>
-      <tfoot><tr><th colspan="4">الإجمالي (${fmtNum(t.count)})</th><th class="num">${fmtNum(t.amount)}</th><th class="num">${fmtNum(t.discount)}</th><th></th><th class="num">${fmtNum(t.paid)}</th><th class="num">${fmtNum(t.remaining)}</th><th colspan="7"></th></tr></tfoot></table></div></div>`
+      <tfoot><tr><th colspan="4">الإجمالي (${fmtNum(t.count)})</th><th class="num">${fmtNum(t.amount)}</th><th class="num">${fmtNum(t.discount)}</th><th></th><th class="num">${fmtNum(t.paid)}</th><th class="num">${fmtNum(t.remaining)}</th><th colspan="7"></th></tr></tfoot></table></div>${moreHtml('billing')}</div>`
       : emptyBox(all.length ? 'لا صفوف بهذه التصفية' : 'لا توجد اشتراكات بعد', all.length ? '' : 'أضف صفًا جديدًا أو استورد ملف الإكسل.')}`;
+  bindMore('billing', pageBilling);
   const set = (k, v) => { BF[k] = v; pageBilling(); };
   let qT; $('#bg-q').oninput = e => { BF.q = e.target.value; clearTimeout(qT); qT = setTimeout(() => { pageBilling(); const el = $('#bg-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 300); };
   $('#bg-sc').onchange = e => set('sc', e.target.value); $('#bg-s').onchange = e => set('st', e.target.value); $('#bg-p').onchange = e => set('plan', e.target.value); $('#bg-sec').onchange = e => set('sec', e.target.value); $('#bg-k').onchange = e => set('kind', e.target.value);

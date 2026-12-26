@@ -2,6 +2,7 @@
    الإدارة: «مراجعة البيانات» (#admin-data) — يقرأ قاعدة المتدربين ويستخرج ما ينقص أو يحتاج مراجعة ليكمله المسؤول،
    ومعه استيراد المسجّلين سابقًا من كشف Excel (لصق أو ملف CSV) بمعاينة قبل الاعتماد.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow, matchPerson, scopeSelect } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -33,11 +34,12 @@ function issuesTab(all, n){
       <label class="sr-only" for="dk">نوع الملاحظة</label><select class="inp" id="dk">${kinds.map(([k, v]) => `<option value="${k}" ${dOnly === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       <button class="btn sm" id="dX" ${list.length ? '' : 'disabled'}>${ic('copy')} تصدير CSV</button></div>
     <p class="hint" style="margin:0 0 10px">${fmtNum(all.length)} متدربًا عليهم ${fmtNum(n)} ملاحظة${list.length !== all.length ? ` · المعروض ${fmtNum(list.length)}` : ''}.</p>
-    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>الملاحظات</th><th></th></tr></thead><tbody>${list.slice(0, 300).map(x => `<tr><td style="min-width:170px"><b style="font-weight:600">${esc(x.trainee.full_name)}</b><div class="hint num" dir="ltr">${esc(x.trainee.national_id)} · ${esc(x.trainee.phone || '')}</div>${x.trainee.imported ? '<span class="pill info">مسجّل سابقًا</span>' : ''}</td>
-        <td><ul class="iss">${x.issues.filter(hit).map(i => `<li class="${i.note != null ? 'n' : ''}">${esc(i.text)}</li>`).join('')}</ul></td><td><button class="btn sm pri" data-de="${x.trainee.id}">${ic('edit')} استكمال</button></td></tr>`).join('')}</tbody></table></div></div>`
+    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb"><thead><tr><th>المتدرب</th><th>الملاحظات</th><th></th></tr></thead><tbody>${pageOf('data', list, [dQ, dSc, dOnly]).map(x => `<tr><td style="min-width:170px"><b style="font-weight:600">${esc(x.trainee.full_name)}</b><div class="hint num" dir="ltr">${esc(x.trainee.national_id)} · ${esc(x.trainee.phone || '')}</div>${x.trainee.imported ? '<span class="pill info">مسجّل سابقًا</span>' : ''}</td>
+        <td><ul class="iss">${x.issues.filter(hit).map(i => `<li class="${i.note != null ? 'n' : ''}">${esc(i.text)}</li>`).join('')}</ul></td><td><button class="btn sm pri" data-de="${x.trainee.id}">${ic('edit')} استكمال</button></td></tr>`).join('')}</tbody></table></div>${moreHtml('data')}</div>`
       : emptyBox(all.length ? 'لا نتائج بهذه التصفية' : 'البيانات مكتملة', all.length ? '' : 'لا ملاحظات على بيانات المتدربين.')}
     ${dQ.trim() ? (() => { const ids = new Set(all.map(x => x.trainee.id)), more = (AD.trainees || []).filter(t => !ids.has(t.id) && matchPerson(dSc, dQ, t, t.guardian_phone)).slice(0, 30);
       return more.length ? `<div class="card rv" style="margin-top:12px"><div class="pad" style="padding-bottom:0"><b>متدربون آخرون مطابقون للبحث</b><p class="hint" style="margin:2px 0 0">بياناتهم مكتملة، ويمكن تصحيح أي خطأ فيها.</p></div><div class="tblwrap"><table class="tb"><tbody>${more.map(t => `<tr><td><b style="font-weight:600">${esc(t.full_name)}</b><div class="hint num" dir="ltr">${esc(t.national_id)} · ${esc(t.phone || '')}</div></td><td style="text-align:end"><button class="btn sm" data-de="${t.id}">${ic('edit')} تعديل البيانات</button></td></tr>`).join('')}</tbody></table></div></div>` : ''; })() : ''}`;
+  bindMore('data', pageData);
   $('#dsc').onchange = e => { dSc = e.target.value; pageData(); };
   $('#dq').oninput = e => { dQ = e.target.value; clearTimeout(pageData.t); pageData.t = setTimeout(() => { pageData(); const i = $('#dq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
   $('#dk').onchange = e => { dOnly = e.target.value; pageData(); };

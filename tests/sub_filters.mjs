@@ -17,7 +17,8 @@ const ended = await p.evaluate(() => { const D = window.__SAMA__.LocalStore.data
   const d = k => new Date(Date.now() - k * 864e5).toISOString().slice(0, 10); s.status = 'ended'; s.start_date = d(40); s.end_date = d(5);   // حديث: الأقدم من 90 يومًا يُحذف آليًا (بيانات مؤرشفة)
   window.__SAMA__.LocalStore.save(); return D.trainees.find(t => t.id === s.trainee_id).full_name; });
 await p.evaluate(() => { location.hash = '#admin'; }); await p.waitForTimeout(500); await p.evaluate(() => { location.hash = '#admin-access'; }); await p.waitForSelector('#ac-sub'); await p.waitForTimeout(400);
-const names = () => p.$$eval('#acList tbody tr td:first-child', x => x.map(td => td.textContent));
+const names = async () => { let m; while((m = await p.$('[data-rows="access"] [data-more]'))) await m.click();   // القائمة على دفعات (الخطوة DM)
+  return p.$$eval('#acList tbody tr td:first-child', x => x.map(td => td.textContent)); };
 const all = await names();
 ok(all.some(n => n.includes(ended)), 'كل الاشتراكات: يظهر صاحب الاشتراك المنتهي');
 await p.selectOption('#ac-sub', 'live'); await p.waitForTimeout(300);

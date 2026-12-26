@@ -15,7 +15,8 @@ const login = async (role, phone) => { await p.goto(U + role + '/'); await p.wai
 await p.goto(U); await p.waitForTimeout(800);
 let D = await data();
 const kid = D.trainees.find(t => t.phone === '0550000003');                       // متدرب برنامج تدريبي تجريبي
-const enr = D.enrollments.find(e => e.trainee_id === kid.id && e.status !== 'ملغى'), co = D.cohorts.find(c => c.id === enr.cohort_id);
+const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10), live = D => D.enrollments.find(e => { const c = D.cohorts.find(x => x.id === e.cohort_id); return e.trainee_id === kid.id && e.status !== 'ملغى' && c && !c.archived_at && c.start_date <= today && c.end_date >= today; });   // دفعته الجارية: البيانات التجريبية عشوائية وقد يكون له تسجيل في دفعة مؤرشفة لا تُعرض
+const enr = live(D), co = D.cohorts.find(c => c.id === enr.cohort_id);
 const T = D.teachers.find(t => t.phone === '0501000003');
 
 // مدرب جديد للبرامج فقط (بلا مقررات)، ثم إسناد الدفعة
@@ -25,7 +26,7 @@ await p.click('#tAdd'); await p.waitForTimeout(300); await p.check('#tf [name=ki
 D = await data(); const PT = D.teachers.find(t => t.phone === '0501000077');
 ok(PT && PT.active !== false && !PT.subjects.length, 'إضافة مدرب برامج بلا مقررات');
 await p.goto(U + 'admin/#admin-cohorts'); await p.waitForSelector('[data-ec], [data-cv]', { timeout: 15000 }).catch(() => {});
-{ const D2 = await data(); const e2 = D2.enrollments.find(e => e.trainee_id === kid.id && e.status !== 'ملغى'); if (e2) co.id = e2.cohort_id; }   // المعرّفات كما في الصفحة الآن
+{ const D2 = await data(); const e2 = live(D2); if (e2) co.id = e2.cohort_id; }   // المعرّفات كما في الصفحة الآن
 // فتح نموذج الدفعة بانتظار العناصر لا بمهلة ثابتة (CI أبطأ)
 for (let i = 0; i < 20 && !(await p.$('#cm [name=teacher_id]')); i++) {
   await p.evaluate(id => { const b = document.querySelector(`[data-ec="${id}"]`); if (b) b.click(); else document.querySelector(`[data-cv="${id}"]`)?.click(); }, co.id);
