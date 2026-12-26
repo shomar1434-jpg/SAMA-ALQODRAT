@@ -6,13 +6,13 @@
 import { $, $$, esc, fmtNum, fmtShort } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { modal, closeModal } from './views2_programs.js';
-import { AD, ME, reloadAD } from './views2_admin.js';
-import { setBusy, toLatin } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { AD, ME, reloadAD } from './admin_state.js';
+import { setBusy, toLatin } from './ui_kit.js';
 import { PAY_METHODS, orderRemaining } from './order_logic.js';
 import { MAX_LINES, r2, refundable, planChangePreview, cashClose, docLines, isRefund, DOC_TXT } from './billing_logic.js';
 import { planTotal, planName } from './qudurat.js';
-import { docShell, printDocs, fmtGreg } from './print.js';
+import { docShell, printDocs, fmtGreg } from './print_core.js';
 
 const sar = v => `${fmtNum(v)} ريال`;
 /* إدارة الفوترة (الخطوة DB): يستلم ويؤكد ويصدر الفواتير، ويلغي ويسترد بسبب مكتوب (قرار المالك) */

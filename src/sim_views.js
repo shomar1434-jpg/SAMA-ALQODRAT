@@ -6,8 +6,8 @@
 import { $, $$, esc, fmtNum, fmtShort } from './utils.js';
 import { ic, toast, ringSvg } from './views2_head.js';
 import { Store } from './data2.js';
-import { modal, closeModal } from './views2_programs.js';
-import { setBusy } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { setBusy } from './ui_kit.js';
 import { assetUrl } from './learning_logic.js';
 import { bankAttr } from './bank_media.js';
 import { qStem, getBankAssets } from './learning_views.js';

@@ -9,7 +9,7 @@ import { mountAssistant } from './assistant_chat.js';
 import { mountGuide } from './guide_link.js';
 import { showWelcome, shouldWelcome, welcomeState } from './welcome.js';
 import { CENTER } from './catalog.js';
-import { waLink, WA_LOGO } from './landing.js';
+import { waLink, WA_LOGO } from './ui_kit.js';
 import { $, $$, esc, fmtNum, fmtDate, fmtShort, riyadhNow, t12, DAYS } from './utils.js';
 import { ic, emptyBox, ringSvg, toast, statusPill, applyTheme, getTheme, setTheme, watchReplayed } from './views2_head.js';
 import { Store, initStore, cohortItemsOf, LEVEL_TXT, enrollmentStats, isSessionDay, cohortState } from './data2.js';
@@ -17,8 +17,8 @@ import { setPage, publicBase } from './config.js';
 import { LOGO } from './assets/logo.js';
 import { PORTAL_PHOTO } from './portal_art.js';
 import { studentDashboard, teacherDashboard, guardianDashboard, ROLE_TXT, NOTIFY_TPL, normPhone, progressGauge, GAUGE_RED, mirrorData } from './portal_logic.js';
-import { modal, closeModal } from './views2_programs.js';
-import { setBusy, toLatin, liveSay } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { setBusy, toLatin, liveSay } from './ui_kit.js';
 import { studentHomework, studentLevel, studentMessages, studentRating, teacherHomework, teacherBank, teacherMessages, teacherRatings } from './learning_views.js';
 import { assignmentsFor } from './learning_logic.js';
 import { mountInbox, unmountInbox } from './inbox_ui.js';
@@ -27,6 +27,7 @@ import { analysisHtml } from './analysis_views.js';
 import { weeklyCard, bindWeeklyCard } from './weekly_views.js';
 import { detailedCard, bindDetailedCard } from './detailed_report_views.js';
 import { initPwa } from './pwa.js';
+import { guardAssets, loadFailed } from './asset_guard.js';
 import { ordersCardHtml, bindOrdersCard } from './order_panel.js';
 import { planOfOrder } from './order_logic.js';
 import { teacherLive, studentLive } from './studio_views.js';
@@ -46,7 +47,7 @@ const KIND_TXT = { absence:'غياب', late:'تأخر', reminder:'تذكير ب�
 let ROLE = 'student', timer = null;
 
 export function bootPortal(role){
-  ROLE = role; setPage('portal'); initStore(); applyTheme(getTheme());
+  ROLE = role; guardAssets(); setPage('portal'); try { initStore(); } catch(e){ loadFailed(); return; } applyTheme(getTheme());
   $('#themeBtn').onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
   $('#portalTitle').textContent = TITLES[role];
   $('#homeLink').href = publicBase() + '#home';

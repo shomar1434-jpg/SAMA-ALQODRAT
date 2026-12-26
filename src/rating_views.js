@@ -1,7 +1,7 @@
 /* بطاقة «قيّم برنامجك» في «لوحتي» للمتدرب (الخطوة CX) ↔ student_rate_program. تظهر بعد إتمام البرنامج أو انتهاء الباقة، مرة واحدة. */
 import { $$, esc } from './utils.js';
 import { ic, toast } from './views2_head.js';
-import { setBusy } from './features.js';
+import { setBusy } from './ui_kit.js';
 import { Store } from './data2.js';
 import { REVIEW_MAX, STAR_TXT, checkRating } from './rating_logic.js';
 

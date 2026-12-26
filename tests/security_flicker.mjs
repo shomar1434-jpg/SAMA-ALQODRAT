@@ -56,7 +56,7 @@ for (const path of ['admin/', 'student/', 'teacher/', 'guardian/']) {
   ok(await q.evaluate(() => typeof window.supabase?.createClient === 'function'), `مكتبة Supabase المحلية محمّلة (${path})`);
   await q.close();
 }
-ok(await p.evaluate(() => typeof window.Chart === 'function' && typeof window.QRCode === 'function'), 'مكتبتا الرسوم والباركود المحليتان محمّلتان');
+ok(await p.evaluate(() => typeof window.QRCode === 'function' && typeof window.Chart === 'undefined'), 'مكتبة الباركود محلية، ومكتبة الرسوم لا تُحمَّل في الصفحة العامة');
 ok(external.length === 0, 'لا طلبات إلى خوادم المكتبات الخارجية: ' + external.join(' '));
 ok(csp.length === 0, 'لا مخالفات لسياسة أمان المحتوى: ' + csp.slice(0, 3).join(' | '));
 ok(errs.length === 0, 'لا أخطاء: ' + errs.slice(0, 3).join(' | '));

@@ -4,20 +4,18 @@ import { LOGOS } from './logos.js';
 import { logoPair } from './logo_dark.js';
 import { DEFAULT_ABOUT, aboutSectionHtml, initPartnerMarquee, partnersSectionHtml } from './partners.js';
 import { $, $$, esc, fmtNum } from './utils.js';
-import { countUp, ic, reduceMotion } from './views2_head.js';
-import { catSort } from './views2_main.js';
-import { plansSectionHtml, initPlansMarquee } from './qudurat_views.js';
+import { countUp, ic, quiet, reduceMotion, skeleton } from './views2_head.js';
+import { catSort } from './ui_kit.js';
+import { plansSectionHtml, initPlansMarquee } from './plan_views.js';
 import { coursesSectionHtml, bindCourses } from './courses.js';
 import { showcaseSectionHtml, bindShowcase } from './program_showcase.js';
+import { svg, waLink, WA_LOGO } from './ui_kit.js';
 
 /* =====================================================================
    الصفحات الافتتاحية — مستوحاة من صفحتي الغلاف والرؤية في دليل برامج المركز
    ===================================================================== */
 export const MAP_URL = CENTER.map;
-/* رابط واتساب المركز: برسالة مجهزة يرسلها المستخدم بنفسه (لا إرسال آلي) */
-export const waLink = text => text ? `https://wa.me/${CENTER.whatsapp}?text=${encodeURIComponent(text)}` : CENTER.whatsappLink;
-const svg = d => `<svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
-export const WA_LOGO = svg('<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.4-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7c.2.2 1.9 2.9 4.6 4 1.7.7 2.3.7 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/>');
+
 const SOC = [
   ['snapchat', 'سناب شات', `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 0 5 2.2 5 5v3l2 1-2 1.2c.6 1.6 1.6 2.6 3 3.2-1 .8-2.2.8-3 1.2l-.5 1.4c-1.3-.2-2.2.2-3 .8-.8.5-2.2.5-3 0-.8-.6-1.7-1-3-.8L7 18.6c-.8-.4-2-.4-3-1.2 1.4-.6 2.4-1.6 3-3.2L5 12l2-1V8c0-2.800 2-5 5-5z"/></svg>`],
   ['tiktok', 'تيك توك', svg('<path d="M16.5 2c.3 2.300 1.600 3.800 3.900 4v3c-1.400.1-2.700-.3-3.900-1v6.200c0 3.200-2.300 5.800-5.600 5.800S5.500 17.600 5.500 14.600c0-3.300 2.800-5.800 6.300-5.300v3.100c-1.600-.4-3.200.5-3.200 2.200 0 1.400 1 2.400 2.400 2.400 1.500 0 2.400-1 2.400-2.800V2z"/>')],
@@ -117,12 +115,14 @@ export function viewContact(){
 
 export async function viewHome(){
   const app=$('#app');
+  new Image().src='home/hero_m.webp';   // تُطلب صورة الغلاف مع البيانات لا بعدها (الخطوة DL)
+  if(!quiet()) app.innerHTML=`<div class="wrap">${skeleton()}</div>`;
   let data={programs:[],packages:[]}, site={about:DEFAULT_ABOUT, partners:[]}, pl={plans:[]}; try{ [data, site, pl] = await Promise.all([Store.catalog(), Store.publicSite().catch(()=>site), Store.publicPlans().catch(()=>pl)]); }catch(e){}
   const P=data.programs, cats=[...new Set(P.map(p=>p.category))].sort(catSort);
   const hours=P.reduce((s,p)=>s+(p.hours||0),0);
   app.innerHTML = `<div class="home">
     <section class="nh">
-      <div class="nh-ph" aria-hidden="true"><img id="nhM" class="on" src="home/hero_m.webp" alt=""><img id="nhF" src="home/hero_f.webp" alt=""></div>
+      <div class="nh-ph" aria-hidden="true"><img id="nhM" class="on" src="home/hero_m.webp" alt="" fetchpriority="high"><img id="nhF" src="home/hero_f.webp" alt="" fetchpriority="low"></div>
       <div class="nh-wrap">
         <div>
           <div class="nh-top"><div class="nh-logos"><span>${logoPair(LOGOS.tvtc, 'tvtc', 'المؤسسة العامة للتدريب التقني والمهني')}</span><span>${logoPair(LOGOS.nelc, 'nelc', 'المركز الوطني للتعليم الإلكتروني')}</span></div>

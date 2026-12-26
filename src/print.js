@@ -1,44 +1,26 @@
-import { CENTER } from './catalog.js';
+
 import { STATE_TXT, activeCohortOf, cohortState, enrollsOf, isSessionDay, progCode, sessionDays } from './data2.js';
 import { printCertificates } from './features.js';
-import { LOGOS } from './logos.js';
+
 import { $, DAYS, addDays, dowOf, esc, fmtDate, fmtMoney, fmtNum, fmtShort, riyadhNow, t12, toMin } from './utils.js';
-import { AD, cohortSummary, progName, progOf } from './views2_admin.js';
+import { cohortSummary } from './views2_admin.js';
+import { AD, progName, progOf } from './admin_state.js';
 import { ic, toast } from './views2_head.js';
-import { catSort, cohortLabel, short, titleBar } from './views2_main.js';
+import { catSort, cohortLabel, short, titleBar } from './ui_kit.js';
 import { SECTIONS, sessionOn, subStatus, planName } from './qudurat.js';
-import { closeModal, modal } from './views2_programs.js';
-import { printReady } from './moments.js';
+import { closeModal, modal } from './ui_kit.js';
+
+import { docShell, fmtHijri, fmtGreg, fmtMonth, printDocs, exportCSV } from './print_core.js';
 
 /* =====================================================================
    مركز التقارير والطباعة — نماذج رسمية بهوية المركز (A4)
    الترويسة (الشعارات) والتذييل (التواصل) يتكرران في كل صفحة مطبوعة
    ===================================================================== */
-export const fmtHijri = d => { try{ return new Date(d+'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}); }catch(e){ return ''; } };
-export const fmtGreg = d => new Date(d+'T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
-export const fmtMonth = m => new Date(m+'-15T12:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory',{month:'long',year:'numeric',timeZone:'UTC'});
+
 export const weekOf = d => { const s=addDays(d,-dowOf(d)); return {from:s, to:addDays(s,6)}; };            // الأسبوع من الأحد إلى السبت
 export const monthOf = m => { const [y,mm]=m.split('-').map(Number); const last=new Date(Date.UTC(y,mm,0)).getUTCDate(); return {from:`${m}-01`, to:`${m}-${String(last).padStart(2,'0')}`}; };
 export const gradeOf = r => r>=90?['ممتاز','ok']:r>=75?['جيد جدًا','ok']:r>=50?['يحتاج متابعة','warn']:['ضعيف','bad'];
-export const nowStamp = () => { const n=riyadhNow(); return `${fmtGreg(n.date)} الساعة ${t12(n.hm)}`; };
 
-export function docShell({docNo, title, sub, info, stats, body, note, land}){
-  return `<div class="pdoc ${land?'land':''}"><table class="pframe"><thead><tr><td>
-      <div class="ph-logos"><img src="${LOGOS.tvtc}" alt=""><img src="${LOGOS.nelc}" alt=""><img src="${LOGOS.sama}" alt=""></div>
-      <div class="ph-title"><div><h1>${title}</h1><span>${sub}</span></div><div class="ph-no"><span>رقم المستند</span><b dir="ltr">${docNo}</b></div></div>
-    </td></tr></thead>
-    <tfoot><tr><td><div class="pf">
-      <div class="pf-main"><b>${CENTER.name}</b><span>سجل تجاري ${CENTER.cr} · معتمد من ${CENTER.accreditor}</span></div>
-      <div class="pf-items"><span>${ic('pin')}${CENTER.address} · ص.ب ${CENTER.pobox}</span><span dir="ltr">${ic('phone')}${CENTER.phones.join(' · ')}</span><span dir="ltr">${ic('mail')}${CENTER.email}</span></div>
-    </div></td></tr></tfoot>
-    <tbody><tr><td>
-      ${info?`<div class="pinfo">${info.map(([k,v,w])=>`<div class="${w||''}"><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>`:''}
-      ${stats?`<div class="pstats" style="grid-template-columns:repeat(${stats.length},1fr)">${stats.map(([k,v,t])=>`<div class="${t||''}"><span>${k}</span><b>${v}</b></div>`).join('')}</div>`:''}
-      ${body}
-      ${note?`<div class="pnote">${note} حُرّر في ${nowStamp()}.</div>`:''}
-      <div class="psign"><div><span>مدير المركز</span><i></i><small>الاسم والتوقيع</small></div><div class="stamp"><span>ختم المركز</span><i></i></div></div>
-    </td></tr></tbody></table></div>`;
-}
 export const cohortInfo = (c, extra=[]) => { const p=progOf(c.program_id); return [['البرنامج التدريبي',p.name,'wide'],['المجال',p.category],['رقم الاعتماد',p.accreditation_no||'—'],
   ['الدفعة',fmtNum(c.number)], ...extra, ['وقت المحاضرة',`${t12(c.start_time)} – ${t12(c.end_time)}`],['القاعة',c.hall||'—'],['المدرب',c.trainer||'—'],['مدة الدفعة',`${fmtShort(c.start_date)} – ${fmtShort(c.end_date)}`]]; };
 export const docCode = (c, tag, d) => `${tag}-${progCode(progOf(c.program_id)).toUpperCase()}-${c.number}-${d.replace(/-/g,'')}`;
@@ -127,32 +109,9 @@ export function catalogHtml(){
     note:'البرامج معتمدة من المؤسسة العامة للتدريب التقني والمهني. للتسجيل امسح باركود البرنامج أو زر دليل البرامج في نظام المركز.' });
 }
 
-/* ---------- المعاينة والطباعة ---------- */
-export function printDocs(docs, title){
-  closeModal();
-  const root=$('#printRoot');
-  root.innerHTML = `<div class="pbar"><div><b>${esc(title)}</b><span class="hint" style="color:#cfe7e2">${fmtNum(docs.length)} ${docs.length===1?'مستند':'مستندات'} · A4 · احفظه PDF من نافذة الطباعة</span></div>
-      <div style="display:flex;gap:8px"><button class="btn sm" id="pbBack">${ic('prev')} رجوع</button><button class="btn pri sm" id="pbGo">${ic('form')} طباعة</button></div></div>
-    <p class="pwarn">إن لم تفتح نافذة الطباعة في نسخة العرض داخل Claude، فهي تعمل بعد رفع النظام على استضافة المركز.</p>
-    <div class="ppages">${docs.join('')}</div>`;
-  root.classList.add('on'); document.body.classList.add('printing'); root.scrollTop=0;
-  printReady($('#pbGo'), $('.ppages',root), `${ic('form')} طباعة`);   // حلقة التجهيز حتى تكتمل صور المستند وخطوطه
-  $('#pbBack').onclick=closePrint;
-  $('#pbGo').onclick=()=>{ try{ window.print(); }catch(e){ toast('الطباعة غير متاحة في هذا العرض'); } };
-}
-export const printSheets = (items, title) => printDocs(items.map(({c,date})=>sheetHtml(c,date)), title);
-export function closePrint(){ const r=$('#printRoot'); if(!r) return; r.classList.remove('on'); r.innerHTML=''; document.body.classList.remove('printing'); }
 
-/* ---------- التصدير إلى Excel (CSV بترميز يقرؤه Excel العربي) ---------- */
-export let _dlNs; export const dlNs = () => _dlNs ?? (_dlNs = (window.claude && typeof window.claude.use==='function') ? window.claude.use('downloads').catch(()=>null) : Promise.resolve(null));
-export async function exportCSV(name, rows){
-  const txt='\ufeff'+rows.map(r=>r.map(v=>{ const s=String(v??''); return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s; }).join(',')).join('\r\n');
-  const msg=`صُدّر ${fmtNum(rows.length-1)} صفًا إلى ${name}.csv`;
-  const dl = await Promise.race([dlNs(), new Promise(r=>setTimeout(()=>r(null),1500))]);
-  if(dl){ try{ await dl.save({filename:name+'.csv', data:txt}); toast(msg); }catch(e){ toast(e?.code==='declined'?'أُلغي التنزيل':'تعذّر التنزيل هنا، استخدم زر النسخ'); } return; }
-  try{ const url=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a'); a.href=url; a.download=name+'.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),4000); toast(msg); }
-  catch(e){ toast('تعذّر التنزيل هنا، استخدم زر النسخ'); }
-}
+export const printSheets = (items, title) => printDocs(items.map(({c,date})=>sheetHtml(c,date)), title);
+
 export const traineesRows = () => [['الاسم','السجل المدني','الجوال','البريد','الجنس','المدينة','المؤهل','جهة العمل','البرنامج','الدفعة','رقم الطلب','حالة التسجيل','تاريخ التسجيل'],
   ...AD.enrollments.map(e=>{ const t=AD.trainees.find(x=>x.id===e.trainee_id), c=AD.cohorts.find(x=>x.id===e.cohort_id); return t?[t.full_name,t.national_id,t.phone,t.email,t.gender,t.city,t.education,t.employer,progName(e.program_id),c?.number,e.ref,e.status,e.created_at.slice(0,10)]:null; }).filter(Boolean)];
 export const cohortRows = c => { const all=sessionDays(c), today=riyadhNow().date, s=cohortSummary(c);

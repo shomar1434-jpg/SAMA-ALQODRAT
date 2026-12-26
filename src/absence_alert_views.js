@@ -3,9 +3,9 @@ import { absenceAlerts, absAfter } from './absence_alerts.js';
 import { Store } from './data2.js';
 import { $, esc, fmtNum, fmtDate, riyadhNow } from './utils.js';
 import { ic, toast } from './views2_head.js';
-import { modal, closeModal } from './views2_programs.js';
-import { AD, reloadAD } from './views2_admin.js';
-import { setBusy } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
+import { setBusy } from './ui_kit.js';
 
 export function absenceAlertModal(after){
   let i = 0;

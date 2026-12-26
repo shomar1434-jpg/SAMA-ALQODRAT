@@ -6,7 +6,7 @@ import { enrollsOf } from './data2.js';
 import { SECTIONS, sessionOn, subStatus } from './qudurat.js';
 import { $, $$, esc, fmtDate, fmtNum, riyadhNow, t12, toMin } from './utils.js';
 import { ic, toast } from './views2_head.js';
-import { modal, closeModal } from './views2_programs.js';
+import { modal, closeModal } from './ui_kit.js';
 
 /* 05XXXXXXXX ← 9665XXXXXXXX (صيغة روابط واتساب الدولية) */
 export const intlPhone = ph => { const d = String(ph || '').replace(/\D/g, ''); return /^05\d{8}$/.test(d) ? '966' + d.slice(1) : /^9665\d{8}$/.test(d) ? d : ''; };

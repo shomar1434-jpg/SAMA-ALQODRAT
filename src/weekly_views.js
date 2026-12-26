@@ -5,10 +5,10 @@
    ===================================================================== */
 import { $, esc, fmtNum, fmtShort, riyadhNow, addDays, DAYS } from './utils.js';
 import { ic, toast } from './views2_head.js';
-import { modal, closeModal } from './views2_programs.js';
+import { modal, closeModal } from './ui_kit.js';
 import { weekOf, weeklyReport, weeklyText } from './weekly_logic.js';
 import { LEVEL } from './analysis_logic.js';
-import { docShell, printDocs, fmtGreg } from './print.js';
+import { docShell, printDocs, fmtGreg } from './print_core.js';
 import { waTo } from './absence_notify.js';
 
 const dowName = d => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];

@@ -1,9 +1,10 @@
 import { Store } from './data2.js';
 import { $, $$, esc } from './utils.js';
-import { AD, reloadAD } from './views2_admin.js';
+import { AD, reloadAD } from './admin_state.js';
 import { getTheme, ic, setTheme, toast } from './views2_head.js';
-import { route, titleBar } from './views2_main.js';
-import { closeModal, confirmBox, modal, swRow } from './views2_programs.js';
+import { route } from './views2_main.js';
+import { titleBar } from './ui_kit.js';
+import { closeModal, confirmBox, modal, swRow } from './ui_kit.js';
 
 /* ---------- الإعدادات ---------- */
 export function pageSettings(){

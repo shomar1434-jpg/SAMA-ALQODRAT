@@ -5,12 +5,12 @@
 import { $, $$, DAYS, dowOf, esc, fmtDate, fmtNum, fmtShort, matchQ, nameCmp, riyadhNow, t12 } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { AD, reloadAD } from './views2_admin.js';
-import { modal, closeModal } from './views2_programs.js';
-import { setBusy } from './features.js';
+import { titleBar } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
+import { modal, closeModal } from './ui_kit.js';
+import { setBusy } from './ui_kit.js';
 import { SECTIONS } from './qudurat.js';
-import { docShell, printDocs, exportCSV, fmtHijri, fmtGreg } from './print.js';
+import { docShell, printDocs, exportCSV, fmtHijri, fmtGreg } from './print_core.js';
 import { intlPhone, waTo } from './absence_notify.js';
 import { daysWord, absenceRows, guardianLinked, noticeText, sentNotice, NOTICE_ASK, PORTAL_MAX } from './absence_report.js';
 

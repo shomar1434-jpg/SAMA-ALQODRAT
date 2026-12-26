@@ -6,7 +6,7 @@ import { Store } from './data2.js';
 import { planTotal, planName } from './qudurat.js';
 import { planChangePreview, r2 } from './billing_logic.js';
 import { MAX_EXTRA, extendPreview, subTags } from './extension_logic.js';
-import { setBusy, toLatin } from './features.js';
+import { setBusy, toLatin } from './ui_kit.js';
 import { isFull } from './billing_views.js';
 
 export const tagsHtml = (D, s) => subTags(D, s).map(x => `<span class="pill ${x.tone}" data-subtag="${x.key}" style="margin-inline-start:6px">${esc(x.text)}</span>`).join('');

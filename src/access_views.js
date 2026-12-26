@@ -6,11 +6,11 @@
 import { $, $$, esc, fmtNum, matchQ, riyadhNow } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { confirmBox } from './views2_programs.js';
-import { AD } from './views2_admin.js';
-import { setBusy } from './features.js';
-import { docShell, printDocs } from './print.js';
+import { titleBar } from './ui_kit.js';
+import { confirmBox } from './ui_kit.js';
+import { AD } from './admin_state.js';
+import { setBusy } from './ui_kit.js';
+import { docShell, printDocs } from './print_core.js';
 import { publicBase } from './config.js';
 import { ROLE_TXT } from './portal_logic.js';
 import { subStatus, SECTIONS, sectionOfGender } from './qudurat.js';

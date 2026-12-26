@@ -1,12 +1,15 @@
 import { CATEGORIES, CAT_ICON, CAT_TONE } from './catalog.js';
 import { STATE_PILL, STATE_TXT, Store, activeCohortOf, cohortState, cohortsOfProgram, priceTxt, progCode, takenOf } from './data2.js';
-import { setBusy } from './features.js';
-import { catalogHtml, printDocs } from './print.js';
+import { setBusy } from './ui_kit.js';
+import { catalogHtml } from './print.js';
+import { printDocs } from './print_core.js';
 import { $, $$, esc, fmtMoney, fmtNum, fmtShort, riyadhNow, matchQ } from './utils.js';
-import { AD, allCats, bindCohortActions, cohortModal, reloadAD, setAD, setCohortView } from './views2_admin.js';
+import { bindCohortActions, cohortModal, setCohortView } from './views2_admin.js';
+import { AD, allCats, reloadAD } from './admin_state.js';
 import { countUp, emptyBox, ic, toast } from './views2_head.js';
-import { catSort, cohortLabel, daysTxt, hoursTxt, kpiCard, short, titleBar } from './views2_main.js';
+import { catSort, cohortLabel, daysTxt, hoursTxt, kpiCard, short, titleBar } from './ui_kit.js';
 import { fxReady } from './xapi_views.js';
+import { confirmBox, modal, swRow, closeModal } from './ui_kit.js';
 
 /* ---------- البرامج والباقات ---------- */
 export let pgQ='', pgC='all', pgS='all';
@@ -68,7 +71,7 @@ export function renderProgramList(){
   $$('#pgList [data-cv]').forEach(b=>b.onclick=()=>{ setCohortView(b.dataset.cv); location.hash='#admin-cohorts'; });
   $$('[data-dp]').forEach(b=>b.onclick=()=>confirmBox('حذف البرنامج','يُحذف البرنامج إذا لم يكن له متدربون مسجّلون. البرامج ذات السجلات تُوقَف ولا تُحذف حفاظًا على التاريخ.', async()=>{ await Store.deleteProgram(b.dataset.dp); await reloadAD(); toast('حُذف البرنامج'); pagePrograms(); }));
 }
-export const swRow = (name, label, on, hint='') => `<label class="sw"><span><span style="font-weight:500">${label}</span>${hint?`<span class="hint" style="display:block">${hint}</span>`:''}</span><input type="checkbox" name="${name}" ${on?'checked':''}><i></i></label>`;
+
 export function programModal(p, presetCat){
   const isNew=!p; p = p || {name:'',category:presetCat||CATEGORIES[0],accreditation_no:'',hours:15,duration_days:3,description:'',price:null,active:true};
   modal(`<h3>${isNew?'برنامج تدريبي جديد':'تعديل البرنامج'}</h3><form id="pm" class="grid g2" novalidate>
@@ -97,11 +100,6 @@ export function programModal(p, presetCat){
     const sb=$('#pm button.pri'); setBusy(sb,true,'جارٍ الحفظ');
     try{ await Store.saveProgram(o); await reloadAD(); closeModal(); toast(isNew?'أُضيف البرنامج':'حُفظ البرنامج'); pagePrograms(); }catch(x){ setBusy(sb,false); E(x.message); } };
 }
-export function modal(html){ $('#modalRoot').innerHTML=`<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`; $('.modal-bg').onclick=e=>{ if(e.target.classList.contains('modal-bg')) closeModal(); }; }
-export function closeModal(){ $('#modalRoot').innerHTML=''; }
-export function confirmBox(title, msg, fn, label){ modal(`<div class="alert t-danger"><span class="aic">${ic('alert')}</span><div><b style="font-weight:600;font-size:16px">${esc(title)}</b><div class="hint">${esc(msg)}</div></div></div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px"><button class="btn" id="mc">إلغاء</button><button class="btn danger" id="mo">${ic(label?'x':'trash')} ${label||'حذف'}</button></div>`);
-  $('#mc').onclick=closeModal; $('#mo').onclick=async ev=>{ setBusy(ev.currentTarget,true,'جارٍ التنفيذ'); try{ await fn(); }catch(e){ toast(e.message); } closeModal(); }; }
-export const secHead = (icon, t) => `<div class="ctitle" style="grid-column:1/-1;font-size:15px;margin-top:6px;padding-top:12px;border-top:1px solid var(--border)">${ic(icon)}${t}</div>`;
 
 /* استيراد عدة برامج دفعة واحدة: سطر لكل برنامج، الحقول مفصولة بـ | أو Tab (من Excel) */
 export function parseImport(txt){
@@ -131,7 +129,7 @@ export function importModal(){
   $('#impGo').onclick=async e=>{ const b=e.currentTarget; setBusy(b,true,'جارٍ إضافة البرامج');
     const fresh=parsed.rows.filter(r=>!AD.programs.some(p=>p.name===r.name || (r.accreditation_no && p.accreditation_no===r.accreditation_no)));
     try{ for(const r of fresh){ await Store.saveProgram({ ...r, description:'', active:true }); }
-      setAD(await Store.adminData()); closeModal(); toast(`أُضيف ${fmtNum(fresh.length)} برنامج`); pagePrograms(); }catch(x){ $('#impE').textContent=x.message; setBusy(b,false); } };
+      await reloadAD(); closeModal(); toast(`أُضيف ${fmtNum(fresh.length)} برنامج`); pagePrograms(); }catch(x){ $('#impE').textContent=x.message; setBusy(b,false); } };
 }
 
 export function packageModal(k){

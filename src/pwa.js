@@ -6,7 +6,7 @@
 import { $ } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { publicBase } from './config.js';
-import { modal, closeModal } from './views2_programs.js';
+import { modal, closeModal } from './ui_kit.js';
 
 let reg = null, deferred = null, reloading = false;
 const DL = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>';

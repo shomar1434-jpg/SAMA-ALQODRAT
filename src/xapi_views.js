@@ -4,11 +4,11 @@
 import { $, $$, esc, fmtNum, fmtShort, matchQ } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { AD } from './views2_admin.js';
-import { modal, closeModal } from './views2_programs.js';
+import { titleBar } from './ui_kit.js';
+import { AD } from './admin_state.js';
+import { modal, closeModal } from './ui_kit.js';
 import { FX_MODES, FX_STATUS, buildStatement, lmsBase, validateJourney } from './xapi_logic.js';
-import { setBusy } from './features.js';
+import { setBusy } from './ui_kit.js';
 import { durTxt } from './live_attendance.js';
 
 /* ترحيل الخطوة CQ مطبَّق؟ (عمود elearning_licensed يصل مع البرامج سحابيًا). محليًا متاح دائمًا. يحمي النماذج من إرسال حقل لا تعرفه القاعدة */

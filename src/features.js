@@ -3,36 +3,16 @@ import { CENTER } from './catalog.js';
 import { CALC_DEFAULTS, LEVEL_TONE, LEVEL_TXT, Store, attendanceLevel, calcSet, cohortArchived, cohortState, enrollmentStats, enrollsOf, levelMessage, sessionDays, traineeAttendanceLogic } from './data2.js';
 import { siteFooter } from './landing.js';
 import { LOGOS } from './logos.js';
-import { exportCSV, fmtGreg, printDocs } from './print.js';
+import { exportCSV, fmtGreg, printDocs } from './print_core.js';
 import { $, $$, esc, fmtDate, fmtNum, fmtShort, riyadhNow, t12, nidFormat } from './utils.js';
-import { AD, progName, progOf, reloadAD } from './views2_admin.js';
-import { countUp, emptyBox, ic, quiet, reduceMotion, ringSvg, skeleton, toast } from './views2_head.js';
-import { baseUrl, cohortLabel, copyText, kpiCard, makeQR, short, titleBar } from './views2_main.js';
+import { AD, progName, progOf, reloadAD } from './admin_state.js';
+import { countUp, emptyBox, ic, quiet, ringSvg, skeleton, toast } from './views2_head.js';
+import { cohortLabel, copyText, kpiCard, makeQR, short, titleBar } from './ui_kit.js';
+import { wireFormA11y, toLatin, showErrorSummary, setBusy, liveSay } from './ui_kit.js';
 
 /* =====================================================================
    حالة الانتظار في الأزرار + إعلان قارئ الشاشة
    ===================================================================== */
-export function liveSay(t){ const l=$('#live'); if(!l) return; l.textContent=''; setTimeout(()=>{ l.textContent=t; },40); }
-export function setBusy(b, on, txt){
-  if(!b) return;
-  if(on){ if(b.getAttribute('aria-busy')==='true') return; b._html=b.innerHTML; b.disabled=true; b.setAttribute('aria-busy','true'); b.innerHTML=`<span class="spin" aria-hidden="true"></span><span>${txt||'جارٍ التنفيذ'}</span>`; liveSay(txt||'جارٍ التنفيذ'); }
-  else { b.disabled=false; b.removeAttribute('aria-busy'); if(b._html!=null){ b.innerHTML=b._html; b._html=null; } }
-}
-/* ملخص أخطاء النموذج: أعلى النموذج، يستقبل التركيز، وكل بند يقود إلى حقله */
-export function showErrorSummary(box, errs){
-  if(!errs.length){ box.hidden=true; box.innerHTML=''; return; }
-  box.innerHTML = `<h3 id="${box.id}-h">${errs.length===1?'يوجد خطأ واحد يحتاج تصحيحًا':`يوجد ${fmtNum(errs.length)} أخطاء تحتاج تصحيحًا`}</h3><ul>${errs.map(e=>`<li><a href="#" data-fid="${e.id}">${esc(e.label)}: ${esc(e.msg)}</a></li>`).join('')}</ul>`;
-  box.hidden=false; box.setAttribute('aria-labelledby', box.id+'-h');
-  $$('a[data-fid]',box).forEach(a=>a.onclick=ev=>{ ev.preventDefault(); const el=document.getElementById(a.dataset.fid); if(el){ el.focus(); el.scrollIntoView({block:'center',behavior:reduceMotion()?'auto':'smooth'}); } });
-  box.focus(); box.scrollIntoView({block:'start',behavior:reduceMotion()?'auto':'smooth'});
-}
-/* يربط كل حقل بتسميته ورسالة خطئه (for / aria-describedby) */
-export function wireFormA11y(f, prefix){
-  $$('.field',f).forEach(fl=>{ const inp=$('input,select,textarea',fl), lab=$('label',fl), er=$('.errtxt',fl); if(!inp) return;
-    const n=inp.name||inp.id; inp.id = inp.id || `${prefix}-${n}`; if(lab) lab.htmlFor=inp.id;
-    if(er){ er.id=`${inp.id}-err`; er.setAttribute('aria-live','polite'); inp.setAttribute('aria-describedby', er.id); }
-    if(lab && lab.querySelector('i')) inp.setAttribute('aria-required','true'); });
-}
 
 /* =====================================================================
    الشهادة — قالب «السجل المضيء»
@@ -117,7 +97,7 @@ export async function viewVerify(serial){
 /* =====================================================================
    صفحة «حضوري» للمتدرب
    ===================================================================== */
-export const toLatin = v => String(v||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+
 export async function viewMe(){
   const app=$('#app');
   app.innerHTML = `<div class="wrap"><div class="card checkin rv" style="max-width:560px;margin:0 auto" id="meCard">

@@ -1,7 +1,7 @@
 /* بطاقة «التقرير التفصيلي» في بوابة ولي الأمر (الخطوة CZ): اختيار الفترة ثم معاينة A4 وطباعة / حفظ PDF */
 import { $, addDays, riyadhNow, fmtShort, fmtNum } from './utils.js';
 import { ic, toast } from './views2_head.js';
-import { printDocs, docShell, fmtGreg } from './print.js';
+import { printDocs, docShell, fmtGreg } from './print_core.js';
 import { detailedReport, detailedBody, firstDate, tone } from './detailed_report.js';
 
 export const DR_RANGES = [['all', 'من أول حضور حتى اليوم'], ['30', 'آخر 30 يومًا'], ['7', 'آخر 7 أيام'], ['custom', 'فترة أخرى']];

@@ -4,9 +4,9 @@
    ===================================================================== */
 import { $, esc, fmtNum, fmtShort, riyadhNow } from './utils.js';
 import { ic } from './views2_head.js';
-import { modal, closeModal } from './views2_programs.js';
-import { AD } from './views2_admin.js';
-import { docShell, printDocs, fmtGreg, exportCSV } from './print.js';
+import { modal, closeModal } from './ui_kit.js';
+import { AD } from './admin_state.js';
+import { docShell, printDocs, fmtGreg, exportCSV } from './print_core.js';
 import { traineeStatement } from './statement_logic.js';
 
 const KIND = { charge:'رسوم', opening:'دفعة سابقة', payment:'سداد', refund:'استرداد' };

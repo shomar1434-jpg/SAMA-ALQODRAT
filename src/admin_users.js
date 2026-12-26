@@ -4,10 +4,10 @@
 import { $, $$, esc, fmtNum, fmtShort } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { modal, closeModal, confirmBox } from './views2_programs.js';
-import { AD, reloadAD } from './views2_admin.js';
-import { setBusy, toLatin } from './features.js';
+import { titleBar } from './ui_kit.js';
+import { modal, closeModal, confirmBox } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
+import { setBusy, toLatin } from './ui_kit.js';
 import { SECTIONS } from './qudurat.js';
 import { portalBase } from './config.js';
 import { openBank } from './admin_bank.js';

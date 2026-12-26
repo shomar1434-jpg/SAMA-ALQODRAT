@@ -5,9 +5,9 @@
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { setBusy, toLatin } from './features.js';
+import { setBusy, toLatin } from './ui_kit.js';
 import { copyFeedback } from './moments.js';
-import { waLink, WA_LOGO } from './landing.js';
+import { waLink, WA_LOGO } from './ui_kit.js';
 import { AP_TXT, AP_TONE, PAY_TXT, PAY_TONE, orderReady, waTransferText, installmentsOf, instText } from './order_logic.js';
 
 export const sar = v => `${fmtNum(v)} ريال`;

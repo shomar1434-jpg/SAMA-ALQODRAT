@@ -1,3 +1,4 @@
+import { allRows, AUTO_NOTES } from './paging.js';
 import { onceRpc, runOnce, coalesce } from './once.js';
 import { defaultResponses, validateResponse } from './assistant_logic.js';
 import { checkInterest, DEMAND_THRESHOLD } from './interest_logic.js';
@@ -518,8 +519,10 @@ export const LocalStore = {
     this.audit('assistant_responses.'+(previous?'update':'insert'),row.id);
     this.save(); return structuredClone(saved);
   },
-  async adminData(){ this.ensureLectures(); this.autoArchive(); this.autoReport(); this.autoPurgeArchive(); this.save(); const D=JSON.parse(JSON.stringify(this.data));
+  async todayFeed(){ const d=riyadhNow().date, D=this.data, on=l=>(l||[]).filter(a=>a.att_date===d); return {sub_attendance:on(D.sub_attendance), attendance:on(D.attendance), trainees:D.trainees.map(x=>({id:x.id, full_name:x.full_name}))}; },
+  async adminData(opts={}){ this.ensureLectures(); this.autoArchive(); this.autoReport(); this.autoPurgeArchive(); this.save(); const D=JSON.parse(JSON.stringify(this.data));
     D.actors=(D.admins||[]).map(a=>({id:a.id, name:a.name, role:a.role})); D.plan_reviews=withPlanAt(D.plan_reviews||[], D.subscriptions||[], D.orders||[]).map(r=>({...r, trainee_id:(D.subscriptions||[]).find(s=>s.id===r.subscription_id)?.trainee_id, plan_id:(D.subscriptions||[]).find(s=>s.id===r.subscription_id)?.plan_id})); D.expenses=D.expenses||[]; D.expense_types=D.expense_types||EXPENSE_BUILTIN.map((name,i)=>({name, builtin:true, sort:i+1})); delete D.expense_receipts;
+    if(opts.questions===false) D.questions=[]; D.notifications=(D.notifications||[]).filter(x=>!AUTO_NOTES.includes(x.kind));   // ما لا تعرضه الصفحة لا يُحمَّل (الخطوة DL)
     return (await this.adminMe())?.role==='finance' ? financeView(D) : D; },   // إدارة الفوترة ترى ما يلزم الفوترة فقط ↔ finance_data()
   /* تقرير اليوم: محليًا يُولَّد عند أول فتح للإدارة بعد 20:30 (لا خادم مجدول في الوضع التجريبي). سحابيًا: pg_cron */
   autoReport(){ const n=riyadhNow(), D=this.data; D.daily_reports=D.daily_reports||[]; if(isPastReportTime(n) && !D.daily_reports.some(r=>r.date===n.date)){ const r=makeReport(D, n.date, 'snapshot', '', n); if(!r.existing){ r.report.auto=true; D.daily_reports.push(r.report); } } },
@@ -1464,16 +1467,21 @@ export const CloudStore = {
     try{ await this.sb.auth.resetPasswordForEmail(e,{redirectTo:adminBase()}); }catch(x){} return {ok:true}; },   // رد واحد سواء وُجد الحساب أم لا
   async resetAdminPassword(id){ const {data, error}=await this.sb.functions.invoke('admin-invite',{body:{action:'reset_password', user_id:id}});
     if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||'تعذّرت إعادة التعيين؛ حاول مرة أخرى'); } return data; },
-  async adminData(){
+  /* آخر حضور اليوم لشاشتي الباركود: صفوف اليوم وأسماؤها فقط، لا بيانات الإدارة كلها كل 8 ثوانٍ (الخطوة DL) */
+  async todayFeed(){ const d=riyadhNow().date, tm=r=>({...r, time:new Date(r.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})});
+    const [a,b]=await Promise.all([allRows(()=>this.sb.from('sub_attendance').select('id,trainee_id,att_date,checkin_at,status').eq('att_date',d)), allRows(()=>this.sb.from('attendance').select('id,trainee_id,cohort_id,att_date,checkin_at,status').eq('att_date',d))]).then(x=>x.map(r=>this._e(r).map(tm)));
+    const last=l=>l.slice().sort((x,y)=>y.time.localeCompare(x.time)).slice(0,8), ids=[...new Set([...last(a), ...last(b), ...last(b)].map(x=>x.trainee_id))];
+    return {sub_attendance:a, attendance:b, trainees:ids.length?this._e(await this.sb.from('trainees').select('id,full_name').in('id',ids)):[]}; },
+  async adminData(opts={}){
     if((await this.adminMe())?.role==='finance') return this._financeData();
     await this.sb.rpc('archive_ended_cohorts');
-    const since = addDays(riyadhNow().date,-400), q=(t,f)=>f(this.sb.from(t).select('*'));
+    const since = addDays(riyadhNow().date,-400), q=(t,f,k)=>allRows(()=>f(this.sb.from(t).select('*')), k);   // كل الصفوف، لا أول ألف فقط (الخطوة DL)
     const [p,k,t,c,e,a,s,ce,pt,pl,tp,ex,su,sa,at,cr,te,gl,nt,dr,po,pa,pcr,qs,ord,oev,inv,prq,abs,tcs] = await Promise.all([
-      q('programs',x=>x.order('created_at')), q('packages',x=>x), q('trainees',x=>x.limit(10000)), q('cohorts',x=>x),
-      q('enrollments',x=>x.limit(20000)), q('attendance',x=>x.gte('att_date',since).limit(50000)), this.sb.from('settings').select('*').eq('id',1).single(), q('certificates',x=>x.limit(20000)), q('partners',x=>x.order('sort_order')),
-      q('plans',x=>x.order('sort')), q('schedule_templates',x=>x), q('schedule_exceptions',x=>x.gte('date',since)), q('subscriptions',x=>x.limit(20000)),
-      q('sub_attendance',x=>x.gte('att_date',since).limit(100000)), q('checkin_attempts',x=>x.gte('date',addDays(riyadhNow().date,-30)).limit(20000)), q('custom_requests',x=>x.order('created_at',{ascending:false}).limit(500)),
-      q('teachers',x=>x.order('full_name')), q('guardian_links',x=>x), q('notifications',x=>x.gte('date',addDays(riyadhNow().date,-30)).limit(5000)), q('daily_reports',x=>x.gte('date',addDays(riyadhNow().date,-60)).order('date',{ascending:false})), q('policies',x=>x.order('created_at')), q('policy_acceptances',x=>x.limit(50000)), q('profile_change_requests',x=>x.order('created_at',{ascending:false}).limit(500)), q('questions',x=>x.neq('status','deleted').limit(20000)), q('orders',x=>x.order('created_at',{ascending:false}).limit(5000)), q('order_events',x=>x.order('at').limit(50000)), q('invoices',x=>x.order('created_at',{ascending:false}).limit(20000)), q('program_requests',x=>x.order('created_at').limit(5000)), q('absence_alerts',x=>x.limit(50000)), q('teacher_contacts',x=>x)]);
+      q('programs',x=>x.order('created_at')), q('packages',x=>x), q('trainees',x=>x), q('cohorts',x=>x),
+      q('enrollments',x=>x), q('attendance',x=>x.gte('att_date',since)), this.sb.from('settings').select('*').eq('id',1).single(), q('certificates',x=>x), q('partners',x=>x.order('sort_order')),
+      q('plans',x=>x.order('sort')), q('schedule_templates',x=>x), q('schedule_exceptions',x=>x.gte('date',since)), q('subscriptions',x=>x),
+      q('sub_attendance',x=>x.gte('att_date',since)), q('checkin_attempts',x=>x.gte('date',addDays(riyadhNow().date,-30))), this.sb.from('custom_requests').select('*').order('created_at',{ascending:false}).limit(500),
+      q('teachers',x=>x.order('full_name')), q('guardian_links',x=>x), q('notifications',x=>x.gte('date',addDays(riyadhNow().date,-30)).not('kind','in',`(${AUTO_NOTES.join(',')})`)), q('daily_reports',x=>x.gte('date',addDays(riyadhNow().date,-60)).order('date',{ascending:false})), q('policies',x=>x.order('created_at')), q('policy_acceptances',x=>x), this.sb.from('profile_change_requests').select('*').order('created_at',{ascending:false}).limit(500), opts.questions===false ? {data:[]} : q('questions',x=>x.neq('status','deleted')), q('orders',x=>x.order('created_at',{ascending:false})), q('order_events',x=>x.order('at')), q('invoices',x=>x.order('created_at',{ascending:false})), q('program_requests',x=>x.order('created_at')), q('absence_alerts',x=>x), q('teacher_contacts',x=>x,'teacher_id')]);
     const hm = v => String(v||'').slice(0,5), tm = r => ({...r, time:new Date(r.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})});
     const actors = (await this.sb.rpc('admin_actor_names')).data || [];   // «نُفّذت بواسطة» (الخطوة DB)
     const ledger = (await this.sb.rpc('finance_ledger')).data || {};      // المصروفات وأنواعها (الخطوة DC)
@@ -1761,14 +1769,17 @@ export function makeDemo(){
   return D;
 }
 
-export let Store = LocalStore;
+/* نسخة الموقع الفعلية تُبنى بمفاتيح القاعدة، فلا تحمل شيفرة الوضع التجريبي ولا بياناته الوهمية (الخطوة DL) */
+const CLOUD = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+export let Store = CLOUD ? CloudStore : LocalStore;
+export const demoApi = () => CLOUD ? null : { LocalStore, cohortArchived, cohortState, progCode, enrollsOf, takenOf, activeCohortOf, makeSaudiId, riyadhNow };
 /* يُستدعى مرة واحدة من boot() بعد تحميل كل الوحدات */
 const ONCE_METHODS = ['register','registerSubscription','requestCustomPlan','orderReportTransfer','reviewOrder','setOrderProvisional','confirmOrderPayment','addOrderPayment','receivePayment','refundOrder','voidRefund',
   'cancelOrder','changePlan','fixOrder','setDiscount','setSchedule','saveOrderMeta','saveExpense','voidExpense','certFee','saveSubscription','extendSubscription','importLegacy','placeRequests','createTestTrainee',
   'cancelSessions','revokeSessionBreak','adminNotify','createCampaign','saveAssistantResponse','saveProgram','savePackage','savePlan','savePartner','saveException','saveCohort','savePolicy','saveTeacher','saveGuardianLink',
   'adminSaveQuestion','adminImportQuestions','importSharedBank','saveSlot','generateReport','teacherNotify','saveAssignment','saveLecture','saveUnit','saveItem','copyCourse','saveGroup','saveQuestion','forumPost','startAttempt','sendMessage'];
 export function initStore(){
-  if(SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase){ CloudStore.init(); Store = CloudStore; }
+  if(CLOUD){ if(!window.supabase) throw new Error('supabase_missing'); CloudStore.init(); }
   else { LocalStore.load(); window.addEventListener('storage', e => { if(e.key === LocalStore.key && e.newValue) LocalStore.load(); }); }   // الوضع التجريبي: تحديث من الألسنة الأخرى
   coalesce(Store, ONCE_METHODS);   // الضغط المزدوج = نداء واحد (الخطوة DI)
 }

@@ -5,7 +5,7 @@
 import { $$, esc, fmtNum } from './utils.js';
 import { ic, ringSvg, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { setBusy } from './features.js';
+import { setBusy } from './ui_kit.js';
 import { answerLog, analyze, LEVEL, MIN_ANSWERS, simHistory } from './analysis_logic.js';
 import { UNCAT } from './sim_logic.js';
 

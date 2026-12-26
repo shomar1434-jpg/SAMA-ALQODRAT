@@ -2,8 +2,8 @@
 import { $, $$, esc, fmtNum, fmtMoney, fmtDate, riyadhNow, matchQ } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { setBusy } from './features.js';
-import { modal, closeModal } from './views2_programs.js';
+import { setBusy } from './ui_kit.js';
+import { modal, closeModal } from './ui_kit.js';
 import { reauth } from './admins_views.js';
 import { ARCHIVE_STATE, ARCHIVE_DAYS, confirmNameOk } from './archive_logic.js';
 import { holdToConfirm } from './moments.js';

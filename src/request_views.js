@@ -3,8 +3,8 @@
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { Store, openCohortOf } from './data2.js';
-import { modal, closeModal } from './views2_programs.js';
-import { setBusy } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { setBusy } from './ui_kit.js';
 
 /* الطلبات المعلّقة مجمّعة بالبرنامج، والدفعة المفتوحة إن وُجدت */
 export function pendingByProgram(AD, today = riyadhNow().date){
