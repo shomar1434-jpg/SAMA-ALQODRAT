@@ -3,6 +3,7 @@
    ويرسل رابط البوابة عبر واتساب (بلا رمز)؛ صاحب الحساب يكتب هويته على جهازه فيظهر له الرمز وحده. تظهر للإدارة
    الحالة فقط: لم يُفعَّل، بانتظار التفعيل، تم التفعيل — بلا رموز ولا أنواع أجهزة.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, esc, fmtNum, matchQ, riyadhNow } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -63,12 +64,12 @@ function draw(){
       <label class="sr-only" for="ac-m">مدة التفعيل</label><select class="inp" id="ac-m" title="مدة بقاء التفعيل مفتوحًا">${WINDOW_MINUTES.map(([m, t]) => `<option value="${m}" ${aMin === m ? 'selected' : ''}>مفتوح ${t}</option>`).join('')}</select>
       <button class="btn pri sm" id="acBulk" ${list.some(p => p.st === 'none') ? '' : 'disabled'}>${ic('lock')} تفعيل المعروضين غير المفعَّلين</button>
       <button class="btn sm" id="acPrint" ${list.some(p => p.st === 'wait') ? '' : 'disabled'}>${ic('form')} كشف بانتظار التفعيل</button></div>
-    ${list.length ? `<div class="card rv" id="acList"><div class="tblwrap"><table class="tb"><thead><tr><th>الاسم</th><th>الجوال</th><th>الحالة</th><th></th></tr></thead><tbody>${list.slice(0, 400).map(p => `<tr><td>${esc(p.name)}${secTag(p)}${p.extra ? `<div class="hint">${esc(p.extra)}</div>` : ''}</td><td class="num" dir="ltr">${esc(p.phone)}</td>
+    ${list.length ? `<div class="card rv" id="acList"><div class="tblwrap"><table class="tb"><thead><tr><th>الاسم</th><th>الجوال</th><th>الحالة</th><th></th></tr></thead><tbody>${pageOf('access', list, [aRole, aQ, aSec, aOnly, aSub]).map(p => `<tr><td>${esc(p.name)}${secTag(p)}${p.extra ? `<div class="hint">${esc(p.extra)}</div>` : ''}</td><td class="num" dir="ltr">${esc(p.phone)}</td>
         <td data-acst="${p.st}">${p.st === 'on' ? `<span class="pill dot ok">${ACT_STATE.on}</span>${p.live ? `<div class="hint" data-acwin>مهلة تفعيل لجهاز آخر مفتوحة · تُغلق بعد ${left(p.w.expires_at)}</div>` : ''}`
           : p.st === 'wait' ? `<span class="pill dot warn">${ACT_STATE.wait}</span><div class="hint">يُغلق بعد ${left(p.w.expires_at)}${p.pw ? ' · لديه كلمة مرور' : ''}</div>`
           : p.st === 'pw' ? `<span class="pill dot info">${ACT_STATE.pw}</span><div class="hint">يدخل بهويته وكلمة مروره دون تفعيل جديد</div>` : `<span class="pill dot g">${ACT_STATE.none}</span>`}</td>
         <td style="white-space:nowrap">${p.live ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(waOf(p))}">${ic('send')} واتساب الرابط</a> <button class="btn sm" data-ax="${p.phone}">إيقاف</button>`
-          : `<button class="btn sm pri" data-ai="${p.phone}">${p.st === 'on' ? 'تفعيل جهاز آخر' : p.st === 'pw' ? 'تفعيل جهاز جديد' : 'تفعيل'}</button>`}${p.dev ? ` <button class="btn sm danger soft" data-av="${p.phone}">إلغاء الأجهزة</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>` : emptyBox('لا حسابات بهذه التصفية')}`;
+          : `<button class="btn sm pri" data-ai="${p.phone}">${p.st === 'on' ? 'تفعيل جهاز آخر' : p.st === 'pw' ? 'تفعيل جهاز جديد' : 'تفعيل'}</button>`}${p.dev ? ` <button class="btn sm danger soft" data-av="${p.phone}">إلغاء الأجهزة</button>` : ''}</td></tr>`).join('')}</tbody></table></div>${moreHtml('access')}</div>` : emptyBox('لا حسابات بهذه التصفية')}`;
   $$('[data-ar]').forEach(b => b.onclick = () => { aRole = b.dataset.ar; aOnly = 'all'; draw(); });
   $('#ac-q').oninput = e => { aQ = e.target.value; clearTimeout(draw.t); draw.t = setTimeout(() => { draw(); const i = $('#ac-q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 300); };
   $('#ac-o').onchange = e => { aOnly = e.target.value; draw(); };
@@ -83,6 +84,7 @@ function draw(){
   $('#acBulk').onclick = () => { const t = list.filter(p => p.st === 'none'), mt = WINDOW_MINUTES.find(([m]) => m === aMin)[1];
     confirmBox('تفعيل جماعي', `سيُفتح التفعيل ${mt} لـ ${fmtNum(t.length)} حسابًا، لجهاز واحد لكل حساب. أرسل بعدها رابط البوابة لكل واحد من زر واتساب أو اطبع الكشف. لا تظهر أي رموز.`, async () => {
       const r = await Store.openActivationBulk(aRole, t.map(p => p.phone), aMin); await reload(); toast(`فُتح التفعيل لـ ${fmtNum(r.filter(x => !x.error).length)} حسابًا`); }, 'فتح التفعيل'); };
+  bindMore('access', draw);
   $('#acPrint').onclick = () => { const w = list.filter(p => p.st === 'wait');
     printDocs([docShell({ docNo:'ACT-' + new Date().toISOString().slice(0, 10).replace(/-/g, ''), title:'كشف تفعيل الحسابات', sub:`${ROLE_TXT[aRole]}${aSec !== 'all' ? ' · ' + SECTIONS[aSec] : ''} · بانتظار التفعيل`,
       body:`<table class="inv-t"><thead><tr><th>م</th><th>الاسم</th><th>الجوال</th><th>يُغلق التفعيل</th><th>التوقيع</th></tr></thead><tbody>${w.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.name)}</td><td dir="ltr">${x.phone}</td><td>${left(x.w.expires_at)}</td><td></td></tr>`).join('')}</tbody></table>`,

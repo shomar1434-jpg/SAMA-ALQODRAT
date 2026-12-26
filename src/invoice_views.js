@@ -2,6 +2,7 @@
    الإدارة: «الفواتير» (#admin-invoices) — مرجع المسؤول لمراجعة الحسابات.
    قائمة وتصفية وإجماليات، عرض الفاتورة وإرفاق صورة الإيصال، طباعة A4، كشف الفترة، وتصدير CSV.
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -58,12 +59,13 @@ export function pageInvoices(){
       <div class="field" style="margin:0"><label for="if-s">الحالة</label><select class="inp" id="if-s">${[['issued', 'السارية'], ['refund', 'إشعارات الاسترداد'], ['void', 'الملغاة'], ['all', 'الكل']].map(([k, v]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div class="field" style="margin:0;flex:1;min-width:200px"><label for="if-q">بحث</label><input class="inp" id="if-q" type="search" placeholder="رقم الفاتورة أو الطلب، الاسم، الجوال، مرجع التحويل" value="${esc(f.q)}"></div>
       <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><button class="btn sm" id="ifP" ${list.length ? '' : 'disabled'}>${ic('form')} طباعة الكشف</button><button class="btn sm" id="ifC" ${list.length ? '' : 'disabled'}>${ic('copy')} تصدير CSV</button></div></div>
-    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>صاحب الخدمة</th><th>الخدمة</th><th>مبلغ الخدمة</th><th>المدفوع</th><th>المتبقي</th><th>مرجع التحويل</th><th>الحالة</th><th></th></tr></thead><tbody>${list.map(i => `<tr><td class="num" dir="ltr"><b>${i.number}</b></td><td>${fmtShort(i.issue_date)}</td><td>${esc(i.customer_name)}<div class="hint num" dir="ltr">${esc(i.customer_phone)}</div></td><td style="max-width:220px">${esc(i.service)}<div class="hint">${KIND_TXT[i.kind] || ''}</div></td>
+    ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb"><thead><tr><th>رقم الفاتورة</th><th>التاريخ</th><th>صاحب الخدمة</th><th>الخدمة</th><th>مبلغ الخدمة</th><th>المدفوع</th><th>المتبقي</th><th>مرجع التحويل</th><th>الحالة</th><th></th></tr></thead><tbody>${pageOf('invoices', list, f).map(i => `<tr><td class="num" dir="ltr"><b>${i.number}</b></td><td>${fmtShort(i.issue_date)}</td><td>${esc(i.customer_name)}<div class="hint num" dir="ltr">${esc(i.customer_phone)}</div></td><td style="max-width:220px">${esc(i.service)}<div class="hint">${KIND_TXT[i.kind] || ''}</div></td>
         <td class="num">${fmtNum(i.total)}</td><td class="num"><b>${isRefund(i) ? '−' : ''}${fmtNum(i.paid)}</b>${docLines(i).length > 1 ? `<div class="hint">${docLines(i).length} طرق</div>` : ''}</td><td class="num">${isRefund(i) ? '—' : fmtNum(i.remaining)}</td><td class="num" dir="ltr">${esc(i.transfer_ref || '—')}${i.has_receipt ? `<div class="hint" dir="rtl">${ic('check')} إيصال</div>` : ''}</td>
-        <td>${isRefund(i) ? '<span class="pill bad">استرداد</span> ' : ''}<span class="pill dot ${INV_TONE[i.status]}">${INV_ST[i.status]}</span></td><td><button class="btn sm pri" data-io="${i.id}">فتح</button></td></tr>`).join('')}</tbody></table></div></div>`
+        <td>${isRefund(i) ? '<span class="pill bad">استرداد</span> ' : ''}<span class="pill dot ${INV_TONE[i.status]}">${INV_ST[i.status]}</span></td><td><button class="btn sm pri" data-io="${i.id}">فتح</button></td></tr>`).join('')}</tbody></table></div>${moreHtml('invoices')}</div>`
       : emptyBox(all.length ? 'لا فواتير بهذه التصفية' : 'لا توجد فواتير بعد', all.length ? '' : 'تصدر الفاتورة تلقائيًا عند «تأكيد وصول المبلغ» في صفحة طلبات الشراء.')}`;
   const set = (k, v) => { iF[k] = v; pageInvoices(); };
   $$('[data-it]').forEach(b => b.onclick = () => set('tab', b.dataset.it));
+  bindMore('invoices', pageInvoices);
   $('#if-a').onchange = e => set('from', e.target.value); $('#if-b').onchange = e => set('to', e.target.value); $('#if-s').onchange = e => set('st', e.target.value);
   $('#if-q').oninput = e => { iF.q = e.target.value; clearTimeout(pageInvoices.t); pageInvoices.t = setTimeout(() => { pageInvoices(); const x = $('#if-q'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
   $('#ifP').onclick = () => printDocs([statementHtml(list.slice().reverse(), f)], 'كشف الفواتير');

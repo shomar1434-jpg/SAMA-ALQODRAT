@@ -1,4 +1,5 @@
 import { pageAssistant } from './assistant_views.js';
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { editTraineeModal } from './import_views.js';
 import { statementModal } from './statement_views.js';
 import { adminWeeklyModal } from './weekly_views.js';
@@ -465,12 +466,13 @@ export function pageTrainees(){
    `${changeReqHtml()}${testAccountsHtml()}<div class="filters rv" style="--i:1"><span class="lbl">${ic('search')}</span><input class="inp" id="tq" placeholder="أي جزء من الاسم، السجل المدني، الجوال، رقم الطلب" value="${esc(trQ)}" style="min-width:260px;flex:1">${scopeSelect('tsc',trSc)}
      <select class="inp" id="tp" style="max-width:280px"><option value="all">كل البرامج</option>${allCats().map(c=>{ const ps=programs.filter(p=>p.category===c&&enrollments.some(e=>e.program_id===p.id)); return ps.length?`<optgroup label="${esc(c)}">${ps.map(p=>`<option value="${p.id}" ${trP===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</optgroup>`:''; }).join('')}</select></div>
    ${list.length?`<div class="tbw rv" style="--i:2"><table class="tb"><thead><tr><th>المتدرب</th><th>السجل المدني</th><th>الجوال</th><th>المدينة</th><th>الدفعات</th><th></th></tr></thead><tbody>
-   ${list.slice(0,400).map(t=>`<tr><td><div class="who"><span class="avatar ${t.gender==='أنثى'?'f':''}">${esc(t.full_name[0])}</span><div><b style="font-weight:500">${esc(t.full_name)}</b><div class="hint">${esc(t.education||'')}${t.employer?` · ${esc(t.employer)}`:''}</div></div></div></td>
+   ${pageOf('trainees', list, [trQ, trP, trSc]).map(t=>`<tr><td><div class="who"><span class="avatar ${t.gender==='أنثى'?'f':''}">${esc(t.full_name[0])}</span><div><b style="font-weight:500">${esc(t.full_name)}</b><div class="hint">${esc(t.education||'')}${t.employer?` · ${esc(t.employer)}`:''}</div></div></div></td>
      <td dir="ltr" style="text-align:right">${esc(t.national_id)}</td><td dir="ltr" style="text-align:right">${esc(t.phone)}</td><td>${esc(t.city||'')}</td>
      <td style="min-width:260px"><div style="display:flex;flex-direction:column;gap:4px">${ensOf(t).map(e=>{ const c=AD.cohorts.find(x=>x.id===e.cohort_id); if(!c) return ''; const ds=sessionDays(c,riyadhNow().date).filter(d=>d>=e.created_at.slice(0,10)), n=attendance.filter(a=>a.enrollment_id===e.id).length, r=ds.length?Math.round(n/ds.length*100):null;
        return `<button class="enr" data-cv="${c.id}"><span class="pill dot ${e.status==='ملغى'?'bad':STATE_PILL[cohortState(c)]}">${e.status==='ملغى'?'ملغى':STATE_TXT[cohortState(c)]}</span><span style="flex:1;text-align:right">${esc(short(progName(e.program_id)))} · د${fmtNum(c.number)}</span><span class="hint num">${r===null?'—':fmtNum(r)+'٪'}</span></button>`; }).join('')}</div></td>
      <td style="white-space:nowrap"><button class="btn sm" data-ted="${t.id}" title="تعديل بيانات المتدرب" aria-label="تعديل بيانات ${esc(t.full_name)}">${ic('edit')}</button> <button class="btn sm" data-tst="${t.id}" title="كشف الحساب" aria-label="كشف حساب ${esc(t.full_name)}">${ic('receipt')}</button> <button class="btn sm" data-twr="${t.id}" title="تقرير الأسبوع" aria-label="تقرير أسبوع ${esc(t.full_name)}">${ic('calendar')}</button>${['owner','full'].includes(ME?.role)?` <button class="btn sm danger soft" data-del="${t.id}" title="حذف المتدرب نهائيًا" aria-label="حذف ${esc(t.full_name)}">${ic('trash')}</button>`:''}</td></tr>`).join('')}
-   </tbody></table></div>${list.length>400?`<p class="hint">تظهر أول ٤٠٠ نتيجة. استخدم البحث لتضييق القائمة.</p>`:''}` : emptyBox('لا يوجد متدربون مطابقون','غيّر البحث أو المرشح.')}`;
+   </tbody></table>${moreHtml('trainees')}</div>` : emptyBox('لا يوجد متدربون مطابقون','غيّر البحث أو المرشح.')}`;
+  bindMore('trainees', pageTrainees);
   $('#tsc').onchange=e=>{ trSc=e.target.value; pageTrainees(); };
   $('#tq').oninput=e=>{ trQ=e.target.value; clearTimeout(window._tq); window._tq=setTimeout(()=>{ pageTrainees(); const el=$('#tq'); el.focus(); el.setSelectionRange(el.value.length,el.value.length); },300); };
   $('#tp').onchange=e=>{ trP=e.target.value; pageTrainees(); };

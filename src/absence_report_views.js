@@ -2,6 +2,7 @@
    قائمة بكل متدرب غائب (الاسم، الخدمة، القسم، عدد أيام الغياب، آخر غياب، حالة الإبلاغ)،
    والضغط على الاسم يفتح أيام الغياب بتواريخها مع ثلاثة إجراءات: طباعة إشعار رسمي (A4)،
    وواتساب لولي الأمر من جهاز المسؤول (لا إرسال آلي)، وإشعار في بوابة ولي الأمر يُسجَّل وقت اطّلاعه عليه. */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, DAYS, dowOf, esc, fmtDate, fmtNum, fmtShort, matchQ, nameCmp, riyadhNow, t12 } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -59,13 +60,13 @@ export function pageAbsence(){
       <p class="hint" data-absum style="margin:10px 0 0">${periodTxt()} · <b>${fmtNum(list.length)}</b> متدربًا غائبًا · مجموع أيام الغياب <b>${fmtNum(total)}</b> · أُبلغ <b>${fmtNum(told)}</b> منهم</p>
     </div>
     ${list.length ? `<div class="tbw rv" style="--i:1"><table class="tb" id="abList"><thead><tr><th>المتدرب</th><th>الخدمة</th><th>القسم</th><th>أيام الغياب</th><th>آخر غياب</th><th>نسبة الحضور</th><th>الإبلاغ</th></tr></thead><tbody>
-      ${list.map(r => `<tr><td><button type="button" class="linkbtn" data-abo="${r.key}" style="min-height:44px;text-align:start">${esc(r.t.full_name)}</button></td>
+      ${pageOf('absence', list, F).map(r => `<tr><td><button type="button" class="linkbtn" data-abo="${r.key}" style="min-height:44px;text-align:start">${esc(r.t.full_name)}</button></td>
         <td>${esc(r.label)}</td><td>${SECTIONS[r.section] || ''}</td>
         <td class="num"><b data-abd>${fmtNum(r.days)}</b>${r.prior ? `<div class="hint">منها ${fmtNum(r.prior)} قبل المتابعة</div>` : ''}</td>
-        <td>${r.last ? fmtShort(r.last) : '—'}</td><td class="num">${r.rate == null ? '—' : fmtNum(r.rate) + '٪'}</td><td>${statusHtml(r)}</td></tr>`).join('')}</tbody></table></div>`
+        <td>${r.last ? fmtShort(r.last) : '—'}</td><td class="num">${r.rate == null ? '—' : fmtNum(r.rate) + '٪'}</td><td>${statusHtml(r)}</td></tr>`).join('')}</tbody></table>${moreHtml('absence')}</div>`
       : emptyBox('لا غياب في هذا النطاق', 'جرّب توسيع الفترة أو تغيير المرشحات.')}`;
-  const redraw = () => pageAbsence();
-  $('#abQ').oninput = e => { F.q = e.target.value; const pos = e.target.selectionStart; redraw(); const i = $('#abQ'); i.focus(); try { i.setSelectionRange(pos, pos); } catch(_){} };
+  const redraw = () => pageAbsence(); bindMore('absence', redraw);
+  $('#abQ').oninput = e => { F.q = e.target.value; clearTimeout(pageAbsence.t); pageAbsence.t = setTimeout(() => { const old = $('#abQ'); if(!old) return; const pos = old.selectionStart; redraw(); const i = $('#abQ'); i.focus(); try { i.setSelectionRange(pos, pos); } catch(_){} }, 200); };
   $('#abSec').onchange = e => { F.sec = e.target.value; redraw(); };
   $('#abKind').onchange = e => { F.kind = e.target.value; redraw(); };
   $('#abMin').onchange = e => { F.min = +e.target.value; redraw(); };

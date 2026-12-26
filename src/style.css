@@ -2000,3 +2000,7 @@ body.lr-lock{overflow:hidden}
 .fr-mo i.out,.fr-key.out{background:var(--warning)}
 .fr-key{display:inline-block;width:14px;vertical-align:middle}
 tr.muted td{opacity:.6}
+/* الخطوة DM: ذيل القوائم الطويلة «عرض 50 أخرى» */
+.rows-more{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:12px}
+.rows-more .btn{min-height:44px}
+tr[tabindex="-1"]:focus{outline:2px solid var(--primary, currentColor);outline-offset:-2px}

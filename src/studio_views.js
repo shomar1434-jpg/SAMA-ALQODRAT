@@ -2,6 +2,7 @@
    استوديو سما للبث (الخطوة AZ): تبويب «البث المباشر» للمدرب (جدولة المحاضرات وربط بث يوتيوب من قاعة Zoom)،
    وللمتدرب (مشغّل مضمَّن بملء الشاشة، والقادمة، ومكتبة التسجيلات)، وصفحة الإدارة «استوديو البث» (#admin-studio).
    ===================================================================== */
+import { pageOf, moreHtml, bindMore } from './rows.js';
 import { $, $$, esc, fmtNum, fmtShort, t12, matchQ } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
@@ -150,11 +151,11 @@ export async function pageStudio(titleBar){
       `<div class="grid g4" style="margin-bottom:14px">${[['مباشر الآن', n('live'), 'bad'], ['القادمة', n('upcoming'), 'info'], ['المنتهية', n('ended'), 'g'], ['بلا رابط يوتيوب', L.filter(l => !l.youtube_id && ['live', 'upcoming'].includes(lectureState(l, now))).length, 'warn']].map(([k, v, c]) => `<div class="card pad ostat"><span class="hint"><span class="pill dot ${c}" aria-hidden="true" style="padding:0;background:none"></span>${k}</span><b class="num">${fmtNum(v)}</b></div>`).join('')}</div>
       <div class="filters"><select class="inp" id="st-s" aria-label="الحالة" style="width:auto">${[['all', 'كل الحالات'], ...Object.entries(LEC_STATE)].map(([k, v]) => `<option value="${k}" ${aSt === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <input class="inp" id="st-q" type="search" placeholder="العنوان أو المدرب أو المقرر" value="${esc(aQ)}" style="flex:1;min-width:200px"></div>
-      ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb" id="stT"><thead><tr><th>المحاضرة</th><th>المدرب</th><th>المقرر أو الدفعة</th><th>الموعد</th><th>الحالة</th><th>يوتيوب</th><th></th></tr></thead><tbody>${list.map(l => { const st = lectureState(l, now);
+      ${list.length ? `<div class="card rv"><div class="tblwrap"><table class="tb" id="stT"><thead><tr><th>المحاضرة</th><th>المدرب</th><th>المقرر أو الدفعة</th><th>الموعد</th><th>الحالة</th><th>يوتيوب</th><th></th></tr></thead><tbody>${pageOf('lectures', list, [aSt, aQ]).map(l => { const st = lectureState(l, now);
         return `<tr><td>${esc(l.title)}</td><td>${esc(l.teacher_name)}</td><td>${esc(l.program_name || l.subject || '')}${l.section && l.section !== 'all' ? `<div class="hint">قسم ${SECTIONS[l.section]}</div>` : ''}</td><td class="num">${when(l)}</td>
           <td><span class="pill dot ${LEC_TONE[st]}">${LEC_STATE[st]}</span></td><td>${l.youtube_id ? `<a class="linkbtn" href="https://youtube.com/watch?v=${esc(l.youtube_id)}" target="_blank" rel="noopener">فتح</a>` : '—'}</td>
-          <td>${['live', 'upcoming'].includes(st) ? `<button class="btn sm danger soft" data-sx="${l.id}:${st === 'live' ? 'ended' : 'cancelled'}">${st === 'live' ? 'إنهاء' : 'إلغاء'}</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div></div>` : emptyBox(L.length ? 'لا نتائج بهذه التصفية' : 'لا محاضرات بعد', 'يجدول المدربون محاضراتهم من بواباتهم.')}`;
-    tabs(); $('#st-s').onchange = e => { aSt = e.target.value; draw(); };
+          <td>${['live', 'upcoming'].includes(st) ? `<button class="btn sm danger soft" data-sx="${l.id}:${st === 'live' ? 'ended' : 'cancelled'}">${st === 'live' ? 'إنهاء' : 'إلغاء'}</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>${moreHtml('lectures')}</div>` : emptyBox(L.length ? 'لا نتائج بهذه التصفية' : 'لا محاضرات بعد', 'يجدول المدربون محاضراتهم من بواباتهم.')}`;
+    tabs(); bindMore('lectures', draw); $('#st-s').onchange = e => { aSt = e.target.value; draw(); };
     let t; $('#st-q').oninput = e => { aQ = e.target.value; clearTimeout(t); t = setTimeout(() => { draw(); const el = $('#st-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250); };
     $$('[data-sx]').forEach(b => b.onclick = async () => { const [id, st] = b.dataset.sx.split(':'); setBusy(b, true, '…');
       try { await Store.setLectureStatus(id, st); L = await Store.adminLectures(); toast('حُدّثت المحاضرة'); draw(); } catch(x){ setBusy(b, false); toast(x.message); } }); };
