@@ -7,8 +7,8 @@ import { ic, toast } from './views2_head.js';
 import { Store } from './data2.js';
 import { SECTIONS } from './qudurat.js';
 import { BREAK_REASONS, breakReasonText, checkBreak, canRevokeBreak, BREAK_BACK_DAYS } from './break_logic.js';
-import { setBusy } from './features.js';
-import { confirmBox } from './views2_programs.js';
+import { setBusy } from './ui_kit.js';
+import { confirmBox } from './ui_kit.js';
 
 const secTxt = s => s.length === 2 ? 'البنون والبنات' : SECTIONS[s[0]] || '';
 const sessionsTxt = list => Object.keys(SECTIONS).map(sec => { const d = list.filter(x => x.section === sec); return d.length ? `<div><b>${SECTIONS[sec]}:</b> ${fmtNum(d.length)} جلسة (${d.map(x => fmtShort(x.date)).join('، ')})</div>` : ''; }).join('');

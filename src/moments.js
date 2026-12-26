@@ -1,7 +1,7 @@
 /* لحظات الواجهة (UI Moments، رخصة MIT، معاد بناؤها بهوية سِجِل): عدّاد دوّار، زر ضغط مطوّل، نسخ بتأكيد، جرس يتأرجح،
    إرسال بطائرة ورقية، تجهيز الطباعة بحلقة. كلها تحترم «تقليل الحركة»، ولا شيفرة تُنفَّذ عند التحميل. */
 import { ic } from './views2_head.js';
-import { liveSay } from './features.js';
+import { liveSay } from './ui_kit.js';
 
 export const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(_) { return false; } };
 const play = (el, frames, opts) => { if(!el || reduced() || !el.animate) return null; try { return el.animate(frames, opts); } catch(_) { return null; } };

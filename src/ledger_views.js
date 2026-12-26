@@ -8,11 +8,11 @@
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow, matchQ } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { modal, closeModal } from './views2_programs.js';
-import { AD, reloadAD } from './views2_admin.js';
-import { setBusy, toLatin } from './features.js';
-import { docShell, printDocs } from './print.js';
+import { titleBar } from './ui_kit.js';
+import { modal, closeModal } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
+import { setBusy, toLatin } from './ui_kit.js';
+import { docShell, printDocs } from './print_core.js';
 import { PAY_METHODS } from './order_logic.js';
 import { compressImage } from './invoice_views.js';
 import { writeXlsx } from './xlsx_lite.js';

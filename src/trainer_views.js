@@ -4,13 +4,13 @@
    ===================================================================== */
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow, t12, nameCmp } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
-import { modal, closeModal } from './views2_programs.js';
-import { docShell, printDocs, fmtGreg, fmtHijri } from './print.js';
+import { modal, closeModal } from './ui_kit.js';
+import { docShell, printDocs, fmtGreg, fmtHijri } from './print_core.js';
 import { Store } from './data2.js';
 import { teacherDashboard } from './portal_logic.js';
 import { teacherTeaches } from './learning_logic.js';
 import { setHwPreset } from './learning_views.js';
-import { setBusy } from './features.js';
+import { setBusy } from './ui_kit.js';
 import { SECTIONS } from './qudurat.js';
 import { analysisHtml } from './analysis_views.js';
 import { smartGroups, daySummary, BIO_MAX, CV_MAX, AVATAR_MAX, GROUP_NAME_MAX, PEOPLE_FLAGS, peopleRows, peopleFilter, traineeCard } from './trainer_logic.js';

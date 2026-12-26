@@ -1,44 +1,36 @@
 import { programImg, stBadge } from './program_showcase.js';
 import { PORTAL_ART, PORTAL_PHOTO } from './portal_art.js';
 import { LOGO } from './assets/logo.js';
-import { CATEGORIES, CAT_ICON, CENTER, catPill } from './catalog.js';
+import { CAT_ICON, CENTER, catPill } from './catalog.js';
 import { PAGE, adminBase, publicBase, portalBase } from './config.js';
 import { STATE_TXT, Store, activeCohortOf, cohortArchived, cohortState, isSessionDay, priceTxt, progCode, takenOf } from './data2.js';
-import { liveSay, setBusy, showErrorSummary, toLatin, wireFormA11y } from './features.js';
+import { liveSay, setBusy, showErrorSummary, toLatin, wireFormA11y } from './ui_kit.js';
 import { siteFooter, viewHome } from './landing.js';
 import { viewPlacement, plLinkFields, plLinkDone } from './placement_views.js';
-import { closePrint } from './print.js';
-import { $, $$, CITIES, DAYS, EDU, esc, fmtDate, fmtMoney, fmtNum, fmtShort, riyadhNow, t12, toMin, uid, validSaudiId, nidFormat, matchQ } from './utils.js';
-import { viewAdmin } from './views2_admin.js';
+import { closePrint, printDocs } from './print_core.js';
+import { setAD } from './admin_state.js';
+import { $, $$, CITIES, EDU, esc, fmtDate, fmtMoney, fmtNum, fmtShort, riyadhNow, t12, toMin, validSaudiId, nidFormat, matchQ } from './utils.js';
 import { countUp, emptyBox, ic, quiet, skeleton, toast } from './views2_head.js';
-import { closeModal } from './views2_programs.js';
-import { viewPlanPage } from './qudurat_views.js';
+import { closeModal } from './ui_kit.js';
+import { viewPlanPage } from './plan_views.js';
 import { planOpen, sessionOn, SECTIONS, subStatus, DURATION_TXT, planTotal } from './qudurat.js';
-import { placeRing, copyFeedback } from './moments.js';
+import { placeRing } from './moments.js';
 import { ageOn, isMinor, isChild, MIN_AGE, isKidsProgram, CONSENT_TEXT } from './identity_logic.js';
 import { NATIONALITIES, NAT_MAX } from './xapi_logic.js';
 import { viewCertPage } from './cert_public.js';
-import { waLink, WA_LOGO, viewContact, viewManarGuide } from './landing.js';
+import { viewContact, viewManarGuide } from './landing.js';
+import { waLink, WA_LOGO } from './ui_kit.js';
 import { orderPanelHtml, bindOrderPanel } from './order_panel.js';
 import { viewPolicies, viewPolicy, bindPolicyConsent } from './policy_views.js';
+import { cohortLabel, catSort, hoursTxt, daysTxt, deviceId, checkinMsg, daysList, baseUrl, makeQR, copyText, programUrl, kpiCard, titleBar } from './ui_kit.js';
 
 /* =====================================================================
    أدوات العرض المشتركة
    ===================================================================== */
-export const daysTxt = n => n==null ? '—' : n===1 ? 'يوم واحد' : n===2 ? 'يومان' : n<=10 ? `${fmtNum(n)} أيام` : `${fmtNum(n)} يومًا`;
-export const hoursTxt = n => n==null ? '—' : n<=10 && n>2 ? `${fmtNum(n)} ساعات` : `${fmtNum(n)} ساعة`;
-export const catSort = (a,b) => { const ia=CATEGORIES.indexOf(a), ib=CATEGORIES.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib) || a.localeCompare(b,'ar'); };
-export const daysList = c => (c.days||[]).map(d=>DAYS[d]).join('، ');
-export const baseUrl = s => ((s && s.checkin_url || '').trim().replace(/#.*$/,'')) || publicBase();
-export const programUrl = (p, s) => baseUrl(s) + '#' + progCode(p);
+
 export const fld = (n,l,req,html,hint='')=>`<div class="field"><label>${l} ${req?'<i>*</i>':''}</label>${html}${hint?`<span class="hint fh" data-h="${n}">${hint}</span>`:''}<div class="errtxt" data-e="${n}"></div></div>`;
 export const rv = (l,v)=>`<div><span>${l}</span><b>${esc(v)}</b></div>`;
-export const titleBar = (pill, title, p, extra='') => `<div class="ptitle rv"><div><span class="hero-pill">${pill}</span><h2>${title}</h2><p>${p}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${extra}</div></div>`;
-export const kpiCard = (i, icon, tone, label, val, suf, sub) => `<div class="kpi rv t-${tone}" style="--i:${i}"><span class="kic">${ic(icon)}</span><span>${label}</span><b class="num" data-count="${val}" data-suf="${suf||''}">0</b><small>${sub}</small></div>`;
-export const short = s => s.length>24 ? s.slice(0,23)+'…' : s;
-export const cohortLabel = c => c.number==null ? (c.section ? `قسم ${c.section}` : 'اشتراك باقة') : `الدفعة ${fmtNum(c.number)}`;
-export function makeQR(el, text, size=300){ try{ el.innerHTML=''; new QRCode(el,{text, width:size, height:size, colorDark:'#0D2F33', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M}); }catch(e){ el.innerHTML=`<div class="hint" style="max-width:260px;word-break:break-all;color:#0F2628">${esc(text)}</div>`; } }
-export async function copyText(t, msg, btn){ if(btn) return copyFeedback(btn, t, msg||'نُسخ'); try{ await navigator.clipboard.writeText(t); toast(msg||'نُسخ'); }catch(e){ toast('تعذّر النسخ في هذا المتصفح'); } }
+
 export function centerFooter(){
   return `<footer class="cfoot rv"><div class="cf-brand"><img src="${LOGO}" alt=""><div><b>${CENTER.name}</b><span class="hint">سجل تجاري ${CENTER.cr} · برامج معتمدة من ${CENTER.accreditor}</span></div></div>
     <div class="cf-items"><span>${ic('pin')}${CENTER.address} · ص.ب ${CENTER.pobox}</span><span dir="ltr">${ic('phone')}${CENTER.phones.join('  ·  ')}</span><span dir="ltr">${ic('mail')}${CENTER.email}</span></div></footer>`;
@@ -66,6 +58,9 @@ export function syncDb(){
   el.className = 'dbst ' + k; el.setAttribute('aria-label', t); el.title = t;
   if(!syncDb.bound){ syncDb.bound = true; window.addEventListener('online', syncDb); window.addEventListener('offline', syncDb); }
 }
+/* صفحات لوحة الإدارة تسجّلها نقطة دخولها (entries/admin.js)، فلا تُحمَّل شيفرتها في الصفحة العامة (الخطوة DL) */
+let viewAdmin = null;
+export function registerAdmin(fn){ viewAdmin = fn; }
 let routing = null, routePending = false;
 export function route(){
   routePending = true;
@@ -411,8 +406,7 @@ export function bindAttendance(st, programCode, onBack){
     await send();
   };
 }
-/* معرّف عشوائي لهذا المتصفح، لكشف تحضير أكثر من متدرب من جهاز واحد (لا يحوي بيانات شخصية) */
-export function deviceId(){ try{ let d=localStorage.getItem('sama_device'); if(!d){ d=uid(); localStorage.setItem('sama_device',d); } return d; }catch(e){ return ''; } }
+
 /* عند وجود أكثر من تسجيل له جلسة الآن: يختار المتدرب برنامجه */
 export function showChoice(r, send, onBack){
   const box=$('#cRes'); $('#cf').classList.add('hidden'); box.classList.remove('hidden');
@@ -423,20 +417,7 @@ export function showChoice(r, send, onBack){
   $$('[data-ch]').forEach(b=>b.onclick=async()=>{ setBusy(b,true,'جارٍ التسجيل'); await send(b.dataset.ch); });
   $('#cAgain').onclick = onBack; $('[data-ch]')?.focus();
 }
-/* عنوان رسالة رفض التحضير ونصها ونبرتها وأيقونتها (صفحة التحضير وشاشة الترحيب في البوابة) */
-export function checkinMsg(r){
-    const first = r.name ? `أهلًا ${esc(r.name.split(' ')[0])}. ` : '';
-    return {
-      bad_code:['رمز اليوم غير صحيح','اكتب الرمز الظاهر على شاشة القاعة.','bad','x'],
-      not_found:['السجل المدني غير موجود في كشف الدفعة', `لا يوجد تسجيل بهذا الرقم${r.program?` في ${cohortLabel(r)} من «${esc(r.program)}»`:''}. تأكد من الرقم أو راجع الاستقبال.`,'bad','x'],
-      not_in_cohort:['السجل المدني غير موجود في كشف الدفعة', `هذا الرقم غير مسجّل في ${r.number?cohortLabel(r):'الدفعات المنعقدة اليوم'}${r.program?` من «${esc(r.program)}»`:''}. تأكد من الرقم أو راجع الاستقبال.`,'bad','x'],
-      no_cohort:['لا توجد دفعة منعقدة', r.upcoming?`تبدأ ${cohortLabel(r.upcoming)} من «${esc(r.program)}» في ${fmtShort(r.upcoming.start)}.`:`لا توجد دفعة منعقدة حاليًا${r.program?` في «${esc(r.program)}»`:''}.`,'warn','calendar'],
-      rate_limited:['محاولات كثيرة من هذا الجهاز','انتظر عشر دقائق ثم حاول مرة أخرى، أو راجع الاستقبال.','warn','timer'],
-      order_pending:['طلبك لم يُعتمد بعد','لا يُسجَّل الحضور قبل اعتماد طلب التسجيل وتأكيد السداد. راجع إدارة المعهد أو تابع طلبك من بوابتك.','warn','timer'],
-      no_program:['البرنامج غير موجود','الباركود لا يطابق أي برنامج. راجع الاستقبال.','bad','x'],
-      no_session:['لا توجد محاضرة الآن', `${first}${r.next?`المحاضرة القادمة ${fmtDate(r.next.date)} الساعة ${t12(r.next.time)}.`:'لا توجد محاضرات قادمة في دفعتك.'}`,'warn','timer'],
-      error:['تعذّر الاتصال', esc(r.msg||'')+' حاول مرة أخرى بعد قليل.','bad','alert'] }[r.reason] || ['تعذّر التسجيل','','bad','alert'];
-}
+
 export function showCheckinResult(r, onBack){
   const box=$('#cRes'); $('#cf').classList.add('hidden'); box.classList.remove('hidden');
   const again = `<button class="btn" style="width:100%;margin-top:16px" id="cAgain">${ic('prev')} رجوع</button>`;
@@ -514,7 +495,7 @@ export function viewPortals(){
 }
 /* الباركود الموحد لكل البرامج والباقات (D-03): يُطبع ويُعلَّق في المعهد ولا يتغير */
 export async function viewQRCheckin(){
-  const app=$('#app'), D=await Store.adminData(), url=baseUrl(D.settings)+'#checkin', n=riyadhNow();
+  const app=$('#app'), D=await Store.adminData({questions:false}), url=baseUrl(D.settings)+'#checkin', n=riyadhNow();
   app.innerHTML = `<div class="display">
     <div class="qrpanel rv"><img src="${LOGO}" alt="" style="height:72px;background:#fff;border-radius:16px;padding:6px;margin-bottom:14px">
       <span class="hero-pill">${ic('qr')}باركود الحضور الموحد</span><h2>تسجيل الحضور اليومي</h2>
@@ -528,14 +509,14 @@ export async function viewQRCheckin(){
   makeQR($('#qr'), url, 320);
   $('#cp').onclick=e=>copyText(url,'نُسخ رابط التحضير',e.currentTarget); $('#pr').onclick=()=>window.print();
   const tick=()=>{ const el=$('#dClock'); if(el) el.textContent=t12(riyadhNow().hm).replace(' ص',' AM').replace(' م',' PM'); }; tick(); timers.push(setInterval(tick,1000));
-  const feed=async()=>{ const d=await Store.adminData(), td=riyadhNow().date;
+  const feed=async()=>{ const d=await Store.todayFeed(), td=riyadhNow().date;
     const rows=[...(d.sub_attendance||[]).filter(a=>a.att_date===td).map(a=>({t:a.time, who:a.trainee_id, st:a.status})), ...d.attendance.filter(a=>a.att_date===td).map(a=>({t:a.time, who:a.trainee_id, st:a.status}))].sort((a,b)=>b.t.localeCompare(a.t)).slice(0,8);
     const el=$('#feed'); if(!el) return;
     el.innerHTML = rows.length ? rows.map(r=>`<div class="fi"><span class="pill dot ${r.st==='متأخر'?'warn':'ok'}">${esc(r.st)}</span><b>${esc((d.trainees.find(t=>t.id===r.who)?.full_name||'').split(' ').slice(0,2).join(' '))}</b><span class="num hint">${t12(r.t.slice(0,5))}</span></div>`).join('') : `<p class="hint">لم يُسجَّل حضور بعد اليوم.</p>`; };
   feed(); timers.push(setInterval(feed, 8000));
 }
 export async function viewQR(code){
-  const app=$('#app'); const D=await Store.adminData(); const p=D.programs.find(x=>progCode(x)===code);
+  const app=$('#app'); const D=await Store.adminData({questions:false}); const p=D.programs.find(x=>progCode(x)===code);
   if(!p){ app.innerHTML=`<div class="wrap">${emptyBox('البرنامج غير موجود')}</div>`; return; }
   const st=D.settings, url=programUrl(p,st), today=riyadhNow().date, c=activeCohortOf(D,p.id,today);
   app.innerHTML = `<div class="display">
@@ -562,7 +543,7 @@ export async function viewQR(code){
   if(st.require_code) Store.todayCode().then(x=>{ if($('#dCode')) $('#dCode').textContent=x; }).catch(()=>{});
   if(!c) return;
   let last=null;
-  const refresh=async()=>{ const d=await Store.adminData(); const td=riyadhNow().date; const att=d.attendance.filter(a=>a.cohort_id===c.id&&a.att_date===td).sort((a,b)=>b.time.localeCompare(a.time));
+  const refresh=async()=>{ const d=await Store.todayFeed(); const td=riyadhNow().date; const att=d.attendance.filter(a=>a.cohort_id===c.id&&a.att_date===td).sort((a,b)=>b.time.localeCompare(a.time));
     const k=$$('.kpi b')[1]; if(k) k.textContent=fmtNum(att.length);
     const ids=att.slice(0,8).map(a=>a.id).join(); if(ids===last) return; last=ids;
     $('#feed').innerHTML = att.slice(0,8).map((a,i)=>{ const t=d.trainees.find(x=>x.id===a.trainee_id); return `<div class="f" style="animation-delay:${i*60}ms"><b style="font-weight:600">${esc(t?.full_name.split(' ').slice(0,2).join(' ')||'—')}</b><span class="pill dot ${a.status==='متأخر'?'warn':'ok'} num">${t12(a.time.slice(0,5))}</span></div>`; }).join('') || emptyBox('لم يُسجَّل حضور اليوم بعد'); };
@@ -581,7 +562,7 @@ export function todaySessions(D, today=riyadhNow().date){
 }
 /* شاشة محاضرات اليوم: الباركود الموحد (للباقات والدورات معًا) وقائمة جلسات اليوم */
 export async function viewDisplay(){
-  const app=$('#app'); const D=await Store.adminData(); const today=riyadhNow().date, url=baseUrl(D.settings)+'#checkin';
+  const app=$('#app'); const D=await Store.adminData({questions:false}); const today=riyadhNow().date, url=baseUrl(D.settings)+'#checkin';
   const L=todaySessions(D, today), now=toMin(riyadhNow().hm);
   app.innerHTML = `<div class="wrap">${titleBar(`${ic('calendar')}${fmtDate(today)}`,'محاضرات اليوم، <em>بباركود حضور واحد</em>','باركود واحد ثابت لكل الدورات وباقات القدرات والتحصيلي: يفتح صفحة «تسجيل الحضور»، ويتعرف النظام من السجل المدني على جلسة المتدرب الآن. اطبعه مرة واحدة وعلّقه، أو اعرضه على شاشة القاعة.',`<a class="btn sm" href="#admin-attendance">${ic('prev')} الحضور اليومي</a>`)}
     <div class="card pad rv" style="--i:1;display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center;margin-bottom:16px">
@@ -603,8 +584,8 @@ export async function viewDisplay(){
   import('./break_views.js').then(m=>m.mountBreaks($('#brkRoot'), ()=>viewDisplay()));   // إلغاء جلسات لفترة مع تعويض تلقائي (الخطوة BR)
   // كشف حضور الجلسة لليوم: معاينة A4 ثم طباعة أو حفظ PDF للاحتفاظ به مرجعًا للمعهد
   $$('[data-abs]').forEach(b=>b.onclick=async()=>{ const [k,id,e]=b.dataset.abs.split(':'); const {absenceModal}=await import('./absence_notify.js'); absenceModal(D, k, id, today, e==='1'); });
-  $$('[data-sheet]').forEach(b=>b.onclick=async()=>{ const [k,id]=b.dataset.sheet.split(':'); const [P,A]=await Promise.all([import('./print.js'), import('./views2_admin.js')]); A.setAD(D);
-    P.printDocs([k==='pkg'?P.sectionSheetHtml(id, today):P.sheetHtml(D.cohorts.find(c=>c.id===id), today)], `كشف حضور ${fmtDate(today)}`); });
+  $$('[data-sheet]').forEach(b=>b.onclick=async()=>{ const [k,id]=b.dataset.sheet.split(':'); const P=await import('./print.js'); setAD(D);
+    printDocs([k==='pkg'?P.sectionSheetHtml(id, today):P.sheetHtml(D.cohorts.find(c=>c.id===id), today)], `كشف حضور ${fmtDate(today)}`); });
 }
 
 /* =====================================================================

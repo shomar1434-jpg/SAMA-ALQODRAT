@@ -2,8 +2,8 @@
 import { Store } from './data2.js';
 import { $, $$, esc, fmtNum, fmtDate, matchQ } from './utils.js';
 import { ic, toast, emptyBox } from './views2_head.js';
-import { modal, closeModal } from './views2_programs.js';
-import { setBusy } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { setBusy } from './ui_kit.js';
 import { waTo } from './absence_notify.js';
 import { demandRows, campaignTargets, campaignText, CAMPAIGN_KIND } from './interest_logic.js';
 

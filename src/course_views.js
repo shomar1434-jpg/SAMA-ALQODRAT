@@ -6,8 +6,8 @@
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow, uid } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { modal, closeModal } from './views2_programs.js';
-import { setBusy } from './features.js';
+import { modal, closeModal } from './ui_kit.js';
+import { setBusy } from './ui_kit.js';
 import { assignmentsFor } from './learning_logic.js';
 import { lectureState } from './studio_logic.js';
 import { ITEM_KINDS, ITEM_ICON, courseTitle, traineeCourses, teacherCourses, courseOutline, courseProgress, courseTraineeIds, unitVisible, topicOrder,

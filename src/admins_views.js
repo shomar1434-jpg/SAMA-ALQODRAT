@@ -5,11 +5,11 @@
 import { $, $$, esc, fmtNum } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { modal, closeModal, confirmBox } from './views2_programs.js';
-import { setBusy } from './features.js';
+import { titleBar } from './ui_kit.js';
+import { modal, closeModal, confirmBox } from './ui_kit.js';
+import { setBusy } from './ui_kit.js';
 import { copyFeedback } from './moments.js';
-import { exportCSV, fmtHijri } from './print.js';
+import { exportCSV, fmtHijri } from './print_core.js';
 import { adminBase } from './config.js';
 import { ADMIN_ROLES, ROLE_HINT, adminRules, isOwner, isFull, AUDIT_SECTIONS, AUDIT_OPS, auditSection, auditOp, auditChanges } from './admin_logic.js';
 

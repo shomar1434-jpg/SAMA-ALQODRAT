@@ -6,8 +6,8 @@
 import { $, $$, esc, fmtDate, fmtShort, t12, toMin, riyadhNow, DAYS } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { setBusy, toLatin } from './features.js';
-import { checkinMsg, deviceId } from './views2_main.js';
+import { setBusy, toLatin } from './ui_kit.js';
+import { checkinMsg, deviceId } from './ui_kit.js';
 import { LOGO } from './assets/logo.js';
 
 const dayName = d => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];

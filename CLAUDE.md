@@ -27,7 +27,7 @@ npm install
 npm run dev      # خادم تطوير
 npm run check    # فحص ثابت + بناء + اختبارات (شغّله قبل كل تسليم)
 ```
-الاختبارات تعمل على `dist/` بعد البناء: `smoke` و`e2e` و`qudurat` و`portals` و`daily` و`learning` و`policies` و`gauge` و`program_portal` و`identity` و`inbox` و`question_banks` و`registration` و`guardian_link` و`cohort_trainer` و`pwa` و`center_links` و`plan_posters` و`orders` و`invoices` و`legacy_import` و`shared_banks` و`device_activation` و`assignment_editor` و`trainer_portal` و`timed_quiz` و`nid_login` و`trainer_extras` و`quiz_builder` و`studio` و`studio_channel` و`assistant_sync` و`assistant_admin` و`assistant_chat` و`assistant_interests` و`test_accounts` و`archive` و`installments` و`home_courses` و`admin_roles` و`open_programs` و`simulator` و`weakness` و`weekly` و`placement` و`portal_password` و`student_results` و`admin_forms` و`live_room` و`futurex` و`live_attendance` و`xapi_events` و`course_pages` و`xapi_conformance` و`sub_filters` و`sub_extend` و`detailed_report` و`billing_grid` و`compat` (التوافقية: `BROWSER=firefox|webkit` في CI) في `tests/`، واختبارات SQL في `supabase/tests/` (`npm run test:sql`).
+الاختبارات تعمل على `dist/` بعد البناء: `speed` و`smoke` و`e2e` و`qudurat` و`portals` و`daily` و`learning` و`policies` و`gauge` و`program_portal` و`identity` و`inbox` و`question_banks` و`registration` و`guardian_link` و`cohort_trainer` و`pwa` و`center_links` و`plan_posters` و`orders` و`invoices` و`legacy_import` و`shared_banks` و`device_activation` و`assignment_editor` و`trainer_portal` و`timed_quiz` و`nid_login` و`trainer_extras` و`quiz_builder` و`studio` و`studio_channel` و`assistant_sync` و`assistant_admin` و`assistant_chat` و`assistant_interests` و`test_accounts` و`archive` و`installments` و`home_courses` و`admin_roles` و`open_programs` و`simulator` و`weakness` و`weekly` و`placement` و`portal_password` و`student_results` و`admin_forms` و`live_room` و`futurex` و`live_attendance` و`xapi_events` و`course_pages` و`xapi_conformance` و`sub_filters` و`sub_extend` و`detailed_report` و`billing_grid` و`compat` (التوافقية: `BROWSER=firefox|webkit` في CI) في `tests/`، واختبارات SQL في `supabase/tests/` (`npm run test:sql`).
 في الوضع التجريبي فقط تُتاح `window.__SAMA__` للاختبارات.
 
 ## طبقة البيانات (`src/data2.js`)
@@ -36,6 +36,9 @@ npm run check    # فحص ثابت + بناء + اختبارات (شغّله ق�
 - **أي دالة تُضاف لأحدهما تُضاف للآخر بنفس التوقيع.**
 - منطق الحسابات مكرر في SQL: `enrollmentStats` ↔ `enr_stats`، `attendanceLevel` ↔ `att_level`، `checkinLogic` ↔ `checkin`، `myAttendanceLogic` ↔ `my_attendance`. أي تعديل في أحدهما يُعدَّل في الآخر.
 - المتغيرات المشتركة القابلة للتغيير تُعدَّل من وحدتها فقط عبر دوال (`setAD`، `setCohortView`، `setPage`).
+
+- **قراءة الجداول (الخطوة DL):** الخادم يقصّ كل طلب عند 1000 صف بلا خطأ. أي قراءة لجدول ينمو تمر بـ`allRows` (`src/paging.js`)، لا بـ`limit` أكبر من 1000. `adminData({questions:false})` لا يحمل بنوك الأسئلة (تُحمَّل في `#admin-bank` و`#admin-users`: `Q_PAGES` في `src/admin_state.js`)، و`todayFeed()` لشاشتي الباركود.
+- **حدود الشيفرة (الخطوة DL، يحرسها `tests/speed.mjs`):** الصفحة العامة والبوابات لا تستورد وحدات لوحة الإدارة. الأدوات المشتركة في `src/ui_kit.js` (`modal`، `setBusy`، `titleBar`، `waLink`…)، وحالة الإدارة `AD` في `src/admin_state.js`، ونواة الطباعة في `src/print_core.js`، والعرض العام للباقات في `src/plan_views.js`؛ وصفحات الإدارة تُسجَّل من `src/entries/admin.js` (`registerAdmin`).
 
 ## النموذج
 برامج ← دفعات (دفعة نشطة واحدة لكل برنامج، والبقية مؤرشفة) ← تسجيلات ← حضور. المتدرب فريد برقم السجل المدني. الشهادات تُصدر عند أرشفة الدفعة لمن بلغ حد الحضور.

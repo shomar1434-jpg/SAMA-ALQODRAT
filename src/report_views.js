@@ -4,11 +4,11 @@
 import { $, $$, esc, fmtNum, fmtDate, riyadhNow, t12 } from './utils.js';
 import { ic, emptyBox, toast, statusPill, countUp } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar, kpiCard } from './views2_main.js';
-import { AD, reloadAD } from './views2_admin.js';
+import { titleBar, kpiCard } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
 import { buildDailyReport, REPORT_TIME, isPastReportTime } from './report_logic.js';
-import { docShell, printDocs, exportCSV, fmtHijri } from './print.js';
-import { setBusy } from './features.js';
+import { docShell, printDocs, exportCSV, fmtHijri } from './print_core.js';
+import { setBusy } from './ui_kit.js';
 
 let sel = null;   // {id} لتقرير محفوظ، أو 'live' للمعاينة
 export function pageDaily(){

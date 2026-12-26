@@ -5,11 +5,11 @@
 import { $, $$, esc, fmtNum, fmtShort, riyadhNow } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { modal, closeModal } from './views2_programs.js';
-import { AD, reloadAD } from './views2_admin.js';
-import { setBusy } from './features.js';
-import { docShell, printDocs, exportCSV, fmtGreg } from './print.js';
+import { titleBar } from './ui_kit.js';
+import { modal, closeModal } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
+import { setBusy } from './ui_kit.js';
+import { docShell, printDocs, exportCSV, fmtGreg } from './print_core.js';
 import { INV_ST, INV_TONE, KIND_TXT, RECEIPT_MAX, invoiceFilter, invoiceTotals } from './invoice_logic.js';
 import { PAY_METHODS } from './order_logic.js';
 import { docLines, isRefund, DOC_TXT } from './billing_logic.js';

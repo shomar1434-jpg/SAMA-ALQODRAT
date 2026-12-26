@@ -6,7 +6,7 @@
    ===================================================================== */
 import { $, esc, fmtNum, matchPerson, scopeSelect } from './utils.js';
 import { ic, emptyBox } from './views2_head.js';
-import { docShell, printDocs, exportCSV } from './print.js';
+import { docShell, printDocs, exportCSV } from './print_core.js';
 import { installmentsOf, orderRemaining, subOff } from './order_logic.js';
 
 export const SVC_TXT = { qudurat:'القدرات', qudurat_tahsili:'القدرات والتحصيلي', program:'البرامج التدريبية', certificate:'رسوم الشهادات' };

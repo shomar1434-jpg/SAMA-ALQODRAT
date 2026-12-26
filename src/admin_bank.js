@@ -6,10 +6,10 @@
 import { $, $$, esc, fmtNum, matchQ } from './utils.js';
 import { ic, emptyBox, toast } from './views2_head.js';
 import { Store } from './data2.js';
-import { titleBar } from './views2_main.js';
-import { modal, closeModal, confirmBox } from './views2_programs.js';
-import { AD, reloadAD } from './views2_admin.js';
-import { setBusy } from './features.js';
+import { titleBar } from './ui_kit.js';
+import { modal, closeModal, confirmBox } from './ui_kit.js';
+import { AD, reloadAD } from './admin_state.js';
+import { setBusy } from './ui_kit.js';
 import { SECTIONS } from './qudurat.js';
 import { parseBank, BANK_COLUMNS, BANK_SAMPLE } from './learning_logic.js';
 import { questionModal, qStem, setBankAssets } from './learning_views.js';

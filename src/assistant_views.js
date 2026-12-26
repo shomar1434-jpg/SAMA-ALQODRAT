@@ -1,6 +1,6 @@
 import { Store } from './data2.js';
 import { $, esc, fmtNum, uid, matchQ } from './utils.js';
-import { titleBar } from './views2_main.js';
+import { titleBar } from './ui_kit.js';
 import { ic, toast, emptyBox } from './views2_head.js';
 import { matchResponse } from './assistant_logic.js';
 import { interestsTab } from './interest_views.js';

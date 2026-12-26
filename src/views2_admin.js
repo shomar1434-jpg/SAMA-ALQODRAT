@@ -6,22 +6,26 @@ import { LOGO } from './assets/logo.js';
 import { pageAdmins, pageAudit, changePasswordModal, logoutAllBox } from './admins_views.js';
 import { pageArchive, deleteTraineeModal } from './archive_views.js';
 import { canSeePage, ADMIN_ROLES } from './admin_logic.js';
-import { CATEGORIES, catPill, computeEnd } from './catalog.js';
+import { catPill, computeEnd } from './catalog.js';
 import { PROFILE_FIELDS, STATE_PILL, STATE_TXT, Store, activeCohortOf, cohortArchived, cohortState, enrollsOf, isSessionDay, progCode, sessionDays, takenOf } from './data2.js';
-import { bindCertSection, certSectionHtml, followupRows, pageFollowup, pageRules, setBusy } from './features.js';
-import { pagePartners } from './partners.js';
-import { exportCSV, pageReports, printDayModal, printSheets, traineesRows } from './print.js';
+import { bindCertSection, certSectionHtml, followupRows, pageFollowup, pageRules } from './features.js';
+import { setBusy } from './ui_kit.js';
+import { pagePartners } from './partners_admin.js';
+import { pageReports, printDayModal, printSheets, traineesRows } from './print.js';
+import { exportCSV } from './print_core.js';
 import { $, $$, DAYS, EDU, addDays, dowOf, esc, fmtDate, fmtNum, fmtShort, riyadhNow, t12, toMin, matchQ, matchPerson, scopeSelect, nameCmp } from './utils.js';
 import { countUp, emptyBox, ic, reduceMotion, quiet, ringSvg, skeleton, statusPill, toast } from './views2_head.js';
-import { catSort, charts, cleanup, cohortLabel, copyText, daysList, daysTxt, hoursTxt, kpiCard, makeQR, programUrl, route, short, titleBar } from './views2_main.js';
-import { closeModal, confirmBox, modal, pagePrograms, swRow } from './views2_programs.js';
+import { charts, cleanup, route } from './views2_main.js';
+import { catSort, cohortLabel, copyText, daysList, daysTxt, hoursTxt, kpiCard, makeQR, programUrl, short, titleBar } from './ui_kit.js';
+import { pagePrograms } from './views2_programs.js';
+import { closeModal, confirmBox, modal, swRow } from './ui_kit.js';
 import { pageSettings } from './views2_settings.js';
 import { pageQudurat } from './qudurat_views.js';
 import { quduratAnalytics, SECTIONS, planName } from './qudurat.js';
 import { pageUsers } from './admin_users.js';
 import { pageDaily } from './report_views.js';
 import { pageAbsence } from './absence_report_views.js';
-import { pagePolicies } from './policy_views.js';
+import { pagePolicies } from './policy_admin.js';
 import { pageNotify } from './admin_notify.js';
 import { pageBank } from './admin_bank.js';
 import { pageOrders, openOrdersCount } from './order_views.js';
@@ -38,16 +42,12 @@ import { PUB_STATES, PUB_TONE, pubState } from './courses.js';
 import { pageStudio } from './studio_views.js';
 import { pageFuturex } from './xapi_views.js';
 import { pageCourses } from './course_views.js';
+import { setMe, setAD, flt, AD, progName, allCats, progOf, reloadAD, ME } from './admin_state.js';
 
 /* =====================================================================
    5) لوحة الإدارة
    ===================================================================== */
-export let AD=null; export function setAD(v){ AD=v; }
-export let ME=null; export function setMe(v){ ME=v; }
-export const flt={ from:null, to:null, prog:'all', cat:'all' };
-export const progOf = id => AD.programs.find(p=>p.id===id);
-export const progName = id => progOf(id)?.name || '—';
-export const allCats = () => [...new Set([...CATEGORIES, ...AD.programs.map(p=>p.category).filter(Boolean)])].sort(catSort);
+
 export async function viewAdmin(r){
   const app=$('#app');
   const me=await Store.adminMe(); setMe(me); /* القائمة الجانبية مجمّعة في أقسام، ولكل صفحة أيقونة تخصها */
@@ -71,7 +71,7 @@ export async function viewAdmin(r){
   if($('#logoutAll')) $('#logoutAll').onclick=e=>{ e.preventDefault(); logoutAllBox(()=>{ location.hash='#register'; }); };
   if(me?.role==='finance' && !canSeePage(me.role, r)){ location.hash='#admin-billing'; return; }   // إدارة الفوترة تبدأ من جدول الفوترة (الخطوة DB)
   if(!canSeePage(me?.role, r)){ $('#main').innerHTML=emptyBox('هذه الصفحة لمدير النظام', 'دورك الحالي: '+(ADMIN_ROLES[me?.role]||'')+'. اطلب من مدير النظام إن احتجت إليها.'); return; }
-  try{ AD = await Store.adminData(); }catch(e){ $('#main').innerHTML=emptyBox('تعذّر تحميل البيانات', esc(e.message)); return; }
+  try{ await reloadAD(); }catch(e){ $('#main').innerHTML=emptyBox('تعذّر تحميل البيانات', esc(e.message)); return; }
   if(!flt.to){ flt.to=riyadhNow().date; flt.from=addDays(flt.to,-29); }
   const fu=$('.side a[href="#admin-followup"]'); if(fu){ const n=followupRows().filter(x=>x.level==='bad').length; if(n) fu.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} حالة حرجة">${fmtNum(n)}</span>`); }
   { const ba=$('.side a[href="#admin-billing"]'), n=ba?reviewCount(AD):0; if(n) ba.insertAdjacentHTML('beforeend',`<span class="badge-n" data-revn aria-label="${n} حسابًا يحتاج مراجعة مالية">${fmtNum(n)}</span>`); }
@@ -79,7 +79,7 @@ export async function viewAdmin(r){
   { const aa=$('.side a[href="#admin-assistant"]'); if(aa) Store.adminInterests().then(d=>{ const n=(d.demand||[]).filter(x=>x.alerted_at&&!x.handled_at).length; if(n && aa.isConnected && !aa.querySelector('.badge-n')) aa.insertAdjacentHTML('beforeend',`<span class="badge-n" aria-label="${n} إقبال مرتفع يحتاج إبلاغ المهتمين">${fmtNum(n)}</span>`); }).catch(()=>{}); }
   return ({ 'admin-billing':pageBilling, 'admin-expenses':pageExpenses, 'admin-freports':pageFReports, 'admin-assistant':pageAssistant, 'admin-archive':()=>pageArchive(titleBar, +AD.settings?.archive_retention_days||90), 'admin-studio':()=>pageStudio(titleBar), 'admin-followup':pageFollowup, 'admin-rules':pageRules, 'admin-qudurat':pageQudurat, 'admin-users':pageUsers, 'admin-daily':pageDaily, 'admin-absence':pageAbsence, 'admin-policies':pagePolicies, 'admin-notify':pageNotify, 'admin-bank':pageBank, 'admin-orders':pageOrders, 'admin-invoices':pageInvoices, 'admin-data':pageData, 'admin-access':pageAccess, 'admin':pageDashboard, 'admin-attendance':pageAttendance, 'admin-cohorts':pageCohorts, 'admin-trainees':pageTrainees, 'admin-programs':pagePrograms, 'admin-reports':pageReports, 'admin-partners':pagePartners, 'admin-settings':pageSettings, 'admin-admins':pageAdmins, 'admin-audit':pageAudit, 'admin-futurex':pageFuturex, 'admin-courses':()=>pageCourses(titleBar) })[r]();
 }
-export async function reloadAD(){ AD = await Store.adminData(); }
+
 
 /* ---------- لوحة التحليلات ---------- */
 export const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();

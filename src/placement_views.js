@@ -7,11 +7,11 @@
 import { $, $$, esc, fmtNum, uid } from './utils.js';
 import { ic, toast, ringSvg, emptyBox } from './views2_head.js';
 import { Store } from './data2.js';
-import { modal, closeModal } from './views2_programs.js';
+import { modal, closeModal } from './ui_kit.js';
 import { bankAttr } from './bank_media.js';
 import { readyOf, pct, UNCAT } from './sim_logic.js';
 import { PL_KINDS, PL_TIER_TXT, plCount, plWaText } from './placement_logic.js';
-import { waLink } from './landing.js';
+import { waLink } from './ui_kit.js';
 
 const LET = ['أ', 'ب', 'ج', 'د'];
 const KEY = 'sama_pl_run', LAST = 'sama_pl_last';
