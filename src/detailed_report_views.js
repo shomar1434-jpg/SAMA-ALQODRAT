@@ -1,4 +1,4 @@
-/* بطاقة «التقرير التفصيلي» في بوابة ولي الأمر (الخطوة CZ): اختيار الفترة ثم معاينة A4 وطباعة / حفظ PDF */
+/* بطاقة «التقرير التفصيلي» في بوابة ولي الأمر (الخطوة CZ) وفي «لوحتي» للمتدرب (الخطوة DN): اختيار الفترة ثم معاينة A4 وطباعة / حفظ PDF */
 import { $, addDays, riyadhNow, fmtShort, fmtNum } from './utils.js';
 import { ic, toast } from './views2_head.js';
 import { printDocs, docShell, fmtGreg } from './print_core.js';
@@ -41,5 +41,5 @@ export function detailedDoc(r){
   return docShell({ docNo:`DR-${r.range.to.replace(/-/g, '')}-${String(r.trainee.id).replace(/[^a-z0-9]/gi, '').slice(-5).toUpperCase()}`, title:'التقرير التفصيلي للمتدرب', sub:'الحضور والواجبات والاختبارات وتحليل المهارات',
     info:[['المتدرب', r.trainee.name, 'wide'], ['القسم', r.sections.join('، ') || '—'], ['الخدمة', [...r.plans, ...r.programs].join('، ') || '—'], ['من', fmtGreg(r.range.from)], ['إلى', fmtGreg(r.range.to)]],
     stats:[['نسبة الحضور', A.rate == null ? '—' : fmtNum(A.rate) + '٪', tone(A.rate) === 'mute' ? '' : tone(A.rate)], ['الغياب', fmtNum(A.absent), A.absent ? 'bad' : 'ok'], ['أداء الواجبات', H.avg == null ? '—' : fmtNum(H.avg) + '٪', tone(H.avg) === 'mute' ? '' : tone(H.avg)], ['متوسط الاختبارات', E.avg == null ? '—' : fmtNum(E.avg) + '٪', tone(E.avg) === 'mute' ? '' : tone(E.avg)], ['المؤشر العام', r.overall == null ? '—' : fmtNum(r.overall) + '٪', tone(r.overall) === 'mute' ? '' : tone(r.overall)]],
-    body:detailedBody(r), note:'تقرير تلقائي من نظام المركز لولي الأمر للاطلاع والمتابعة. تُحتسب كل نتيجة بتاريخ تسليمها الفعلي داخل الفترة، ونتائج المحاكي مؤشر جاهزية تدريبي وليست درجة قياس.' });
+    body:detailedBody(r), note:'تقرير تلقائي من نظام المركز للمتدرب وولي أمره للاطلاع والمتابعة. تُحتسب كل نتيجة بتاريخ تسليمها الفعلي داخل الفترة، ونتائج المحاكي مؤشر جاهزية تدريبي وليست درجة قياس.' });
 }
