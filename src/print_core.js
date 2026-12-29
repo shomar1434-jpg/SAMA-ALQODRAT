@@ -33,7 +33,7 @@ export function printDocs(docs, title){
   const root=$('#printRoot');
   root.innerHTML = `<div class="pbar"><div><b>${esc(title)}</b><span class="hint" style="color:#cfe7e2">${fmtNum(docs.length)} ${docs.length===1?'مستند':'مستندات'} · A4 · احفظه PDF من نافذة الطباعة</span></div>
       <div style="display:flex;gap:8px"><button class="btn sm" id="pbBack">${ic('prev')} رجوع</button><button class="btn pri sm" id="pbGo">${ic('form')} طباعة</button></div></div>
-    <p class="pwarn">إن لم تفتح نافذة الطباعة في نسخة العرض داخل Claude، فهي تعمل بعد رفع النظام على استضافة المركز.</p>
+    <p class="pwarn">لحفظ المستند PDF من الجوال: آيفون: اضغط «طباعة» ثم زر المشاركة ثم «حفظ في الملفات». أندرويد: اختر «حفظ بتنسيق PDF» من قائمة الطابعات.</p>
     <div class="ppages">${docs.join('')}</div>`;
   root.classList.add('on'); document.body.classList.add('printing'); root.scrollTop=0;
   printReady($('#pbGo'), $('.ppages',root), `${ic('form')} طباعة`);   // حلقة التجهيز حتى تكتمل صور المستند وخطوطه
