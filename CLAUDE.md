@@ -37,6 +37,7 @@ npm run check    # فحص ثابت + بناء + اختبارات (شغّله ق�
 - منطق الحسابات مكرر في SQL: `enrollmentStats` ↔ `enr_stats`، `attendanceLevel` ↔ `att_level`، `checkinLogic` ↔ `checkin`، `myAttendanceLogic` ↔ `my_attendance`. أي تعديل في أحدهما يُعدَّل في الآخر.
 - المتغيرات المشتركة القابلة للتغيير تُعدَّل من وحدتها فقط عبر دوال (`setAD`، `setCohortView`، `setPage`).
 
+- **لوحة الإدارة بنداء واحد (الخطوة DO):** `CloudStore.adminData` يقرأ جداول اللوحة من `admin_bundle()` (SECURITY INVOKER، `…_admin_bundle.sql`) بترتيب `ADMIN_TABLES` في `src/paging.js`، والقراءة المباشرة احتياط. أي جدول جديد للوحة يُضاف إلى الثلاثة معًا (الدالة، `ADMIN_TABLES`، وفكّ النتيجة). وكل جدول داخلي عليه RLS بلا سياسة يأخذ `internal_deny_all` (`test_999999zg`).
 - **قراءة الجداول (الخطوة DL):** الخادم يقصّ كل طلب عند 1000 صف بلا خطأ. أي قراءة لجدول ينمو تمر بـ`allRows` (`src/paging.js`)، لا بـ`limit` أكبر من 1000. `adminData({questions:false})` لا يحمل بنوك الأسئلة (تُحمَّل في `#admin-bank` و`#admin-users`: `Q_PAGES` في `src/admin_state.js`)، و`todayFeed()` لشاشتي الباركود.
 - **حدود الشيفرة (الخطوة DL، يحرسها `tests/speed.mjs`):** الصفحة العامة والبوابات لا تستورد وحدات لوحة الإدارة. الأدوات المشتركة في `src/ui_kit.js` (`modal`، `setBusy`، `titleBar`، `waLink`…)، وحالة الإدارة `AD` في `src/admin_state.js`، ونواة الطباعة في `src/print_core.js`، والعرض العام للباقات في `src/plan_views.js`؛ وصفحات الإدارة تُسجَّل من `src/entries/admin.js` (`registerAdmin`).
 

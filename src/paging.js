@@ -14,3 +14,14 @@ export async function allRows(build, key = 'id', size = PAGE_ROWS){
 }
 /* إشعارات آلية لا تعرضها لوحة الإدارة (تصل لصاحبها في بوابته)، فلا تُحمَّل معها: كانت أكثر من 99٪ من الإشعارات */
 export const AUTO_NOTES = ['session_soon', 'live_on'];
+/* جداول لوحة الإدارة بنداء واحد (الخطوة DO، admin_bundle): الترتيب نفسه الذي تُفكّ به في CloudStore.adminData.
+   questions خارجها (بنوك الأسئلة تُحمَّل في صفحتها، الخطوة DL)، وتُمرَّر نتيجتها كما هي. */
+export const ADMIN_TABLES = ['programs','packages','trainees','cohorts','enrollments','attendance','settings','certificates','partners','plans',
+  'schedule_templates','schedule_exceptions','subscriptions','sub_attendance','checkin_attempts','custom_requests','teachers','guardian_links',
+  'notifications','daily_reports','policies','policy_acceptances','profile_change_requests','questions','orders','order_events','invoices',
+  'program_requests','absence_alerts','teacher_contacts'];
+export function bundleRows(d, questions){
+  return ADMIN_TABLES.map(k => k === 'questions' ? questions
+    : k === 'settings' ? (d.settings ? { data:d.settings, error:null } : { data:null, error:{ message:'تعذّرت قراءة الإعدادات' } })
+    : { data:Array.isArray(d[k]) ? d[k] : [], error:null });
+}

@@ -1,4 +1,4 @@
-import { allRows, AUTO_NOTES } from './paging.js';
+import { allRows, AUTO_NOTES, bundleRows } from './paging.js';
 import { onceRpc, runOnce, coalesce } from './once.js';
 import { defaultResponses, validateResponse } from './assistant_logic.js';
 import { checkInterest, DEMAND_THRESHOLD } from './interest_logic.js';
@@ -1476,12 +1476,15 @@ export const CloudStore = {
     if((await this.adminMe())?.role==='finance') return this._financeData();
     await this.sb.rpc('archive_ended_cohorts');
     const since = addDays(riyadhNow().date,-400), q=(t,f,k)=>allRows(()=>f(this.sb.from(t).select('*')), k);   // كل الصفوف، لا أول ألف فقط (الخطوة DL)
-    const [p,k,t,c,e,a,s,ce,pt,pl,tp,ex,su,sa,at,cr,te,gl,nt,dr,po,pa,pcr,qs,ord,oev,inv,prq,abs,tcs] = await Promise.all([
+    const qsP = opts.questions===false ? Promise.resolve({data:[]}) : q('questions',x=>x.neq('status','deleted'));
+    // الخطوة DO: كل جداول اللوحة بنداء واحد (admin_bundle بصلاحيات المتصل وسياساته نفسها) بدل نحو 30 قراءة متزامنة؛ والقراءة المباشرة احتياط إن لم يُطبَّق الترحيل أو تعذّر النداء
+    const bnd = await this.sb.rpc('admin_bundle',{p_since:since, p_recent:addDays(riyadhNow().date,-30), p_reports:addDays(riyadhNow().date,-60), p_skip:AUTO_NOTES});
+    const [p,k,t,c,e,a,s,ce,pt,pl,tp,ex,su,sa,at,cr,te,gl,nt,dr,po,pa,pcr,qs,ord,oev,inv,prq,abs,tcs] = (!bnd.error && bnd.data && typeof bnd.data==='object') ? bundleRows(bnd.data, await qsP) : await Promise.all([
       q('programs',x=>x.order('created_at')), q('packages',x=>x), q('trainees',x=>x), q('cohorts',x=>x),
       q('enrollments',x=>x), q('attendance',x=>x.gte('att_date',since)), this.sb.from('settings').select('*').eq('id',1).single(), q('certificates',x=>x), q('partners',x=>x.order('sort_order')),
       q('plans',x=>x.order('sort')), q('schedule_templates',x=>x), q('schedule_exceptions',x=>x.gte('date',since)), q('subscriptions',x=>x),
       q('sub_attendance',x=>x.gte('att_date',since)), q('checkin_attempts',x=>x.gte('date',addDays(riyadhNow().date,-30))), this.sb.from('custom_requests').select('*').order('created_at',{ascending:false}).limit(500),
-      q('teachers',x=>x.order('full_name')), q('guardian_links',x=>x), q('notifications',x=>x.gte('date',addDays(riyadhNow().date,-30)).not('kind','in',`(${AUTO_NOTES.join(',')})`)), q('daily_reports',x=>x.gte('date',addDays(riyadhNow().date,-60)).order('date',{ascending:false})), q('policies',x=>x.order('created_at')), q('policy_acceptances',x=>x), this.sb.from('profile_change_requests').select('*').order('created_at',{ascending:false}).limit(500), opts.questions===false ? {data:[]} : q('questions',x=>x.neq('status','deleted')), q('orders',x=>x.order('created_at',{ascending:false})), q('order_events',x=>x.order('at')), q('invoices',x=>x.order('created_at',{ascending:false})), q('program_requests',x=>x.order('created_at')), q('absence_alerts',x=>x), q('teacher_contacts',x=>x,'teacher_id')]);
+      q('teachers',x=>x.order('full_name')), q('guardian_links',x=>x), q('notifications',x=>x.gte('date',addDays(riyadhNow().date,-30)).not('kind','in',`(${AUTO_NOTES.join(',')})`)), q('daily_reports',x=>x.gte('date',addDays(riyadhNow().date,-60)).order('date',{ascending:false})), q('policies',x=>x.order('created_at')), q('policy_acceptances',x=>x), this.sb.from('profile_change_requests').select('*').order('created_at',{ascending:false}).limit(500), qsP, q('orders',x=>x.order('created_at',{ascending:false})), q('order_events',x=>x.order('at')), q('invoices',x=>x.order('created_at',{ascending:false})), q('program_requests',x=>x.order('created_at')), q('absence_alerts',x=>x), q('teacher_contacts',x=>x,'teacher_id')]);
     const hm = v => String(v||'').slice(0,5), tm = r => ({...r, time:new Date(r.checkin_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Riyadh',hour12:false})});
     const actors = (await this.sb.rpc('admin_actor_names')).data || [];   // «نُفّذت بواسطة» (الخطوة DB)
     const ledger = (await this.sb.rpc('finance_ledger')).data || {};      // المصروفات وأنواعها (الخطوة DC)
