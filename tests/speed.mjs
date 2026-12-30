@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import { execSync } from 'node:child_process';
 import { chromium } from 'playwright';
 import { serveDist, reporter } from './_server.mjs';
-import { allRows, AUTO_NOTES } from '../src/paging.js';
+import { allRows, AUTO_NOTES, ADMIN_TABLES, bundleRows } from '../src/paging.js';
 const { ok, failed } = reporter();
 
 /* 1) القراءة على دفعات: خادم وهمي يعيد 1000 صف كحد أقصى كما يفعل Supabase */
@@ -17,6 +17,13 @@ const d2 = fs.readFileSync(new URL('../src/data2.js', import.meta.url), 'utf8'),
 ok(![...cloud.matchAll(/\.limit\((\d+)\)/g)].some(m => +m[1] > 1000), 'لا حد أعلى من 1000 في قراءة واحدة (الخادم يقصّه بصمت)');
 ok(/select\('id,trainee_id,cohort_id,att_date,/.test(cloud) && /select\('id,trainee_id,att_date,/.test(cloud), 'تغذية شاشة الباركود تحمل تاريخ الحضور');
 ok(AUTO_NOTES.includes('session_soon'), 'التنبيهات الآلية لا تُحمَّل في لوحة الإدارة');
+/* الخطوة DO: جداول لوحة الإدارة بنداء واحد، والقراءة المباشرة احتياط */
+ok(/rpc\('admin_bundle'/.test(cloud) && /bundleRows\(bnd\.data/.test(cloud), 'لوحة الإدارة تحمّل جداولها بنداء واحد (admin_bundle)');
+{ const dec = cloud.match(/const \[([\w,]+)\] = \(!bnd\.error/); ok(dec && dec[1].split(',').length === ADMIN_TABLES.length, 'ترتيب جداول النداء الواحد يطابق فكّها');
+  const r = bundleRows({ programs:[{ id:1 }], settings:{ id:1 } }, { data:['q'] });
+  ok(r.length === ADMIN_TABLES.length && r[ADMIN_TABLES.indexOf('programs')].data[0].id === 1 && r[ADMIN_TABLES.indexOf('settings')].data.id === 1
+    && r[ADMIN_TABLES.indexOf('questions')].data[0] === 'q' && Array.isArray(r[ADMIN_TABLES.indexOf('orders')].data), 'bundleRows يعيد كل جدول في موضعه');
+  ok(bundleRows({}, { data:[] })[ADMIN_TABLES.indexOf('settings')].error, 'غياب الإعدادات خطأ لا بيانات ناقصة بصمت'); }
 
 /* 2) ما تحمّله كل صفحة */
 const root = path.dirname(path.dirname(new URL(import.meta.url).pathname)), kb = (dir, page) => { const h = fs.readFileSync(path.join(dir, page, 'index.html'), 'utf8');
