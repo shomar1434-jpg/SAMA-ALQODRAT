@@ -57,14 +57,16 @@ ok((await p.$$('#printRoot .dr-ring svg')).length === 3 && (await p.$$('#printRo
 ok(!/\b[12]\d{9}\b/.test(txt), 'لا رقم هوية في التقرير');
 await p.click('#pbBack'); await p.waitForTimeout(300);
 ok(!(await p.isVisible('#printRoot.on')), 'الرجوع من المعاينة');
-const guardianTxt = txt.replace(/\s+/g, ' ');
+// وقت التحرير يُستبعد من المقارنة: قد تتغير الدقيقة بين فتح التقريرين
+const flat = x => x.replace(/\s+/g, ' ').replace(/الساعة \S+ [صم]/, 'الساعة');
+const guardianTxt = flat(txt);
 // بوابة المتدرب (الخطوة DN): البطاقة نفسها والتقرير نفسه
-const tp = await p.evaluate(id => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); return { phone:D.trainees.find(t => t.id === id).phone, others:D.trainees.filter(t => t.id !== id).map(t => t.full_name) }; }, link.trainee_id);
+const tp = await p.evaluate(id => { const D = JSON.parse(localStorage.getItem('sama_qudrat_v4')); return { phone:D.trainees.find(t => t.id === id).phone, others:D.trainees.filter(t => t.id !== id && t.full_name !== D.trainees.find(x => x.id === id).full_name).map(t => t.full_name) }; }, link.trainee_id);
 const p2 = await (await b.newContext({ viewport:{ width:390, height:844 }, storageState:await p.context().storageState() })).newPage(); p2.on('pageerror', e => errs.push(e.message));
 await p2.goto(U + 'student/'); await p2.waitForTimeout(700); await p2.fill('#pl-phone', tp.phone); await p2.click('#plB'); await p2.waitForTimeout(300); await p2.fill('#pl-code', '1234'); await p2.click('#plB'); await p2.waitForTimeout(1000);
 ok(await p2.isVisible('#drCard'), 'بطاقة «التقرير التفصيلي» في «لوحتي» للمتدرب');
 ok(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'لا تمرير أفقي في الجوال');
-await p2.click('#drGo'); await p2.waitForTimeout(800); const st = (await p2.textContent('#printRoot')).replace(/\s+/g, ' ');
+await p2.click('#drGo'); await p2.waitForTimeout(800); const st = flat(await p2.textContent('#printRoot'));
 ok(await p2.isVisible('#printRoot.on') && st === guardianTxt, 'تقرير المتدرب مطابق لتقرير ولي أمره');
 ok(!tp.others.some(n => st.includes(n)), 'لا اسم متدرب آخر في التقرير');
 ok(!errs.length, 'لا أخطاء في الصفحة' + (errs.length ? ': ' + errs.join(' | ') : ''));
