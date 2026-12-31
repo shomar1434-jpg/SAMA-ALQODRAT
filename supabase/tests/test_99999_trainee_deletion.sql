@@ -52,10 +52,25 @@ begin
   begin delete from invoices where id = (select id from invoices limit 1); ok := (select count(*) from invoices) = 0; exception when others then ok := sqlerrm like '%لا تُحذف%'; end;
   assert ok, 'خارج الحذف المعتمد تبقى الفواتير محمية';
 
+  -- الحذف الآلي متوقف ما لم يُفعَّل (الخطوة DQ)، ومن له فائض لا يُحذف، والسجل المالي يبقى
+  assert purge_archived_trainees() = 0 and exists (select 1 from trainees where id = v_b), 'متوقف افتراضيًا';
+  update settings set archive_auto_purge = true where id = 1;
+  update orders set paid_amount = 50 where trainee_id = v_b;
+  perform purge_archived_trainees();
+  assert exists (select 1 from trainees where id = v_b), 'من له مبلغ عند المركز لا يُحذف آليًا';
+  assert exists (select 1 from jsonb_array_elements(admin_archived_trainees()) x where x->>'id' = v_b::text and (x->>'surplus')::numeric = 50), 'الفائض ظاهر في الأرشيف';
+  update orders set paid_amount = 0 where trainee_id = v_b;
   -- الحذف الآلي: ب فقط
   assert purge_archived_trainees() >= 1, 'حذف آلي';
   assert not exists (select 1 from trainees where id = v_b), 'ب حُذف بعد انقضاء المدة';
   assert exists (select 1 from trainees where id = v_c), 'ج باقٍ حتى تنقضي المدة';
+  assert exists (select 1 from finance_archive f where doc = 'order' and customer_name = 'خالد سعد علي الغامدي' and f::text not like '%1675775694%' and f::text not like '%0557770102%'), 'السجل المالي بلا هوية ولا جوال';
+  assert not exists (select 1 from finance_archive where customer_name = 'فهد سعد علي الغامدي'), 'الحذف اليدوي على حاله';
+  begin delete from finance_archive; ok := false; exception when others then ok := true; end;
+  assert ok, 'السجل المالي المحفوظ لا يُحذف';
+  assert not has_function_privilege('authenticated', 'purge_archived_trainees()', 'execute') and not has_function_privilege('authenticated', 'trainee_finance_keep(uuid)', 'execute')
+     and not has_table_privilege('authenticated', 'finance_archive', 'insert') and not has_table_privilege('anon', 'finance_archive', 'select'), 'لا وصول من الواجهة';
+  update settings set archive_auto_purge = false where id = 1;
   assert exists (select 1 from audit_logs where action = 'trainees.purge' and detail->>'mode' = 'auto'), 'الحذف الآلي مسجّل';
   perform set_config('app.uid', '', true); perform set_config('request.jwt.claims', '', true);
 end $$;

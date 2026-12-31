@@ -17,7 +17,7 @@ import { logPresence, attendedSeconds, creditNeeded, attendanceSheet, cohortLect
 import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber, r2, matchError, orderMismatch, fixCheck } from './billing_logic.js';
 import { shiftSessions, checkExtra, extendPreview } from './extension_logic.js';
 import { keepNote } from './import_logic.js';
-import { archiveList, dueForPurge, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
+import { archiveList, dueForPurge, financeKeep, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
 import { newActCode, resolveIdent, reqLive, REQ_TTL_MIN, REQ_MAX_HOUR, ACT_FAIL, ACT_LOCKED, ACT_MAX_FAILS, lockSince, lockMsg, actLeft, actLeftTxt, WINDOW_MINUTES, windowLive, sha256, LINK_TTL_MIN, LINK_MAX_HOUR, DEV_LINK_FAIL, linkLive, pwOk, PW_RULE, PW_FAIL } from './device_logic.js';
 import { checkProfile, checkGroup, GROUPS_MAX } from './trainer_logic.js';
 import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlocked, orderPublic, checkTransfer, validIban, planOfOrder } from './order_logic.js';
@@ -1204,7 +1204,8 @@ export const LocalStore = {
   /* مجموعات المدرب المحفوظة: من متدربيه فقط */
   /* بيانات مؤرشفة وحذف المتدرب (الخطوة BB) ↔ admin_archived_trainees / admin_delete_trainee / purge_archived_trainees */
   _purgeLog(mode, reason, n){ (this.data.audit_logs=this.data.audit_logs||[]).push({id:uid(), at:new Date().toISOString(), actor:'demo-admin', actor_role:mode==='auto'?'system':'owner', actor_name:mode==='auto'?'':'مدير النظام', action:'trainees.purge', entity:null, detail:{mode, reason:String(reason||'').slice(0,200), ...n}}); },
-  autoPurgeArchive(){ const D=this.data, days=+D.settings?.archive_retention_days||ARCHIVE_DAYS; dueForPurge(D, riyadhNow().date, days).forEach(id=>this._purgeLog('auto','انقضت مدة الحفظ بعد انتهاء الخدمة', purgeTraineeData(D, id))); },
+  autoPurgeArchive(){ const D=this.data; if(D.settings?.archive_auto_purge!==true) return; const days=+D.settings?.archive_retention_days||ARCHIVE_DAYS; dueForPurge(D, riyadhNow().date, days).forEach(id=>(financeKeep(D, id), this._purgeLog('auto','انقضت مدة الحفظ بعد انتهاء الخدمة', purgeTraineeData(D, id)))); },
+  async financeArchive(){ await this._role('full'); return (this.data.finance_archive||[]).slice().sort((a,b)=>b.doc_date.localeCompare(a.doc_date)); },
   async archivedTrainees(){ await this._role('full'); const D=this.data; return archiveList(D, riyadhNow().date, +D.settings?.archive_retention_days||ARCHIVE_DAYS); },
   async deleteTrainee(id, confirm, reason){ await this._role('full'); if(!this._recent()) throw new Error('أعد إدخال كلمة المرور لتأكيد الحذف');
     const D=this.data, t=D.trainees.find(x=>x.id===id); if(!t) throw new Error('المتدرب غير موجود'); if(!confirmNameOk(confirm, t.full_name)) throw new Error('اكتب اسم المتدرب كما هو لتأكيد الحذف');
@@ -1606,6 +1607,7 @@ export const CloudStore = {
   async submitAssignment(p){ return this._e(await this.sb.rpc('student_submit',{p})); },
   async saveMyProfile(p){ return this._e(await this.sb.rpc('teacher_save_profile',{p:checkProfile(p)})); },
   async archivedTrainees(){ return this._e(await this.sb.rpc('admin_archived_trainees')); },
+  async financeArchive(){ const r=await this.sb.from('finance_archive').select('*').order('doc_date',{ascending:false}).order('id').limit(1000); return r.error?[]:r.data; },
   async deleteTrainee(id, confirm, reason){ return this._e(await this.sb.rpc('admin_delete_trainee',{p_id:id, p_confirm:confirm, p_reason:reason})); },
   async createTestTrainee(f){ return this._e(await this.sb.rpc('admin_create_test_trainee',{p:{full_name:f.full_name||'', gender:f.gender||'ذكر', plan_id:f.plan_id, phone:f.phone||''}})); },
   async purgeTestTrainee(id){ return this._e(await this.sb.rpc('admin_purge_test_trainee',{p_id:id})); },

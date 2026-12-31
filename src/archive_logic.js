@@ -1,6 +1,8 @@
 /* الخطوة BB: «بيانات مؤرشفة» وحذف المتدرب كاملًا (↔ trainee_service_state / admin_archived_trainees / trainee_purge / purge_archived_trainees)
-   من انتهت خدماته كلها تبقى بياناته مدة الحفظ (settings.archive_retention_days، 90 يومًا افتراضيًا) ثم تُحذف آليًا إن لم يكن عليه متبقٍ. */
+   من انتهت خدماته كلها تبقى بياناته مدة الحفظ (settings.archive_retention_days، 90 يومًا افتراضيًا) ثم تُحذف آليًا إن لم يكن عليه متبقٍ ولا له مبلغ عند المركز.
+   الخطوة DQ: الحذف الآلي متوقف ما لم يُفعَّل settings.archive_auto_purge، ويبقى معه السجل المالي (financeKeep ↔ trainee_finance_keep). */
 import { addDays } from './utils.js';
+import { refundable } from './billing_logic.js';
 
 export const ARCHIVE_DAYS = 90;
 export const ARCHIVE_STATE = { completed: 'انتهت خدماته', withdrawn: 'منسحب' };
@@ -18,8 +20,9 @@ export function serviceState(D, id, today){
   const done = ends.length ? ends[ends.length - 1] : null;
   const remaining = Math.round((D.orders || []).filter(o => o.trainee_id === id && !o.cancelled_at && o.approval !== 'rejected')
     .reduce((a, o) => a + Math.max(0, (+o.total || 0) - (+o.paid_amount || 0)), 0) * 100) / 100;
+  const surplus = Math.round((D.orders || []).filter(o => o.trainee_id === id).reduce((a, o) => a + refundable(o), 0) * 100) / 100;   // ↔ trainee_surplus
   const state = live ? 'active' : done ? 'completed' : (subs.length || ens.length) ? 'withdrawn' : 'none';
-  return { state, completed_on: state === 'completed' ? done : null, remaining };
+  return { state, completed_on: state === 'completed' ? done : null, remaining, surplus };
 }
 
 export function archiveList(D, today, days = ARCHIVE_DAYS){
@@ -29,9 +32,22 @@ export function archiveList(D, today, days = ARCHIVE_DAYS){
     .sort((a, b) => (a.completed_on || '9999').localeCompare(b.completed_on || '9999') || a.full_name.localeCompare(b.full_name, 'ar'));
 }
 
-/* من يُحذف آليًا اليوم: انتهت خدماته منذ مدة الحفظ ولا متبقٍ عليه */
-export const dueForPurge = (D, today, days = ARCHIVE_DAYS) => archiveList(D, today, days).filter(x => x.state === 'completed' && x.purge_on <= today && x.remaining === 0).map(x => x.id);
+/* من يُحذف آليًا اليوم: انتهت خدماته منذ مدة الحفظ، ولا متبقٍ عليه ولا فائض له */
+export const dueForPurge = (D, today, days = ARCHIVE_DAYS) => archiveList(D, today, days).filter(x => x.state === 'completed' && x.purge_on <= today && x.remaining === 0 && !x.surplus).map(x => x.id);
 
+/* السجل المالي يبقى عند الحذف الآلي: الاسم والمبالغ بلا هوية ولا جوال ↔ trainee_finance_keep */
+export function financeKeep(D, id, at = new Date().toISOString()){
+  const A = D.finance_archive = D.finance_archive || [], name = (D.trainees || []).find(t => t.id === id)?.full_name || '';
+  const add = r => { if(!A.some(x => x.doc === r.doc && x.number === r.number)) A.push({ method: '', lines: [], ref: '', note: '', ...r, archived_at: at }); };
+  (D.orders || []).filter(o => o.trainee_id === id).forEach(o => add({ doc: 'order', number: o.number, order_number: o.number, doc_date: String(o.created_at || at).slice(0, 10), customer_name: name, title: o.title, total: +o.total || 0, paid: +o.paid_amount || 0,
+    status: o.cancelled_at ? 'cancelled' : o.approval === 'rejected' ? 'rejected' : o.payment, note: o.discount_note || '' }));
+  (D.invoices || []).filter(i => i.trainee_id === id).forEach(i => add({ doc: i.doc_type || 'invoice', number: i.number, order_number: i.order_number, doc_date: i.issue_date, customer_name: i.customer_name, title: i.service, total: +i.total || 0, paid: +i.paid || 0,
+    method: i.method || '', lines: i.lines || [], status: i.status, ref: i.ref_invoice || i.transfer_ref || '', note: i.void_reason || i.reason || '' }));
+}
+export const FIN_DOC = { order: 'طلب شراء', invoice: 'فاتورة', refund: 'إشعار استرداد' };
+export const FIN_STATUS = { unpaid: 'غير مسدد', claimed: 'مبلَّغ بالسداد', confirmed: 'سداد مؤكد', cancelled: 'ملغى', rejected: 'مرفوض', issued: 'سارية', void: 'ملغاة' };
+export const financeCsv = rows => [['المستند', 'الرقم', 'طلب الشراء', 'التاريخ', 'الاسم', 'البيان', 'الإجمالي', 'المدفوع', 'الطريقة', 'الحالة', 'المرجع', 'ملاحظة'],
+  ...rows.map(r => [FIN_DOC[r.doc], r.number, r.order_number, r.doc_date, r.customer_name, r.title, r.total, r.paid, r.method, FIN_STATUS[r.status] || r.status, r.ref, r.note])];
 /* الحذف الكامل من بيانات الوضع التجريبي (يغيّر D) */
 export function purgeTraineeData(D, id){
   const t = (D.trainees || []).find(x => x.id === id); if(!t) throw new Error('المتدرب غير موجود');
