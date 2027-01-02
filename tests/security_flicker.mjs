@@ -47,7 +47,7 @@ await d.close();
 for (const page of ['index.html', 'admin/index.html', 'student/index.html', 'teacher/index.html', 'guardian/index.html']) {
   const html = readFileSync(new URL('../dist/' + page, import.meta.url), 'utf8');
   ok(/http-equiv="Content-Security-Policy"/.test(html) && /object-src 'none'/.test(html) && /name="referrer"/.test(html), `CSP وسياسة الإحالة في ${page}`);
-  ok(!/cdnjs|jsdelivr/.test(html) && /vendor\/supabase-2\.119\.0\.min\.js/.test(html), `المكتبات محلية في ${page}`);
+  ok(!/cdnjs|jsdelivr/.test(html) && /vendor\/supabase-2\.121\.0\.min\.js/.test(html), `المكتبات محلية في ${page}`);
 }
 for (const path of ['admin/', 'student/', 'teacher/', 'guardian/']) {
   const q = await ctx.newPage(); q.on('pageerror', e => errs.push(path + ': ' + e.message));
