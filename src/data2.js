@@ -18,6 +18,7 @@ import { checkLines, linesMethod, linesText, linesRef, refundable, refundNumber,
 import { shiftSessions, checkExtra, extendPreview } from './extension_logic.js';
 import { keepNote } from './import_logic.js';
 import { archiveList, dueForPurge, financeKeep, purgeTraineeData, confirmNameOk, ARCHIVE_DAYS } from './archive_logic.js';
+import { rejectLeaked } from './pw_leak.js';
 import { newActCode, resolveIdent, reqLive, REQ_TTL_MIN, REQ_MAX_HOUR, ACT_FAIL, ACT_LOCKED, ACT_MAX_FAILS, lockSince, lockMsg, actLeft, actLeftTxt, WINDOW_MINUTES, windowLive, sha256, LINK_TTL_MIN, LINK_MAX_HOUR, DEV_LINK_FAIL, linkLive, pwOk, PW_RULE, PW_FAIL } from './device_logic.js';
 import { checkProfile, checkGroup, GROUPS_MAX } from './trainer_logic.js';
 import { PAY_METHODS, BANK_DEFAULT, orderRemaining, orderNumber, attendanceBlocked, orderPublic, checkTransfer, validIban, planOfOrder } from './order_logic.js';
@@ -734,7 +735,9 @@ export const LocalStore = {
     return {has:!!pw, must_set: pw ? fresh : d.via!=='demo'}; },
   async setPortalPassword(role, p, current=null){ const D=this.data, d=this._myDev(role); if(!d) throw new Error('سجّل الدخول أولًا'); if(!pwOk(p)) throw new Error(PW_RULE);
     D.portal_passwords=D.portal_passwords||[]; const pw=D.portal_passwords.find(x=>x.phone===d.phone && x.role===role), st=await this.passwordStatus(role);
-    if(pw && !st.must_set && pw.hash!==await this._pwHash(d.phone, role, current||'')) throw new Error('كلمة المرور الحالية غير صحيحة');
+    if(pw && !st.must_set){ const hour=Date.now()-3600e3; D.activation_attempts=D.activation_attempts||[];
+      if(D.activation_attempts.filter(x=>!x.ok && x.phone===d.phone && Date.parse(x.at)>hour).length>=5) throw new Error('محاولات كثيرة خاطئة. حاول بعد ساعة.');
+      if(pw.hash!==await this._pwHash(d.phone, role, current||'')){ if(current){ D.activation_attempts.push({phone:d.phone, ok:false, at:new Date().toISOString()}); this.save(); } throw new Error('كلمة المرور الحالية غير صحيحة'); } }
     const at=new Date().toISOString(), h=await this._pwHash(d.phone, role, p); if(pw) Object.assign(pw, {hash:h, set_at:at}); else D.portal_passwords.push({phone:d.phone, role, hash:h, set_at:at});
     let n=0; (D.devices||[]).forEach(x=>{ if(x.phone===d.phone && x.role===role && !x.revoked_at && x.id!==d.id){ x.revoked_at=at; n++; } }); d.via='password'; this.save(); return {ok:true, revoked:n}; },
   async passwordLogin(ident, role, p){ const D=this.data, ph=resolveIdent(D, ident, role), now=Date.now(), key=ph||String(ident||'').replace(/\D/g,'');
@@ -1403,7 +1406,7 @@ export const CloudStore = {
     this.sb.rpc = onceRpc(this.sb.rpc.bind(this.sb)); },   // الخطوة DI: عمليات الإنشاء والمال مرة واحدة
   async authReady(){ const {data:{session}}=await this.sb.auth.getSession(); if(session) await this.sb.rpc('claim_admin'); return !!session; },
   async mustChangePassword(){ const {data:{session}}=await this.sb.auth.getSession(); return !!session?.user?.user_metadata?.must_change_password; },
-  async setPassword(p){ if(String(p||'').length<8) throw new Error('كلمة المرور 8 أحرف على الأقل'); const r=await this.sb.auth.updateUser({password:p, data:{must_change_password:false}}); if(r.error) throw new Error(/same|different/i.test(r.error.message)?'اختر كلمة مرور مختلفة عن المؤقتة':'تعذّر حفظ كلمة المرور: '+r.error.message); await this.sb.rpc('claim_admin'); return true; },
+  async setPassword(p){ if(String(p||'').length<8) throw new Error('كلمة المرور 8 أحرف على الأقل'); await rejectLeaked(p); const r=await this.sb.auth.updateUser({password:p, data:{must_change_password:false}}); if(r.error) throw new Error(/same|different/i.test(r.error.message)?'اختر كلمة مرور مختلفة عن المؤقتة':'تعذّر حفظ كلمة المرور: '+r.error.message); await this.sb.rpc('claim_admin'); return true; },
   /* إضافة صف مباشر مرة واحدة: المعرّف ثابت للمحاولة نفسها، فإعادة المحاولة تصطدم به بدل أن تضيف صفًا ثانيًا (الخطوة DI) */
   _ins(table, row, basis=row){ return runOnce('ins:'+table, basis, async id => { const x=await this.sb.from(table).insert({...row, id}).select('id');
     return x.error && x.error.code==='23505' && String(x.error.message).includes(table+'_pkey') ? {data:[{id}], error:null, status:200, replayed:true} : x; }); },
@@ -1565,7 +1568,8 @@ export const CloudStore = {
     const r=this._e(await this.sb.rpc('link_device',{p_ident:String(ident), p_role:role, p_code:String(code||'')})); if(r && r.ok===false) throw new Error(r.error||DEV_LINK_FAIL);
     const roles=this._e(await this.sb.rpc('portal_roles'))||[]; if(!roles.includes(role)) throw new Error(DEV_LINK_FAIL); return {ok:true}; },
   async passwordStatus(role){ return this._e(await this.sb.rpc('portal_password_status',{p_role:role}))||{has:false, must_set:false}; },
-  async setPortalPassword(role, p, current=null){ return this._e(await this.sb.rpc('portal_set_password',{p_role:role, p_new:String(p||''), p_current:current==null?null:String(current)})); },
+  async setPortalPassword(role, p, current=null){ await rejectLeaked(p); const r=this._e(await this.sb.rpc('portal_set_password',{p_role:role, p_new:String(p||''), p_current:current==null?null:String(current)}));
+    if(r && r.ok===false) throw new Error(r.error||'كلمة المرور الحالية غير صحيحة'); return r; },
   async passwordLogin(ident, role, p){ let {data:{session}}=await this.sb.auth.getSession(); if(!session){ const r=await this.sb.auth.signInAnonymously(); if(r.error) throw new Error('تعذّر بدء الجلسة. حاول بعد قليل.'); }
     const r=this._e(await this.sb.rpc('portal_password_login',{p_ident:String(ident), p_role:role, p_pass:String(p||'')})); if(r && r.ok===false) throw new Error(r.error||PW_FAIL);
     const roles=this._e(await this.sb.rpc('portal_roles'))||[]; if(!roles.includes(role)) throw new Error(PW_FAIL); return {ok:true}; },
@@ -1583,7 +1587,7 @@ export const CloudStore = {
     return {...data, pending:data?.mode!=='existing'}; },
   async removeAdmin(id){ return this._e(await this.sb.rpc('admin_remove',{p_id:id})); },
   /* إنشاء حساب مسؤول مدعوّ: يسجّل ببريده وكلمة مرور يختارها، ثم يُمنح الصلاحية إن كان بريده في قائمة المدعوين */
-  async adminSignup(email, pass){ const r=await this.sb.auth.signUp({email, password:pass, options:{emailRedirectTo:adminBase()+'#admin'}}); if(r.error) throw new Error(r.error.message.includes('registered')?'هذا البريد له حساب؛ ادخل بكلمة مرورك':'تعذّر إنشاء الحساب: '+r.error.message);
+  async adminSignup(email, pass){ await rejectLeaked(pass); const r=await this.sb.auth.signUp({email, password:pass, options:{emailRedirectTo:adminBase()+'#admin'}}); if(r.error) throw new Error(r.error.message.includes('registered')?'هذا البريد له حساب؛ ادخل بكلمة مرورك':'تعذّر إنشاء الحساب: '+r.error.message);
     if(!r.data.session) return {confirm:true}; const c=await this.sb.rpc('claim_admin'); if(c.error||!c.data) { await this.sb.auth.signOut(); throw new Error('هذا البريد غير مدعوّ كمسؤول. اطلب من مدير النظام إضافتك.'); } return {ok:true}; },
   async portalLogout(){ try{ await this.sb.rpc('device_logout'); }catch(e){} await this.sb.auth.signOut({scope:'local'}); },
   async portalData(role){ return this._e(await this.sb.rpc('portal_data',{p_role:role})); },

@@ -22,6 +22,7 @@ import { setBusy, toLatin, liveSay } from './ui_kit.js';
 import { studentHomework, studentLevel, studentMessages, studentRating, teacherHomework, teacherBank, teacherMessages, teacherRatings } from './learning_views.js';
 import { assignmentsFor } from './learning_logic.js';
 import { mountInbox, unmountInbox } from './inbox_ui.js';
+import { framed } from './frame_guard.js';
 import { NO_WINDOW, WAIT_TXT, PW_RULE, pwOk, checkPassword } from './device_logic.js';
 import { analysisHtml } from './analysis_views.js';
 import { weeklyCard, bindWeeklyCard } from './weekly_views.js';
@@ -47,6 +48,7 @@ const KIND_TXT = { absence:'غياب', late:'تأخر', reminder:'تذكير ب�
 let ROLE = 'student', timer = null;
 
 export function bootPortal(role){
+  if(framed()) return;
   ROLE = role; guardAssets(); setPage('portal'); try { initStore(); } catch(e){ loadFailed(); return; } applyTheme(getTheme());
   $('#themeBtn').onclick = () => { setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); };
   $('#portalTitle').textContent = TITLES[role];
